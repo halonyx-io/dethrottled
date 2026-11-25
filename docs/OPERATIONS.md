@@ -222,8 +222,10 @@ value; and the render browser launched at start-up records its start time, so
 `render_browser` reuse is reported from the first render on. The REST gateway
 forwards `X-Dethrottled-Version` (it dropped the API's header). Dates no longer
 hang on Yahoo alone: while Yahoo rests after refusing this server, Bing's dated
-snippets are asked for instead, with decoy pages rejected and rested, and
-`date_engines` reports which date source answered.
+snippets are asked for instead (also within the same search when Yahoo refuses),
+with decoy pages rejected and rested, and `date_engines` reports which date source
+answered. A full date in a result's own URL is now a dated lead for any engine's
+rows (`date_source: url`), with no extra request.
 
 For 1.9.6, rebuild the API and DNB images; keep all volumes. A cache hit no longer
 erases an engine's last real observation (in 1.9.5 one cached search after a quiet

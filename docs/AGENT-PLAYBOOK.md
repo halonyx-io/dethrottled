@@ -227,6 +227,8 @@ not a request to fill every budget. See [limits](LIMITS.md).
   new fetch; text-only clients cannot verify pixels by receiving a placeholder.
 - Research's facet ledger and term matches expose evidence/gaps. `partial_sources`
   remain distinct from clean sources; neither constitutes semantic answer verification.
+- A `date_hint` with `source: url` comes from a full date in the result's URL; like a
+  snippet date it is a lead, not a verified publication date.
 - `date_engines` in search metadata says whether the date-bearing engines (Yahoo,
   or Bing while Yahoo rests) answered. With both out, rows without dates mean no
   date source was available, not that the pages are undated; search again later or

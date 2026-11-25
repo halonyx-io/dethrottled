@@ -96,7 +96,8 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 
 - Search rows: `published_at` is a date the search engine itself reported (Yahoo's
   date, which DuckDuckGo's copy of the same page inherits, or a news engine's).
-  `date_hint` is an unverified lead from snippet text; for "3 days ago" it also
+  `date_hint` is an unverified lead from snippet text, or from a date in the URL
+  (`source: url`, such as `/2026/11/13/`); for "3 days ago" it also
   carries `resolved`, `precision` and `observed_at`. A row only DuckDuckGo found
   usually has no date: its results show none. `date_engines` in the search
   metadata says whether the date sources answered; when they are `resting` or

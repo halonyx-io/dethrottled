@@ -50,6 +50,9 @@ metadata shows the order used and any engine demoted for low dated yield.
 Search dates come from the engines that show them: DuckDuckGo Lite shows none, so
 Yahoo's page runs beside it and lends its dates, and while Yahoo rests after a
 refusal, Bing's dated snippets stand in (a decoy page is rejected and rested).
+Where no engine shows a date, a full date in the result's own URL
+(`/2026/11/13/...`, read with htmldate) is a lead: `date_hint.source` `url`,
+`date_source` `url`, never `published_at`.
 `date_engines` in the search metadata reports each one's `status` (`ok`,
 `resting` with `retry_in_seconds`, `decoy`, `capped`), so undated rows can be told
 apart from an absent date source.
@@ -65,7 +68,7 @@ read's attempt records `render_browser` (`browser_reused`, `browser_age_seconds`
 calls work; other unknown fields are still rejected.
 
 Search rows carry additive `source_type`, `fetch_relevance`, `snippet_tokens`,
-`date_source` (`structured`, `snippet`, `none`), `published_age_days`,
+`date_source` (`structured`, `page`, `snippet`, `url`, `none`), `published_age_days`,
 `engines_consensus` and `consensus_score`. `engines` lists every provider that
 found the URL, the kept row's engine first.
 A row from Google (the last-resort route) carries `destination`: `method` is

@@ -255,8 +255,8 @@ A real `fetch` response, trimmed:
   sometimes answer bots with decoys. dethrottled rests an engine that refuses and
   moves on, but it cannot make an engine answer.
 - Search dates come from what engines show: a provider's own date where there is
-  one, otherwise a lead from the snippet, labelled as such. A result with no date
-  shown has none.
+  one, otherwise a lead from the snippet or a date in the page's URL, labelled as
+  such. A result with none of those has no date.
 - "Readable" is not "correct". OCR and speech can misread, and a page can be
   wrong. dethrottled reports evidence; it does not verify claims.
 - The fetch ladder does not consult `robots.txt`. You are responsible for how you
