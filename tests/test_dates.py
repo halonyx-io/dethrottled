@@ -58,7 +58,7 @@ def test_date_coverage_counts_each_kind():
         {"published": "2026-10-01", "date_source": "page"}, {"snippet": "undated"},
         {"publishedDate": future}])
     assert signals.date_coverage(rows) == {"provider": 1, "page": 1, "snippet": 1, "url": 0,
-                                           "none": 2, "rejected": 1}
+                                           "archive": 0, "none": 2, "rejected": 1}
 
 
 def test_page_dates_are_provider_tier_with_their_own_source():

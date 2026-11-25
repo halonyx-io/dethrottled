@@ -173,7 +173,7 @@ def date_provenance(row: dict) -> tuple[str, str]:
     raw = (row.get("publishedDate") or row.get("published") or "").strip()
     if raw:
         declared = row.get("date_source")
-        return raw, declared if declared in {"snippet", "page", "url"} else "structured"
+        return raw, declared if declared in {"snippet", "page", "url", "archive"} else "structured"
     snippet = (row.get("snippet") or "").strip()
     if snippet:
         for pattern in _DATE_PATTERNS:
@@ -183,6 +183,10 @@ def date_provenance(row: dict) -> tuple[str, str]:
     found = url_date(row.get("url") or "")
     if found:
         return found, "url"
+    from . import wayback
+    found = wayback.cached(row.get("url") or "")
+    if found:
+        return found, "archive"
     return "", "none"
 
 
@@ -272,6 +276,12 @@ def search_date_fields(row):
     if source == "url" and value:
         return {"published_at": None, "date_hint": {"value": value, "source": "url",
                                                     "verified": False}, **extra}
+    if source == "archive" and value:
+        # The Internet Archive's first capture: the page existed by then. A
+        # bound, never the publication date.
+        return {"published_at": None, "date_hint": {"value": value,
+                                                    "source": "archive_first_seen",
+                                                    "verified": False}, **extra}
     if source in {"structured", "page"} and (parsed := parse_date(value)):
         return {"published_at": parsed.date().isoformat(),
                 "date_hint": {"value": value,
@@ -306,7 +316,8 @@ def annotate_dates(rows: list) -> tuple[list, int]:
 
 def date_coverage(rows: list) -> dict:
     """How the returned rows are dated: provider, page, snippet lead or none."""
-    counts = {"provider": 0, "page": 0, "snippet": 0, "url": 0, "none": 0, "rejected": 0}
+    counts = {"provider": 0, "page": 0, "snippet": 0, "url": 0, "archive": 0, "none": 0,
+              "rejected": 0}
     for row in rows:
         source = row.get("date_source") or "none"
         counts["provider" if source == "structured" else

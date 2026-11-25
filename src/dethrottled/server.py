@@ -80,6 +80,7 @@ from . import (
     semantic_cache,
     signals,
     tor,
+    wayback,
     waymarks,
     workers,
 )
@@ -1172,6 +1173,14 @@ def _ranked(body) -> tuple:
     if ordered[:limit] != rows[:limit]:
         stages.append("fetchability")
     rows = ordered[:limit]
+    # Rows no engine, snippet or URL dates: ask the Internet Archive when it
+    # first saw them, waiting only briefly (wayback.py). fast does not wait;
+    # its lookups still fill the cache for the next search.
+    undated = [row["url"] for row in rows if row.get("url")
+               and signals.date_provenance(row)[1] == "none"]
+    if undated:
+        wayback.fill(undated, wait_seconds=0 if getattr(body, "profile", "") == "fast"
+                     else None)
     rows, dated = signals.annotate_dates(rows)
     scores = [row.get("score") for row in rows if isinstance(row.get("score"), (int, float))]
     max_score = max(scores) if scores else None

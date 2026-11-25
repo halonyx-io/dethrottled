@@ -818,7 +818,8 @@ def test_a_read_that_raises_in_a_job_is_a_full_failed_row(tmp_path):
             time.sleep(0.01)
         row = jobs.get("alice", identifier)["results"][0]
         assert FAILED_ROW_FIELDS <= set(row) and row["failure_kind"] == "internal_error"
-        assert row["warnings"][0].startswith("internal_error:") and "RuntimeError" in row["warnings"][0]
+        warning = row["warnings"][0]
+        assert warning.startswith("internal_error:") and "RuntimeError" in warning
     finally:
         jobs.pool.shutdown(wait=True)
         workers.shutdown(wait=True)

@@ -1,6 +1,14 @@
-import json, sys, time
+"""The 404 shell rule against the old ladder, URL by URL (see results/*/REPORT.md).
+
+    python measure.py [src-dir] [results.json]
+"""
+import json
+import sys
+import time
+
 sys.path.insert(0, sys.argv[1] if len(sys.argv) > 1 else "src")
 from dethrottled import fetch as f
+
 urls = [
  ("dead", "https://httpbin.org/status/404"), ("dead", "https://httpbin.org/status/410"),
  ("dead", "https://www.python.org/this-page-does-not-exist-zz"),
