@@ -187,6 +187,10 @@ class FetchBody(BaseModel):
     page_start: int = Field(default=1, ge=1, le=100000)
     page_end: int | None = Field(default=None, ge=1, le=100000)
     recovery: Literal["auto", "manual"] = "auto"
+    # "Has it changed?" (1.10): a document_sha256 from an earlier read of the
+    # same URL. The page is read live (never from cache); when its extraction
+    # hashes the same, the row says unchanged: true and carries no content.
+    if_changed_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     profile: Literal["fast", "balanced", "thorough"] = "balanced"
 
 
@@ -249,7 +253,10 @@ class ResearchBody(BaseModel):
     categories: str = ""
     response_format: Literal["detailed", "concise"] = "detailed"
     evidence_namespace: str = Field(default="local", max_length=100)
-
+    # A time budget for the whole call: when it runs out, research stops
+    # starting searches and reads and returns what it has read, with the rest
+    # under `unread` (1.10). Unset: no overall limit (each read is still bounded).
+    max_ms: int | None = Field(default=None, ge=1000, le=600000)
 
     @field_validator("engines")
     @classmethod

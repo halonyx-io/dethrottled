@@ -279,3 +279,29 @@ def test_not_found_names_a_real_browser_only_when_one_got_the_404():
     assert kind == "not_found" and "real browser" not in sentence
     attempts[1]["reason"] = "render_target_http_404"
     assert "including a real browser" in srv._failure_kind({"reason": ""}, attempts)[1]
+
+
+def test_if_changed_from_answers_without_the_page(client, monkeypatch):
+    """Nyx, 1.9.9: heartbeat jobs refetch whole pages to see whether they changed."""
+    seen = []
+    original = srv._extract_row
+
+    def watched(url, max_chars, **kwargs):
+        seen.append(kwargs.get("cache_mode"))
+        return original(url, max_chars, **kwargs)
+    monkeypatch.setattr(srv, "_extract_row", watched)
+
+    def read(url, **kwargs):
+        return {"ok": True, "text": "Stable page text. " * 40, "tier": "direct",
+                "extractor": "trafilatura", "url": url, "cached": False}
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", read)
+    first = client.post("/fetch", json={"url": "https://example.com/a"}).json()[0]
+    digest = first["document_sha256"]
+    same = client.post("/fetch", json={"url": "https://example.com/a",
+                                       "if_changed_from": digest}).json()[0]
+    assert same["unchanged"] is True and same["content"] == "" and seen[-1] == "refresh"
+    other = client.post("/fetch", json={"url": "https://example.com/a",
+                                        "if_changed_from": "0" * 64}).json()[0]
+    assert other["unchanged"] is False and other["content"]
+    bad = client.post("/fetch", json={"url": "https://example.com/a", "if_changed_from": "x"})
+    assert bad.status_code == 422

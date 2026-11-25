@@ -414,6 +414,7 @@ async def fetch(
     max_cell_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
     selectors: dict[str, dict[str, Any]] | None = None,
     url: str = "",
+    if_changed_from: Annotated[str | None, Field(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> Any:
     """Read pages you already have URLs for: urls=[...] (one or more); url="..."
     is accepted for a single page.
@@ -438,7 +439,10 @@ async def fetch(
             html  the source, if you intend to parse it yourself
     render  auto   use a browser only if the cheaper tiers fail (default)
             always for a page you know needs JavaScript
-            never  stay on the fast tiers when latency matters more than reach
+            never  stay on the fast tiers when latency matters more than reach,
+                   e.g. checking a list of links for dead ones
+    if_changed_from  a document_sha256 from an earlier read: the page is read
+            live, and an unchanged one comes back as unchanged=true, no content
     """
     if not urls and url:
         urls = [url]
@@ -459,6 +463,7 @@ async def fetch(
         "row_start": row_start, "row_end": row_end, "sheet": sheet,
         "max_cell_chars": max_cell_chars,
         "selectors": selectors or {},
+        **({"if_changed_from": if_changed_from} if if_changed_from else {}),
     })
 
 
@@ -533,13 +538,15 @@ async def research(
     response_format: Literal["detailed", "concise"] = "concise",
     domains: list[str] | None = None,
     exclude_domains: list[str] | None = None,
+    max_ms: Annotated[int, Field(ge=1000, le=600000)] | None = None,
 ) -> dict[str, Any]:
     """Gather cited sources and relevant excerpts across multiple searches.
 
     Returns an evidence bundle for the caller to assess and synthesize. No
     model writes a report. Optional queries are additional research facets.
     coverage distinguishes readable evidence, unread candidates and failures.
-    It never verifies answers.
+    max_ms bounds the whole call: when it runs out, what was read is returned
+    and the rest is listed under unread. It never verifies answers.
     """
     if len(queries or []) > 10:
         raise ValueError("at most ten research facets are supported")
@@ -551,6 +558,7 @@ async def research(
         "fresh": fresh, "follow_assets": follow_assets, "engines": engines, "profile": profile,
         "categories": categories, "response_format": response_format,
         "domains": domains or [], "exclude_domains": exclude_domains or [],
+        **({"max_ms": _bounded_int(max_ms, 1000, 600000)} if max_ms is not None else {}),
     }, timeout=600)
 
 

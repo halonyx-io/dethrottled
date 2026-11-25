@@ -232,3 +232,21 @@ def test_specialists_append_only_with_room_after_primary(monkeypatch):
     assert len(menu) == 11
     assert [r["engine"] for r in menu[:10]] == ["web-ddg-lite"] * 10
     assert menu[-1]["engine"] == "crossref"
+
+
+def test_focus_returns_windows_in_document_order_with_gaps_marked():
+    """Nyx, 1.9.9: a focused read began mid-page 3, then page 4, then page 1."""
+    from dethrottled.content import GAP
+    filler = "Unrelated filler sentence about something else entirely. " * 40
+    early = "Checkpoint mention once in the opening section. "
+    late = ("The checkpoint process copies WAL frames back; checkpoint starvation and "
+            "checkpoint modes are explained here in detail. ") * 3
+    text = early + filler + filler + late + filler
+    selected, evidence = passage_excerpt(text, "checkpoint", 2400)
+    offsets = [e["offset"] for e in evidence]
+    assert offsets == sorted(offsets) and len(evidence) == 2
+    assert selected.index("opening section") < selected.index("WAL frames")
+    assert GAP in selected  # text between them was left out
+    best = min(evidence, key=lambda e: e["rank"])
+    assert "WAL frames" in best["excerpt"]  # the richer window is still ranked first
+    assert len(selected) <= 2400

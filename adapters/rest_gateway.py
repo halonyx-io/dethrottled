@@ -277,8 +277,11 @@ async def dispatch(path: str, request: Request):
                 return JSONResponse({'error': 'invalid research queries'}, status_code=400)
             sources = payload.get('max_sources', 10)
             chars = payload.get('max_chars', 12000)
+            budget = payload.get('max_ms')
             if (type(sources) is not int or not 1 <= sources <= 20 or
-                    type(chars) is not int or not 500 <= chars <= 120000):
+                    type(chars) is not int or not 500 <= chars <= 120000 or
+                    (budget is not None and (type(budget) is not int
+                                             or not 1000 <= budget <= 600000))):
                 return JSONResponse({'error': 'invalid research limits'}, status_code=400)
     elif route in FETCH_PATHS | {'/site/crawl'}:
         if 'urls' not in payload and isinstance(payload.get('url'), str):

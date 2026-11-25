@@ -1199,7 +1199,9 @@ def fetch_urls(body: FetchBody, background: BackgroundTasks):
                                allow_render=mode != "never" and body.profile != "fast",
                                render_first=mode == "always",
                                raw=want_html, links=want_links,
-                               fresh=body.fresh, cache_mode=body.cache_mode,
+                               fresh=body.fresh,
+                               # A change check must look at the page now.
+                               cache_mode="refresh" if body.if_changed_from else body.cache_mode,
                                max_age=body.max_age, wait_for=body.wait_for,
                                render_delay=body.render_delay,
                                headed_fallback=body.headed_fallback or body.profile == "thorough",
@@ -1216,7 +1218,25 @@ def fetch_urls(body: FetchBody, background: BackgroundTasks):
     # Harvest the canonical extraction rather than the display format or excerpt.
     _finish_selectors(rows, body)
     _queue_corpus(rows, background, namespace=body.evidence_namespace)
+    if body.if_changed_from:
+        rows = [_change_check(row, body.if_changed_from) for row in rows]
     return [present_row(row, body.response_format) for row in rows]
+
+
+def _change_check(row: dict, previous: str) -> dict:
+    """Answer "has it changed?" without returning the page again (1.10).
+
+    A failed read says nothing about change: it stays a failed row with
+    `unchanged: null`. A changed page comes back in full with `unchanged: false`.
+    """
+    if row.get("quality") == "failed" or not row.get("document_sha256"):
+        return dict(row, unchanged=None)
+    if row["document_sha256"] != previous:
+        return dict(row, unchanged=False)
+    keep = ("url", "final_url", "quality", "tier", "cached", "retrieved_at",
+            "produced_by_version", "document_id", "document_sha256", "title", "warnings")
+    return {**{key: row[key] for key in keep if key in row},
+            "unchanged": True, "content": "", "content_chars": 0, "truncated": False}
 
 
 def _finish_selectors(rows, body):
@@ -1844,10 +1864,25 @@ def research(body: ResearchBody, background: BackgroundTasks):
                             "outcome": "indeterminate", "degraded": True,
                             "error": type(exc).__name__}
 
+        deadline = started + body.max_ms / 1000 if body.max_ms else None
+
+        def left():
+            return None if deadline is None else max(0.0, deadline - time.monotonic())
+
         # Two research requests may run concurrently; at most two discovery
-        # probes from each are active, while map preserves the query order.
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            probed = list(pool.map(search_one, queries))
+        # probes from each are active, and results keep the query order. With
+        # max_ms, a search still running at the deadline is abandoned (it
+        # finishes in the background) and reported as such.
+        search_pool = ThreadPoolExecutor(max_workers=2)
+        try:
+            futures = [search_pool.submit(search_one, query) for query in queries]
+            wait(futures, timeout=left())
+            probed = [future.result() if future.done() else
+                      ([], {"query": query, "found": 0, "outcome": "deadline",
+                            "degraded": False, "degraded_by": []})
+                      for future, query in zip(futures, queries)]
+        finally:
+            search_pool.shutdown(wait=False, cancel_futures=True)
         searches = [rows for rows, _ in probed]
         telemetry = [meta for _, meta in probed]
 
@@ -1969,6 +2004,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
         # replacement could even start. Results are still accepted in
         # selection order, so which copy of a duplicate is kept stays the same.
         pool = ThreadPoolExecutor(max_workers=3)
+        stopped, unread = None, []
         try:
             running, finished, offset, cursor = {}, {}, 0, 0
 
@@ -1986,7 +2022,10 @@ def research(body: ResearchBody, background: BackgroundTasks):
 
             top_up()
             while running:
-                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                if left() == 0:
+                    stopped = "time_budget"
+                    break
+                done, _ = wait(running, timeout=left(), return_when=FIRST_COMPLETED)
                 for future in done:
                     finished[running.pop(future)] = future.result()
                 while cursor in finished and len(sources) < body.max_sources:
@@ -1995,6 +2034,16 @@ def research(body: ResearchBody, background: BackgroundTasks):
                 if len(sources) >= body.max_sources:
                     break
                 top_up()
+            if stopped:
+                # Out of time: keep every read that finished, in selection
+                # order, and list what was never read.
+                for index in sorted(finished):
+                    if len(sources) < body.max_sources:
+                        accept(finished.pop(index))
+                unread = [{"url": selected[index]["url"],
+                           "title": selected[index].get("title", ""),
+                           "reason": "time_budget"}
+                          for index in sorted(set(running.values()))]
         finally:
             # Enough sources: do not hold the answer for a spare read still in
             # flight. It finishes in the background (and warms the cache).
@@ -2014,6 +2063,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
         return {"coverage": coverage, "question": body.question, "queries": telemetry,
                 "version": VERSION,
                 "sources": sources, "partial_sources": partial_sources, "skipped": skipped,
+                **({"unread": unread} if stopped else {}),
                 "summary": {"candidates": len(admitted),
                             "selected": len(sources),
                             "read": len(sources),
@@ -2021,6 +2071,9 @@ def research(body: ResearchBody, background: BackgroundTasks):
                             "attempted": len(sources) + len(skipped),
                             "deduplication": dedupe_counts,
                             "elapsed_ms": int((time.monotonic() - started) * 1000),
+                            "max_ms": body.max_ms,
+                            "stopped": stopped or ("time_budget" if any(
+                                t.get("outcome") == "deadline" for t in telemetry) else None),
                             "model_used": False}}
     finally:
         _RESEARCH_REQUESTS.release()
