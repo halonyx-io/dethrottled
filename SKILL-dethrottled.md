@@ -23,7 +23,7 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 |---|---|---|---|
 | Sources for a question | `search` | `POST /v2/search` | Start with `limit` 5–10; at most 15 come back. Profiles: `web` (default), `fast` for one quick round, `thorough` to wait for every engine, `news`, `academic` |
 | The contents of a known URL | `fetch` | `POST /fetch` | Takes `urls`, a list (up to 10); `url` works for one page. Add `focus` to get only the relevant passages. `render: "never"` is the fast path for checking links |
-| Whether a page changed | `fetch` with `if_changed_from` | `POST /fetch` | Pass the `document_sha256` of your earlier read: an unchanged page comes back `unchanged: true` with no text |
+| Whether a page changed | `fetch` with `if_changed_from` | `POST /fetch` | Pass the `document_sha256` of an earlier plain read (no `focus`, `selectors` or `render`: those can hash differently): an unchanged page comes back `unchanged: true` with no text |
 | Several angles, with citations | `research` | `POST /research` | Returns an evidence bundle and its gaps, not an answer; typically 5–20 s, occasionally ~50. `max_ms` caps it and lists what it did not read under `unread` |
 | Search and read in one step | `search_and_fetch` | `POST /search-and-fetch` | A quick look; `research` is better for real questions |
 | A page's text plus its outbound links | `extract_with_links` | `POST /extract-with-links` | |

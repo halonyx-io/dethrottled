@@ -1353,7 +1353,13 @@ def _change_check(row: dict, previous: str) -> dict:
     if row.get("quality") == "failed" or not row.get("document_sha256"):
         return dict(row, unchanged=None)
     if row["document_sha256"] != previous:
-        return dict(row, unchanged=False)
+        # The hash is of the extracted text, and different read routes extract
+        # differently: a focus read that went to the browser and a plain direct
+        # read of the same unchanged page hash differently (1.10.0 live).
+        note = ("change_check: compared with a %s read; a hash from a read that "
+                "took another route (focus, selectors, render) differs even when the "
+                "page has not changed. Pass the hash of a plain read." % row.get("tier", "live"))
+        return dict(row, unchanged=False, warnings=[*(row.get("warnings") or []), note])
     keep = ("url", "final_url", "quality", "tier", "cached", "retrieved_at",
             "produced_by_version", "document_id", "document_sha256", "title", "warnings")
     return {**{key: row[key] for key in keep if key in row},

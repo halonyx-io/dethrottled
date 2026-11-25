@@ -319,6 +319,7 @@ def test_if_changed_from_answers_without_the_page(client, monkeypatch):
     other = client.post("/fetch", json={"url": "https://example.com/a",
                                         "if_changed_from": "0" * 64}).json()[0]
     assert other["unchanged"] is False and other["content"]
+    assert other["warnings"][-1].startswith("change_check: compared with a direct")
     bad = client.post("/fetch", json={"url": "https://example.com/a", "if_changed_from": "x"})
     assert bad.status_code == 422
 

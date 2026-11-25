@@ -454,8 +454,9 @@ async def fetch(
             always for a page you know needs JavaScript
             never  stay on the fast tiers when latency matters more than reach,
                    e.g. checking a list of links for dead ones
-    if_changed_from  a document_sha256 from an earlier read: the page is read
-            live, and an unchanged one comes back as unchanged=true, no content
+    if_changed_from  a document_sha256 from an earlier plain read (no focus or
+            selectors: those can hash differently): the page is read live, and an
+            unchanged one comes back as unchanged=true, no content
     """
     if not urls and url:
         urls = [url]

@@ -183,7 +183,11 @@ each passage's `offset` in the full extraction and its relevance `rank`.
 `if_changed_from` takes the `document_sha256` of an earlier read of the same URL.
 The page is then read live (never from cache). An unchanged page returns
 `unchanged: true` with no content; a changed one returns in full with
-`unchanged: false`; a failed read returns `unchanged: null`.
+`unchanged: false`; a failed read returns `unchanged: null`. The hash is of the
+extracted text, so pass the hash of a plain read (no `focus`, `selectors` or
+`render`): those can take another route (the browser instead of the plain read) and
+hash differently even when the page has not changed. A changed answer carries a
+`change_check:` warning naming the tier it compared.
 
 `render=auto|always|never` controls rendering; legacy booleans map true to
 always and false to auto. `always` prioritizes browser rendering; `never` and read profile
