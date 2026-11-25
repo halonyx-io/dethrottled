@@ -518,3 +518,39 @@ def test_a_headed_404_is_a_failed_read_not_content(monkeypatch):
     monkeypatch.setattr(f.requests, "post", lambda *a, **kw: Response())
     payload, reason, _ = f._tier_headed("https://q.example/1")
     assert reason == "headed_target_http_404" and set(payload) == {"_diagnostics"}
+
+
+def test_a_404_behind_a_cleared_challenge_is_a_failed_read(monkeypatch):
+    """1.10.0 live: the first navigation answered with a Cloudflare check, the
+    check cleared and reloaded Stack Overflow's 404 page, and the headed read
+    kept it as ok because it only looked at the first navigation's status."""
+    replies = iter([
+        {"ok": True, "steps": [
+            {"action": "goto", "data": {"status": 403, "url": "https://q.example/1"}},
+            {"data": "<html><title>Just a moment...</title><body>"
+                     "<div id='challenge-running'></div></body></html>",
+             "document_ready_state": "complete", "document_status": 403}]},
+        {"ok": True, "steps": [
+            {"action": "wait"},
+            {"data": "<html><body><h1>Page not found</h1>" + "<p>Sorry.</p>" * 50
+                     + "</body></html>",
+             "document_ready_state": "complete", "document_status": 404}]},
+    ])
+
+    class Response:
+        def __init__(self):
+            self.value = next(replies)
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.value
+
+    monkeypatch.setenv("DETHROTTLED_BROWSER_SEARCH_URL", "http://browser")
+    monkeypatch.setattr(f.requests, "post", lambda *a, **kw: Response())
+    payload, reason, _ = f._tier_headed("https://q.example/1")
+    assert reason == "headed_target_http_404" and set(payload) == {"_diagnostics"}
+    recovery = payload["_diagnostics"]["browser_recovery"]
+    assert recovery["challenge_polls"] == 1
+    assert recovery["initial_navigation"]["document_status"] == 404

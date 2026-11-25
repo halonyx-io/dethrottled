@@ -65,7 +65,9 @@ interstitials or empty loading documents within a bounded deadline. Ordinary
 drive navigation waits for DOMContentLoaded. Partial or clipped snapshots remain
 explicitly partial. Navigation/response errors are not converted into useful
 content: a headed navigation that answers 404/410 is a failed read
-(`headed_target_http_404`), not the site's "page not found" text. Cookies are not promoted into the TLS tier or shared between callers.
+(`headed_target_http_404`), not the site's "page not found" text. That holds after
+a challenge clears too: the vendor reloads the page, so the check uses the status
+of the document actually read, not the first navigation's. Cookies are not promoted into the TLS tier or shared between callers.
 
 Reliable byte signatures precede MIME/URL hints for documents. HTML uses the
 trafilatura/resiliparse/selectolax cascade. Structured readers preserve page/row

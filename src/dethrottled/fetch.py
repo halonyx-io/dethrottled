@@ -1895,6 +1895,15 @@ def _headed_read(url: str, backend: str) -> tuple:
                           read])
             polls += 1
             loading_polls += int(loading and not vendor)
+        # A cleared challenge reloads the page, so the first navigation's
+        # status was the challenge's. The browser reports the status of the
+        # document it read; a gone page is the answer here too (1.10.0 live:
+        # Stack Overflow's 404 behind a Cloudflare check read as ok).
+        status = data["steps"][-1].get("document_status")
+        if polls and status in {404, 410}:
+            navigation = {**navigation, "document_status": status}
+            return unresolved(), "headed_target_http_%d" % status, (
+                data.get("final", {}).get("url") or url)
         if (not wait_for and deadline - time.monotonic() > 4
                 and os.getenv("DETHROTTLED_HEADED_SETTLE", "1") != "0"):
             # Second look after settling: bounded network-quiet wait plus

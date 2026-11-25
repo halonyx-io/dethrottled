@@ -215,7 +215,7 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
-For 1.10.0, rebuild the API and adapter images; keep all volumes. `/extract` and
+For 1.10.0, rebuild the API, adapter and browser-worker (`dnb`) images; keep all volumes. `/extract` and
 `/search-and-extract` are gone (410 with the route to use): move any script still
 calling them to `/fetch` and `/search-and-fetch`. A 404 whose page is a plain "not
 found" now ends after the plain and TLS reads (measured 26 Nov 2026 on 13 URLs:
