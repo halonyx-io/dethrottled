@@ -215,6 +215,21 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
+For 1.9.9, rebuild the API and adapter images; keep all volumes. Both adapters
+now set `X-Dethrottled-Version` (and `X-Dethrottled-Adapter-Version`) on their own
+responses, so MCP clients see the build too (1.9.7 fixed only REST forwarding).
+An engine resting after an earlier refusal no longer makes a search `degraded` or
+`partial_results`; with Yahoo resting most of the day, nearly every search said
+`degraded` although it worked. `date_engines` is on every profile
+(`not_requested` where the profile does not use Yahoo or Bing). Failed reads
+explain themselves like successful ones: `failure_kind`, a first `warnings` entry,
+`acquisition`, `browser_recovery`, `render_browser` (a failed render's browser
+report was discarded before) and `content_assessment.assessment_scope:
+no_content`. The ladder is unchanged: 401/403 and challenges still escalate to the
+headed browser, and a 404/410 from the renderer's real browser still ends the
+read (checked 26 Nov 2026 on a Walmart listing that had been removed: the headed
+browser got 404 too).
+
 For 1.9.8, rebuild the API image and build the new `tor` image
 (`docker compose build tor`); keep all volumes. Compose adds the `tor` service and
 two volumes (`tor-state`, `tor-control`). Search gains its last doors, DuckDuckGo's and

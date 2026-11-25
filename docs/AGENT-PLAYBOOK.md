@@ -129,6 +129,8 @@ invent an XGBoost, model-ranking or pagination parameter. Upstream result lists
 and provider agreement are not verified page evidence. Legacy `status="ok"`
 means a nonempty menu, not healthy providers. MCP `isError=false` means the tool
 ran; decode the diagnostic JSON envelope and inspect `outcome`/`degraded`.
+`degraded` means an engine asked during this search failed; an engine resting
+after an earlier refusal was not asked and does not count.
 Research reports these diagnostics separately for each query. Corpus hits retain
 extraction uncertainty at `provenance.extraction.completeness`; distinguish it
 from indexing coverage and answer verification.
@@ -204,7 +206,12 @@ not a request to fill every budget. See [limits](LIMITS.md).
 
 - `quality=ok` means extraction succeeded. It does not mean the answer is true,
   complete, current or relevant. `thin` retains short HTML evidence; `suspect`
-  retains possible mixed-content pollution; `failed` records an unsuccessful read.
+  retains possible mixed-content pollution; `failed` records an unsuccessful read,
+  with `failure_kind` (`not_found`, `blocked`, `timeout`, `renderer_unavailable`,
+  `policy_blocked`, `unreadable`) and a first `warnings` entry explaining it. Reads
+  climb direct, TLS, the renderer and the headed browser; a 401/403 or challenge
+  goes on to the next step, but a 404/410 from the renderer's real browser stops
+  there (the page is gone), so search for the page's current address instead.
   A `gate_page:login|paywall|access_denied|maintenance` warning means the page is
   a wall rather than the requested content, even when it contains long prose.
   A `renderer_unavailable:…` warning means the page needed the JavaScript
@@ -236,22 +243,27 @@ not a request to fill every budget. See [limits](LIMITS.md).
   remain distinct from clean sources; neither constitutes semantic answer verification.
 - A `date_hint` with `source: url` comes from a full date in the result's URL; like a
   snippet date it is a lead, not a verified publication date.
-- `date_engines` in search metadata says whether the date-bearing engines (Yahoo,
-  or Bing while Yahoo rests) answered. With both out, rows without dates mean no
+- `date_engines` in search metadata, on every profile, says whether the
+  date-bearing engines (Yahoo, or Bing while Yahoo rests) answered; `not_requested`
+  where the profile does not use them (`news` takes dates from news feeds). With both out, rows without dates mean no
   date source was available, not that the pages are undated; search again later or
   read the pages for their own dates.
 - A cached read carries `cached`, `retrieved_at`, `cache_age_seconds` and
   `cache_expires_at`; every fetched row carries `produced_by_version` (the build that
   made it; `unrecorded` for reads cached by an older build). Use
   `cache_mode: refresh` when the age matters. Every response's
-  `X-Dethrottled-Version` header, and the `version` field of search and research
+  `X-Dethrottled-Version` header (over MCP and the REST gateway too, beside
+  `X-Dethrottled-Adapter-Version`), and the `version` field of search and research
   envelopes, name the build that served it.
 - `content_assessment.assessment_scope` says what was checked: `html_text`, or
   `structured_document_not_assessed` for PDF, Office and data documents, whose
   `inspected_chars` of 0 means "not checked". `usable_content` is always
   `unverified`: no read is certified as answering anything.
 - A rendered attempt's `render_browser` records whether the render browser was
-  already running (`browser_reused`, `browser_age_seconds`).
+  already running (`browser_reused`, `browser_age_seconds`), on a failed render
+  too; a failed row also repeats the last one at top level, with `acquisition`,
+  `browser_recovery` (a failed headed attempt's polls and navigation) and
+  `content_assessment.assessment_scope: no_content`.
 
 ## Drive deliberately
 

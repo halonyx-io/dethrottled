@@ -106,6 +106,11 @@ Verify backend capabilities, then perform an authenticated MCP initialization,
 `tools/list` and a small search/read through the public proxy. Also confirm that
 missing/revoked bearers and private-target requests are rejected. The REST
 adapter's own `/health` is a liveness response, not a backend-version check.
+Every response from either adapter, its own ones included (MCP traffic, `/health`,
+refusals), carries `X-Dethrottled-Version` (the API build behind it, rechecked at
+most every ten seconds; the adapter's own build if the API has not answered) and
+`X-Dethrottled-Adapter-Version`; forwarded REST responses keep the API's own
+header.
 With the proxy example above, public `/health` reaches REST; MCP's health route
 remains available on its local port.
 

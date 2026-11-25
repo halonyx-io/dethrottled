@@ -9,7 +9,14 @@ _SUCCESS = {"ok", "cached", "no_results", "no_matching_candidates"}
 # "capped": a supplement that missed this search's own time budget. That
 # says nothing about the engine, so it neither degrades the search nor counts
 # as a health observation (1.9.2 flagged such searches degraded).
-_SKIPPED = {"not_requested", "not_configured", "capped"}
+#
+# "resting": an engine skipped because it refused an earlier search. It was
+# not asked, so this search learned nothing about it; its refusal was observed
+# when it happened. Counting it made every search "degraded" and
+# "partial_results" while Yahoo rested (most of the day on 25 Nov 2026), so an
+# agent waiting for "not degraded" never went ahead (Lumina, 1.9.8). Its state
+# is still reported per engine and in date_engines.
+_SKIPPED = {"not_requested", "not_configured", "capped", "resting"}
 _LOCK = threading.Lock()
 _OBSERVATIONS = {}
 OBSERVATION_TTL = 60.0

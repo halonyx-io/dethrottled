@@ -1,2 +1,2 @@
 """Zero-API web search, fetch and extraction."""
-__version__ = "1.9.8"
+__version__ = "1.9.9"

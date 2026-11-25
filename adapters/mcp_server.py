@@ -20,6 +20,7 @@ from dethrottled_access import (
     CLAIMS,
     REQUEST_ID,
     AccessMiddleware,
+    VersionHeaderMiddleware,
     automatic_session,
     require_scope,
 )
@@ -920,5 +921,10 @@ if MCP_TOOL_PROFILE == "core":
                 pass
 
 
-app = BackendIdentityMiddleware(AccessMiddleware(
-    BearerAuthMiddleware(mcp.streamable_http_app()), mcp=True))
+async def _served_version():
+    return (await backend_identity()).get("version")
+
+
+app = VersionHeaderMiddleware(BackendIdentityMiddleware(AccessMiddleware(
+    BearerAuthMiddleware(mcp.streamable_http_app()), mcp=True)),
+    adapter_version=ADAPTER_VERSION, backend_version=_served_version)

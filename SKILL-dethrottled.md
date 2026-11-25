@@ -71,7 +71,11 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 
 - `quality`: `ok` means extraction worked, not that the page answers the question
   or is true. `thin` is a short read, `suspect` may contain an error banner mixed
-  with content, and `failed` is a failed read with its reason.
+  with content, and `failed` is a failed read with its reason: `failure_kind`
+  (`not_found`, `blocked`, `timeout`, `renderer_unavailable`, `policy_blocked`,
+  `unreadable`), a first `warnings` entry saying what it means, and each tier's
+  reason in `acquisition_attempts`. `not_found` from a real browser means the page
+  is gone: search for its new address rather than retrying.
 - A `gate_page:…` warning (login, paywall, access denied, maintenance) means you
   read a wall, not the content, even if the text is long.
 - A `renderer_unavailable:…` warning means the server's renderer was busy, so
@@ -100,8 +104,8 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
   (`source: url`, such as `/2026/11/13/`); for "3 days ago" it also
   carries `resolved`, `precision` and `observed_at`. A row only DuckDuckGo found
   usually has no date: its results show none. `date_engines` in the search
-  metadata says whether the date sources answered; when they are `resting` or
-  `decoy`, missing dates mean no source, not undated pages.
+  metadata (on every profile) says whether the date sources answered; when they
+  are `resting` or `decoy`, missing dates mean no source, not undated pages.
 - Fetched pages: `published` with `date_source` `page` is the date the page itself
   declares.
 - `date_hint_rejected` means a date was impossible or contradicted and was not
@@ -141,7 +145,9 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 - `domains` and `exclude_domains` restrict hosts; `prefer_domains` only nudges
   ranking.
 - With diagnostics on (see above), check `outcome` and `degraded`: an empty
-  result during an upstream outage is not "nothing exists". `status` reports
+  result during an upstream outage is not "nothing exists". `degraded` means an
+  engine asked during this search failed; one resting after an earlier refusal
+  was not asked and does not count. `status` reports
   `degraded` only when an engine was seen failing recently, not when the server
   has merely been idle, and `initializing` before its first search after a
   restart.

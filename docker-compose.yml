@@ -24,7 +24,7 @@ name: dethrottled
 services:
   dethrottled:
     build: .
-    image: dethrottled-api:${DETHROTTLED_VERSION:-1.9.8}
+    image: dethrottled-api:${DETHROTTLED_VERSION:-1.9.9}
     ulimits:
       core: 0
     restart: unless-stopped
@@ -125,7 +125,7 @@ services:
       context: .
       dockerfile: browser-search/Dockerfile
       target: dnb
-    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.9.8}
+    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.9.9}
     group_add: ["10001"]
     init: true
     restart: unless-stopped
@@ -211,7 +211,7 @@ services:
     build:
       context: .
       dockerfile: docker/tor/Dockerfile
-    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.9.8}
+    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.9.9}
     restart: unless-stopped
     init: true
     read_only: true
@@ -233,7 +233,7 @@ services:
     build:
       context: .
       dockerfile: docling-worker/Dockerfile
-    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.9.8}
+    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.9.9}
     ulimits:
       core: 0
     init: true
@@ -249,7 +249,7 @@ services:
     build:
       context: .
       dockerfile: format-worker/Dockerfile
-    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.9.8}
+    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.9.9}
     ulimits:
       core: 0
     init: true
@@ -263,7 +263,7 @@ services:
     build:
       context: .
       dockerfile: media-worker/Dockerfile
-    image: dethrottled-media:${DETHROTTLED_VERSION:-1.9.8}
+    image: dethrottled-media:${DETHROTTLED_VERSION:-1.9.9}
     ulimits:
       core: 0
     init: true

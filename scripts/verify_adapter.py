@@ -84,8 +84,14 @@ class Backend(BaseHTTPRequestHandler):
 async def verify(url, rest_url, token, registry):
     headers = {'Authorization': 'Bearer ' + token}
     async with httpx.AsyncClient(base_url=url) as http:
-        health = (await http.get('/health')).json()
+        reply = await http.get('/health')
+        health = reply.json()
         assert health['version'] == __version__
+        # MCP responses name the API build too (missing on MCP until 1.9.9).
+        assert reply.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
+        assert reply.headers.get('X-Dethrottled-Adapter-Version') == __version__
+        refused = await http.post('/mcp', json={})
+        assert refused.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
         assert health['sdk_version'] == '1.30.0'
         assert health['backend']['status'] == 'mismatch'
         assert (await http.post('/mcp', json={})).status_code == 401
@@ -202,6 +208,11 @@ async def verify(url, rest_url, token, registry):
             assert research.status_code == 200 and len(research.json()['sources']) == 20
             too_many = await rest.post('/search', json={'query': 'fixture', 'limit': 16})
             assert too_many.status_code == 400
+            # The gateway's own answers (errors, /health) carry the header too.
+            assert too_many.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
+            own = await rest.get('/health')
+            assert own.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
+            assert own.headers.get('X-Dethrottled-Adapter-Version') == __version__
             private = await rest.post('/fetch', json={'urls': ['http://127.0.0.1/']})
             assert private.status_code == 400
             # One page as {"url": ...}, as the API and MCP accept (1.9.4/1.9.5).

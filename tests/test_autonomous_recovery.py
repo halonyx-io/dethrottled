@@ -146,7 +146,10 @@ def test_challenge_deadline_reports_unresolved(monkeypatch):
     monkeypatch.setenv("DETHROTTLED_CHALLENGE_WAIT_SECONDS", "0")
     monkeypatch.setattr(f.requests, "post", lambda *a, **kw: Response())
     payload, reason, _ = f._tier_headed("https://source.example")
-    assert not payload and reason == "headed_challenge_unresolved:datadome"
+    assert reason == "headed_challenge_unresolved:datadome"
+    # No content, only what the headed browser saw (kept on the failed attempt).
+    assert set(payload) == {"_diagnostics"}
+    assert payload["_diagnostics"]["browser_recovery"]["challenge_polls"] == 0
 
 
 def test_whitespace_is_not_extracted_evidence(tiers):

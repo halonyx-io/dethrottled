@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 import socket
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -18,8 +19,10 @@ from dethrottled_access import (
     CLAIMS,
     REQUEST_ID,
     AccessMiddleware,
+    VersionHeaderMiddleware,
     automatic_session,
 )
+from dethrottled_version import __version__ as ADAPTER_VERSION
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
@@ -60,8 +63,30 @@ FETCH_PATHS = {'/jobs/fetch', '/fetch', '/extract', '/extract-with-links'}
 SEARCH_PATHS = {'/search', '/v2/search', '/search-and-fetch', '/search-and-extract'}
 
 
+_BACKEND_VERSION = {"value": None, "at": 0.0}
+
+
+async def backend_version():
+    """The API build behind this gateway, rechecked at most every 10 s."""
+    now = time.monotonic()
+    if _BACKEND_VERSION["value"] and now - _BACKEND_VERSION["at"] < 10:
+        return _BACKEND_VERSION["value"]
+    try:
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+            response = await client.get(BACKEND + '/health')
+            observed = response.json().get('version') if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        observed = None
+    _BACKEND_VERSION.update(value=observed if isinstance(observed, str) else None, at=now)
+    return _BACKEND_VERSION["value"]
+
+
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(AccessMiddleware)
+# Added last, so it wraps everything: the gateway's own /health and its errors
+# are labelled as well as forwarded responses.
+app.add_middleware(VersionHeaderMiddleware, adapter_version=ADAPTER_VERSION,
+                   backend_version=backend_version)
 
 
 def token_namespace(request: Request) -> str | None:

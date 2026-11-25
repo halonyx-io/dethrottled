@@ -1573,14 +1573,16 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
         "decoy_buckets": decoy_reports,
         # Which date-bearing engines answered: DDG Lite shows no dates, so a
         # search's dates come from Yahoo (or Bing while Yahoo rests). With both
-        # out, undated rows mean "no date source", not "undated pages".
-        **({"date_engines": {name: {key: source_reports["supplements"][name][key]
-                                    for key in ("status", "count", "retry_in_seconds")
-                                    if key in source_reports["supplements"][name]}
-                             for name in ("yahoo", "bing")
-                             if name in source_reports["supplements"]}}
-           if any(name in source_reports["supplements"] for name in ("yahoo", "bing"))
-           else {}),
+        # out, undated rows mean "no date source", not "undated pages". On
+        # every search, "not_requested" where a profile does not ask them (news
+        # gets its dates from news feeds); until 1.9.9 the field was simply
+        # absent there (Lumina, 1.9.8).
+        "date_engines": {name: ({key: source_reports["supplements"][name][key]
+                                 for key in ("status", "count", "retry_in_seconds")
+                                 if key in source_reports["supplements"][name]}
+                                if name in source_reports["supplements"]
+                                else {"status": "not_requested"})
+                         for name in ("yahoo", "bing")},
         **({"unresolved": unresolved} if unresolved or browser_diagnostics.get("unresolved")
            else {}),
         "swept": swept,

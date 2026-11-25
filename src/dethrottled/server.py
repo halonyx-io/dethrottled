@@ -47,6 +47,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -433,8 +434,11 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
         domain_health.record(url, result["ok"])
 
     if not result["ok"]:
+        attempts = result.get("acquisition_attempts", [])
+        kind, explanation = _failure_kind(result, attempts)
         return {"url": url, "content": "", "content_type": None,
                 "quality": "failed", "failure_reason": result["reason"][:160],
+                "failure_kind": kind,
                 # fetch_and_extract now reports which tier it was last
                 # standing on when it gave up; a hardcoded None here would
                 # throw that away and leave a tier-only consumer with nothing.
@@ -447,7 +451,16 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
                 "published_age_days": None,
                 **({"policy_blocked": result["policy_blocked"]}
                    if result.get("policy_blocked") else {}),
-                **({"warnings": result["warnings"]} if result.get("warnings") else {})}
+                # The same diagnostic fields a successful read carries: a
+                # failed read is when they are needed most (Lumina, 1.9.8).
+                "warnings": [explanation, *result.get("warnings", [])],
+                "acquisition": result.get("acquisition", {}),
+                "browser_recovery": next((a["browser_recovery"] for a in reversed(attempts)
+                                          if a.get("browser_recovery")), None),
+                "render_browser": next((a["render_browser"] for a in reversed(attempts)
+                                        if a.get("render_browser")), None),
+                "content_assessment": {"assessment_scope": "no_content",
+                                       "usable_content": "none"}}
     row = {
         "url": url,
         "content": result["text"],
@@ -641,6 +654,46 @@ def _component_word(row: dict) -> str:
     """One status vocabulary for components: ok, degraded, down or unobserved."""
     return {"available": "ok", "empty": "ok", "degraded": "degraded",
             "unavailable": "down"}.get((row or {}).get("availability"), "unobserved")
+
+
+def _failure_kind(result: dict, attempts: list) -> tuple:
+    """A failed read's kind, and one sentence on what it means for the caller.
+
+    not_found: the page answered 404/410 on every tier asked (a real browser
+    included when the renderer ran); blocked: the site refused automated access;
+    timeout; renderer_unavailable: our own renderer was busy or down;
+    policy_blocked: our own filter or network policy; unreadable: pages came
+    back but held no readable text.
+    """
+    tried = [a for a in attempts if a.get("outcome") != "skipped"]
+    reasons = " ".join(str(a.get("reason") or "") for a in tried).lower()
+    statuses = {a.get("http_status") for a in tried if a.get("http_status")}
+    statuses |= {int(code) for code in re.findall(r"http_(\d{3})", reasons)}
+    if result.get("policy_blocked"):
+        return "policy_blocked", ("policy_blocked: this read was stopped by dethrottled's own "
+                                  "%s policy, not by the site." % result["policy_blocked"])
+    if result.get("waymark_wall"):
+        return "blocked", ("blocked: this site has refused every recent read (known wall); "
+                           "the read was skipped and is retried automatically later.")
+    if statuses and statuses <= {404, 410}:
+        browser = any(a.get("tier") in {"render", "headed"} for a in tried)
+        return "not_found", ("not_found: HTTP %s on every tier tried%s. The page is gone or "
+                             "has moved; search for its current address."
+                             % ("/".join(str(c) for c in sorted(statuses)),
+                                ", including a real browser" if browser else ""))
+    if any(a.get("outcome") == "challenge" for a in tried) or statuses & {401, 403, 429}:
+        providers = sorted({str(a.get("provider")) for a in tried
+                            if a.get("provider") and a.get("provider") != "unspecified"})
+        return "blocked", ("blocked: the site refused automated access on every tier tried%s. "
+                           "Use another source, or drive the page if it matters."
+                           % (" (%s)" % ", ".join(providers) if providers else ""))
+    if result.get("renderer_unavailable") or "render_busy" in reasons:
+        return "renderer_unavailable", ("renderer_unavailable: this read needed the JavaScript "
+                                        "renderer, which was busy or down. Retry shortly.")
+    if "timeout" in reasons or "timed out" in reasons:
+        return "timeout", "timeout: the page did not answer in time on the tiers tried."
+    return "unreadable", ("unreadable: the page answered but no readable text was extracted "
+                          "on any tier tried.")
 
 
 def _health_word(report: dict) -> str:

@@ -230,7 +230,8 @@ into the first usable page. Five uncached pages take a few seconds.
   default across every fetcher and browser.
 - **Health you can read.** `/health` is liveness; `/ready` and `/v2/status` say
   `ok`, `degraded` (an engine was seen failing) or `initializing` (no search yet
-  since start-up).
+  since start-up). A search is `degraded` only when an engine it asked failed,
+  not when one is resting after an earlier refusal.
 
 ## What a result looks like
 
@@ -256,7 +257,9 @@ A real `fetch` response, trimmed:
 
 `truncated` is true because `focus` returned only the matching passages; the full
 30,118-character text is kept under `document_id`. When a read is incomplete,
-`workflow.next_actions` names the exact call to make next.
+`workflow.next_actions` names the exact call to make next. A failed read says
+why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
+`warnings` entry in plain words, and each step it tried in `acquisition_attempts`.
 
 ## Connect your agent
 
@@ -310,7 +313,7 @@ A real `fetch` response, trimmed:
 Read [AGENTS.md](https://github.com/halonyx-io/dethrottled/blob/main/AGENTS.md) before changing code. It sets out the rules
 contributors (human or AI) follow here, and the checks a change must pass.
 
-This checkout is **1.9.8**. A running service reports its own version at `/health`.
+This checkout is **1.9.9**. A running service reports its own version at `/health`.
 
 ## License
 

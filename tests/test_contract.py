@@ -235,3 +235,38 @@ def test_corpus_capability_request_example_is_executable(client, monkeypatch):
     assert response['result_kind'] == 'retrieval_candidates'
     assert response['answer_support'] == 'unverified'
     assert 'not answer presence' in response['support_note']
+
+
+def test_a_failed_read_explains_itself_like_a_successful_one(client, monkeypatch):
+    """Lumina, 1.9.8: failed rows had warnings null, no acquisition, no
+    browser_recovery and no assessment scope."""
+    attempts = [
+        {"tier": "direct", "outcome": "failed", "reason": "http_404", "http_status": 404},
+        {"tier": "tls", "outcome": "failed", "reason": "tls_http_404", "http_status": 404},
+        {"tier": "render", "outcome": "failed", "reason": "render_target_http_404",
+         "render_browser": {"browser_reused": True, "browser_age_seconds": 30.0}}]
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
+        "ok": False, "cached": False, "tier": "render", "acquisition": {"rendered": True},
+        "reason": "direct:http_404 | tls:tls_http_404 | render:render_target_http_404",
+        "acquisition_attempts": attempts})
+    row = client.post("/fetch", json={"url": "https://shop.example.com/ip/1"}).json()[0]
+    assert row["quality"] == "failed" and row["failure_kind"] == "not_found"
+    assert row["warnings"][0].startswith("not_found: HTTP 404 on every tier tried, "
+                                         "including a real browser")
+    assert row["acquisition"] == {"rendered": True}
+    assert row["render_browser"] == {"browser_reused": True, "browser_age_seconds": 30.0}
+    assert "browser_recovery" in row and row["browser_recovery"] is None
+    assert row["content_assessment"]["assessment_scope"] == "no_content"
+
+
+@pytest.mark.parametrize("attempts,kind", [
+    ([{"tier": "headed", "outcome": "challenge", "provider": "cloudflare",
+       "reason": "headed_challenge_unresolved:cloudflare"}], "blocked"),
+    ([{"tier": "render", "outcome": "failed", "reason": "render_busy:memory"}],
+     "renderer_unavailable"),
+    ([{"tier": "direct", "outcome": "failed", "reason": "timeout"}], "timeout"),
+    ([{"tier": "render", "outcome": "failed", "reason": "render_empty"}], "unreadable"),
+])
+def test_failure_kinds(attempts, kind):
+    found, sentence = srv._failure_kind({"reason": ""}, attempts)
+    assert found == kind and sentence.startswith(kind + ":")

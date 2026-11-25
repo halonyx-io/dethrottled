@@ -611,6 +611,21 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
             response.close()
 
 
+def _render_browser(payload: dict) -> dict:
+    """The worker's report on the browser it rendered with (reused, age)."""
+    worker = payload.get("dnb") if isinstance(payload.get("dnb"), dict) else {}
+    return {key: worker[key] for key in ("browser_reused", "browser_age_seconds",
+                                         "context_reused") if key in worker}
+
+
+def _render_failure(payload: dict) -> dict:
+    """What a failed render still tells us. The ladder records it on the
+    attempt and drops it from the payload, so the read still counts as failed:
+    a field that explains the renderer is worth most when the render failed."""
+    browser = _render_browser(payload)
+    return {"_diagnostics": {"render_browser": browser}} if browser else {}
+
+
 def _render_payload(payload: dict, url: str) -> tuple:
     """Pull usable content out of whatever shape the renderer returned.
 
@@ -639,11 +654,9 @@ def _render_payload(payload: dict, url: str) -> tuple:
     # Kept even when the HTML is not: rendered output gets the same shell test
     # and page-description supplement as a static read.
     rendered = {"source_html_bytes": len(source)} if source else {}
-    worker = payload.get("dnb") if isinstance(payload.get("dnb"), dict) else {}
-    if "browser_reused" in worker:
-        rendered["render_browser"] = {key: worker[key] for key in
-                                      ("browser_reused", "browser_age_seconds",
-                                       "context_reused") if key in worker}
+    browser = _render_browser(payload)
+    if "browser_reused" in browser:
+        rendered["render_browser"] = browser
     if source:
         from . import extract as _fx
         metadata = _fx.page_metadata(source)
@@ -749,6 +762,7 @@ def _render_request(url: str) -> tuple:
     policy_error = _render_target_error(payload)
     if policy_error.startswith("adblock_blocked:"):
         return {}, policy_error, payload.get("redirected_url") or url
+    failure = _render_failure(payload)
     if payload.get("success") is False:
         reason = str(payload.get("error_message") or "render_failed")
         blocked = re.search(r'adblock_blocked:([a-zA-Z0-9.-]+)', reason)
@@ -761,12 +775,15 @@ def _render_request(url: str) -> tuple:
         # the target's, like _render_target_error does, so it is never
         # mistaken for the rendering service refusing.
         if re.fullmatch(r"http_\d{3}", reason):
-            return {}, "render_target_" + reason, url
-        return {}, "render_" + reason, url
+            return failure, "render_target_" + reason, url
+        return failure, "render_" + reason, url
     target_error = _render_target_error(payload)
     if target_error:
-        return {}, target_error, payload.get("redirected_url") or url
-    return _render_payload(payload, url)
+        return failure, target_error, payload.get("redirected_url") or url
+    rendered, reason, final = _render_payload(payload, url)
+    if not rendered:
+        return failure, reason, final
+    return rendered, reason, final
 
 
 # ── tier cooldown ────────────────────────────────────────────────────────────
@@ -1281,27 +1298,7 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         out["acquisition_attempts"] = [dict(a) for a in attempts]
         out["schema_version"] = 3
         rendered = out.get("tier") in {"render", "headed"}
-        out["acquisition"] = {"rendered": rendered,
-                              "wait_for": (_READ_OPTIONS.get().get("wait_for", "")
-                                           if rendered else ""),
-                              "render_delay": _READ_OPTIONS.get().get("render_delay") if rendered
-                              else None,
-                              "extraction_limit": CACHE_CHARS,
-                              "page_start": _READ_OPTIONS.get().get("page_start", 1),
-                              "page_end": _READ_OPTIONS.get().get("page_end"),
-                              "ocr_language": _READ_OPTIONS.get().get("ocr_language", ""),
-                              "ocr_mode": _READ_OPTIONS.get().get("ocr_mode", "auto"),
-                              "ocr_allowed": _READ_OPTIONS.get().get("allow_ocr", True),
-                              "row_start": _READ_OPTIONS.get().get("row_start", 1),
-                              "row_end": _READ_OPTIONS.get().get("row_end"),
-                              "sheet": _READ_OPTIONS.get().get("sheet", ""),
-                              "max_cell_chars": _READ_OPTIONS.get().get("max_cell_chars"),
-                              "document_mode": _READ_OPTIONS.get().get("document_mode", "auto"),
-                              "scan_layout_revision": 1,
-                              "format_worker_configured": bool(
-                                  workers.endpoint("formats")),
-                              "layout_worker_configured": bool(
-                                  workers.endpoint("layout"))}
+        out["acquisition"] = _acquisition_settings(rendered)
         out.setdefault("retrieved_at", datetime.now(timezone.utc).isoformat())
         out.setdefault("cache_age_seconds", 0)
         out.setdefault("content_chars", len(out.get("text", "")))
@@ -1426,10 +1423,16 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
             payload, reason, final = result
         else:
             payload, reason, final = run()
+        diagnostics = (payload.pop("_diagnostics", None) or {}
+                       if isinstance(payload, dict) else {})
         attempt = {"tier": name, "reason": reason, "outcome": "response" if payload else "failed",
                    "elapsed_ms": round((time.monotonic() - attempt_started) * 1000, 2)}
-        if isinstance(payload, dict) and payload.get("render_browser"):
-            attempt["render_browser"] = payload["render_browser"]
+        browser = ((payload or {}).get("render_browser") if isinstance(payload, dict) else None
+                   ) or diagnostics.get("render_browser")
+        if browser:
+            attempt["render_browser"] = browser
+        if diagnostics.get("browser_recovery"):
+            attempt["browser_recovery"] = diagnostics["browser_recovery"]
         status = re.fullmatch(r"(?:tls_)?http_(\d{3})", reason)
         if status:
             attempt.update(http_status=int(status[1]), final_url=final,
@@ -1682,7 +1685,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     failed = {"ok": False, "text": "", "tier": last_attempted, "extractor": None,
               "title": "", "published": "", "chars": 0, "url": url,
               "reason": " | ".join(reasons), "cached": False,
-              "acquisition_attempts": attempts, "source_alternatives": alternatives}
+              "acquisition_attempts": attempts, "source_alternatives": alternatives,
+              "acquisition": _acquisition_settings(last_attempted in {"render", "headed"})}
     if renderer_unavailable:
         failed.update(warnings=[renderer_warning()],
                       renderer_unavailable=renderer_unavailable[0])
@@ -1690,6 +1694,28 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     if hint:
         failed["warnings"] = [*failed.get("warnings", []), hint]
     return failed
+
+
+def _acquisition_settings(rendered: bool) -> dict:
+    """The read settings in force, reported on every row, failed ones too."""
+    options = _READ_OPTIONS.get()
+    return {"rendered": rendered,
+            "wait_for": options.get("wait_for", "") if rendered else "",
+            "render_delay": options.get("render_delay") if rendered else None,
+            "extraction_limit": CACHE_CHARS,
+            "page_start": options.get("page_start", 1),
+            "page_end": options.get("page_end"),
+            "ocr_language": options.get("ocr_language", ""),
+            "ocr_mode": options.get("ocr_mode", "auto"),
+            "ocr_allowed": options.get("allow_ocr", True),
+            "row_start": options.get("row_start", 1),
+            "row_end": options.get("row_end"),
+            "sheet": options.get("sheet", ""),
+            "max_cell_chars": options.get("max_cell_chars"),
+            "document_mode": options.get("document_mode", "auto"),
+            "scan_layout_revision": 1,
+            "format_worker_configured": bool(workers.endpoint("formats")),
+            "layout_worker_configured": bool(workers.endpoint("layout"))}
 
 
 def _challenge_document(html: str) -> bool:
@@ -1770,6 +1796,15 @@ def _headed_read(url: str, backend: str) -> tuple:
         restored = bool(data.get("session", {}).get("restored_from_checkpoint"))
         polls = 0
         loading_polls = 0
+
+        def unresolved():
+            # What the headed browser saw, kept on the failed attempt.
+            return {"_diagnostics": {"browser_recovery": {
+                "restored_from_checkpoint": restored,
+                "challenge_polls": polls - loading_polls, "loading_polls": loading_polls,
+                "document_ready_state": data["steps"][-1].get("document_ready_state"),
+                "initial_navigation": navigation,
+                "elapsed_ms": int((time.monotonic() - started) * 1000)}}}
         while True:
             html = data["steps"][-1].get("data") or ""
             if isinstance(html, dict):
@@ -1777,15 +1812,16 @@ def _headed_read(url: str, backend: str) -> tuple:
             headers = navigation.get("challenge_headers") if polls == 0 else None
             vendor = challenge_kind(html, headers)
             if vendor == 'login_required':
-                return {}, 'headed_login_required', data.get('final', {}).get('url', url)
+                return (unresolved(), 'headed_login_required',
+                        data.get('final', {}).get('url', url))
             loading = (data["steps"][-1].get("document_ready_state") == "loading"
                        and len(short_text(html).strip()) < 40)
             if not vendor and not loading:
                 break
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return {}, ("headed_challenge_unresolved:" + vendor if vendor
-                            else "headed_document_still_loading"), url
+                return unresolved(), ("headed_challenge_unresolved:" + vendor if vendor
+                                      else "headed_document_still_loading"), url
             data = drive([{"action": "wait", "ms": min(1000, max(1, int(remaining * 1000)))},
                           read])
             polls += 1

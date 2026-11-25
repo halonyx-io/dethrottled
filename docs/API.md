@@ -22,8 +22,12 @@ empty results. First-row telemetry on the array includes attempts/ranking.
 The envelope retains legacy `status` (`ok` or `no_results_or_degraded`) for existing
 clients. Use additive `outcome` (`results`, `partial_results`, `no_results`,
 `unavailable`, `indeterminate`), `degraded` and `discovery.providers` for precise
-interpretation. `no_results` requires successful empty provider responses; unknown
-or failed discovery is not silently classified as an empty web. Partial useful
+interpretation. `degraded` and `partial_results` mean an engine asked during this
+search failed; an engine skipped because it is resting after an earlier refusal
+(`status: resting`) was not asked, so it degrades nothing. Its state stays in
+`discovery.providers` and `date_engines`. `no_results` requires successful empty
+provider responses; unknown or failed discovery is not silently classified as an
+empty web. Partial useful
 results keep their original order. Attempts retain acquisition-path failures,
 HTTP status, refusal/cooldown diagnostics and provider provenance.
 MCP callers select this envelope with `search(diagnostics=true)`; successful
@@ -53,18 +57,23 @@ refusal, Bing's dated snippets stand in (a decoy page is rejected and rested).
 Where no engine shows a date, a full date in the result's own URL
 (`/2026/11/13/...`, read with htmldate) is a lead: `date_hint.source` `url`,
 `date_source` `url`, never `published_at`.
-`date_engines` in the search metadata reports each one's `status` (`ok`,
-`resting` with `retry_in_seconds`, `decoy`, `capped`), so undated rows can be told
-apart from an absent date source.
+`date_engines` in the search metadata, on every profile, reports each one's
+`status` (`ok`, `resting` with `retry_in_seconds`, `decoy`, `capped`, or
+`not_requested` where the profile does not ask them, as `news`, whose dates come
+from news feeds), so undated rows can be told apart from an absent date source.
 
-Every response carries an `X-Dethrottled-Version` header (forwarded by the REST
-gateway too), and the `/v2/search` and
+Every response carries an `X-Dethrottled-Version` header naming the API build
+that served it: from the API itself, forwarded by the REST gateway, and set by
+the MCP adapter and by the gateway on their own responses (MCP traffic,
+`/health`, errors), which also carry `X-Dethrottled-Adapter-Version`. The
+`/v2/search` and
 `/research` envelopes a `version` field. Every fetched row carries
 `produced_by_version`: the serving build for a fresh read, the recorded one for a
 cached read, `unrecorded` when an older build cached it. A cached assessment from
 before `assessment_scope` existed is labelled from its `pollution` value. A rendered
 read's attempt records `render_browser` (`browser_reused`, `browser_age_seconds`,
-`context_reused`). `/v2/search` accepts `diagnostics` as a no-op, so MCP-style
+`context_reused`), on a failed render too, and a failed headed attempt records
+its `browser_recovery` (challenge and loading polls, ready state, navigation). `/v2/search` accepts `diagnostics` as a no-op, so MCP-style
 calls work; other unknown fields are still rejected.
 
 Search rows carry additive `source_type`, `fetch_relevance`, `snippet_tokens`,
@@ -175,6 +184,7 @@ not verify an answer. Retain `acquisition_url` and publisher-alternative provena
 | `quality` | `ok`: extracted; `thin`: short HTML with uncertain coverage; `suspect`: possible error-banner pollution retained after recovery; `failed`: no useful read |
 | `tier` | Acquisition/extractor path, such as `headed/trafilatura` |
 | `failure_reason`, `acquisition_attempts` | Actual failures and attempted tiers; a cache hit is not an invented acquisition |
+| `failure_kind` (failed reads) | `not_found` (HTTP 404/410 on every tier asked, a real browser included when the renderer ran), `blocked` (the site refused automated access), `timeout`, `renderer_unavailable` (our renderer was busy or down), `policy_blocked` (our own filter or network policy) or `unreadable` (pages answered, no readable text). The first `warnings` entry says the same in a sentence. A failed read carries `acquisition`, `browser_recovery`, `render_browser` (the last render's, or `null`) and `content_assessment.assessment_scope: no_content`, like a successful one |
 | `warnings`, `extraction`, `source_partial` | Parser/OCR/layout limits and incomplete source coverage |
 | `truncated`, `content_chars`, continuation | Response/source bounds; inspect alongside extraction metadata |
 | `document_id`, `document_sha256` | Scoped retained version for continuation and citations |

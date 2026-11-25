@@ -111,3 +111,44 @@ def test_render_reports_whether_the_browser_was_reused():
     plain, _, _ = f._render_payload({"url": "https://example.org/a", "html": html},
                                     "https://example.org/a")
     assert "render_browser" not in plain
+
+
+class _Reply:
+    def __init__(self, body, status=200):
+        self.status_code, self._body, self.headers = status, body, {}
+
+    def json(self):
+        return self._body
+
+
+def test_a_failed_render_still_reports_its_browser(monkeypatch):
+    """Lumina, 1.9.8: render_browser appeared only on success, so three failed
+    Walmart reads could not say what the renderer had done."""
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://shop.example.com/ip/1", "success": True, "status_code": 404,
+        "html": "<html><body>Not found</body></html>",
+        "dnb": {"browser_reused": True, "browser_age_seconds": 12.5, "context_reused": False}}]}))
+    payload, reason, _ = f._render_request("https://shop.example.com/ip/1")
+    assert reason == "render_target_http_404"
+    assert payload == {"_diagnostics": {"render_browser": {
+        "browser_reused": True, "browser_age_seconds": 12.5, "context_reused": False}}}
+
+
+def test_failure_diagnostics_reach_the_attempt_but_never_count_as_content(monkeypatch):
+    monkeypatch.setenv("DETHROTTLED_BROWSER_SEARCH_URL", "http://browser.invalid")
+    browser = {"browser_reused": False, "browser_age_seconds": 0.4}
+    recovery = {"challenge_polls": 14, "loading_polls": 0, "elapsed_ms": 15000}
+    monkeypatch.setattr(f, "_tier_direct", lambda u, *a, **k: ({}, "challenge_detected", u))
+    monkeypatch.setattr(f, "_tier_tls", lambda u: ({}, "tls_challenge_detected", u))
+    monkeypatch.setattr(f, "_tier_render", lambda u: (
+        {"_diagnostics": {"render_browser": browser}}, "render_target_http_403", u))
+    monkeypatch.setattr(f, "_tier_headed", lambda u: (
+        {"_diagnostics": {"browser_recovery": recovery}},
+        "headed_challenge_unresolved:cloudflare", u))
+    result = f.fetch_and_extract("https://walled.example.com/a", max_chars=5000)
+    assert not result["ok"] and result["acquisition"]["rendered"] is True
+    by_tier = {a["tier"]: a for a in result["acquisition_attempts"]}
+    assert by_tier["render"]["render_browser"] == browser
+    assert by_tier["headed"]["browser_recovery"] == recovery
+    assert by_tier["headed"]["outcome"] != "response"
+    assert all("_diagnostics" not in a for a in result["acquisition_attempts"])
