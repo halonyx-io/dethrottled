@@ -59,6 +59,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
+from fastapi.responses import JSONResponse
 
 # Read from the package, never restated here.
 #
@@ -1231,8 +1232,23 @@ def _queue_corpus(rows, background=None, *, namespace="local"):
             row["corpus_indexing"] = reports[row["url"]]
 
 
+# Removed in 1.10 after being deprecated aliases since 1.9.5. An old caller
+# gets 410 naming the route to use, not a bare 404.
+_REMOVED_ROUTES = {"/extract": "/fetch", "/search-and-extract": "/search-and-fetch"}
+
+
+def _removed(path: str):
+    def gone():
+        return JSONResponse({"error": "route_removed", "removed_in": "1.10.0",
+                             "use": _REMOVED_ROUTES[path]}, status_code=410)
+    app.add_api_route(path, gone, methods=["POST"], include_in_schema=False)
+
+
+for _path in _REMOVED_ROUTES:
+    _removed(_path)
+
+
 @app.post("/fetch")
-@app.post("/extract", deprecated=True)  # alias of /fetch for old callers; use /fetch
 def fetch_urls(body: FetchBody, background: BackgroundTasks):
     # Named URLs: try hard, OCR included.
     # format is the contract's single name; raw/links remain accepted for
@@ -1846,7 +1862,6 @@ def drive(body: DriveBody):
 
 
 @app.post("/search-and-fetch")
-@app.post("/search-and-extract", deprecated=True)  # alias; use /search-and-fetch
 def search_and_fetch(body: SearchFetchBody, background: BackgroundTasks):
     rows, meta, _limit = _ranked(body)
     def read(indexed):

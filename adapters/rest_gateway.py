@@ -41,13 +41,11 @@ POST_PATHS = {
     '/site/crawl',
     '/jobs/fetch', '/jobs/read', '/jobs/cancel', '/jobs/resume',
     '/drive',
-    '/extract',
     '/extract-with-links',
     '/fetch',
     '/research',
     '/search',
     '/v2/search',
-    '/search-and-extract',
     '/search-and-fetch',
 } | DPR_PATHS
 GET_PATHS = {
@@ -60,8 +58,11 @@ GET_PATHS = {
     '/v2/capabilities',
     '/v2/status',
 }
-FETCH_PATHS = {'/jobs/fetch', '/fetch', '/extract', '/extract-with-links'}
-SEARCH_PATHS = {'/search', '/v2/search', '/search-and-fetch', '/search-and-extract'}
+FETCH_PATHS = {'/jobs/fetch', '/fetch', '/extract-with-links'}
+SEARCH_PATHS = {'/search', '/v2/search', '/search-and-fetch'}
+# Removed in 1.10 (deprecated aliases since 1.9.5): answered here with 410 and
+# the route to use, as the API does.
+REMOVED_PATHS = {'/extract': '/fetch', '/search-and-extract': '/search-and-fetch'}
 
 
 _BACKEND_VERSION = {"value": None, "at": 0.0}
@@ -195,8 +196,7 @@ async def upstream(
                              'limiter': 'rest_gateway', 'retryable': True}, status_code=429,
                             headers={'Retry-After': '5', 'X-Dethrottled-Limiter': 'rest_gateway'})
     try:
-        timeout = 600.0 if path in {'/research', '/search-and-fetch',
-                                  '/search-and-extract'} else 240.0
+        timeout = 600.0 if path in {'/research', '/search-and-fetch'} else 240.0
         if path == '/drive' and payload:
             timeout = max(timeout, float(payload.get('timeout_ms', 45_000)) / 1000 + 20)
         async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
@@ -250,6 +250,9 @@ async def dispatch(path: str, request: Request):
             if not 0 < len(query.strip()) <= MAX_QUERY:
                 return JSONResponse({'error': 'invalid query'}, status_code=400)
         return await upstream('GET', route, params=list(request.query_params.multi_items()))
+    if route in REMOVED_PATHS:
+        return JSONResponse({'error': 'route_removed', 'removed_in': '1.10.0',
+                             'use': REMOVED_PATHS[route]}, status_code=410)
     if route not in POST_PATHS:
         return JSONResponse({'error': 'not found'}, status_code=404)
     body = await request.body()
@@ -329,6 +332,6 @@ async def dispatch(path: str, request: Request):
             '/documents/read', '/documents/status', '/documents/image',
             '/documents/structure', '/site/crawl',
             '/jobs/read', '/jobs/cancel', '/jobs/resume', '/research',
-            '/search-and-fetch', '/search-and-extract'}:
+            '/search-and-fetch'}:
         payload = dict(payload, evidence_namespace=namespace)
     return await upstream('POST', route, payload)

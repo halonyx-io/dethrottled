@@ -7,7 +7,7 @@ search engines return a different set of URLs on every run -- 55 results, then
 comparison at all, and it produced three contradictory readings before this
 script existed.
 
-So: one URL list, given to every server, /extract only. Search variance is
+So: one URL list, given to every server, /fetch only. Search variance is
 removed by construction and what is left is the thing actually being compared.
 
     python scripts/ab_extract.py --urls urls.txt \\
@@ -22,13 +22,13 @@ import urllib.request
 
 
 def extract(base, urls, timeout, chunk=4):
-    """POST /extract in small batches, so one slow page cannot time out the lot."""
+    """POST /fetch in small batches, so one slow page cannot time out the lot."""
     rows = []
     for i in range(0, len(urls), chunk):
         batch = urls[i:i + chunk]
         body = json.dumps({"urls": batch, "max_chars": 8000}).encode("utf-8")
         req = urllib.request.Request(
-            base.rstrip("/") + "/extract", data=body, method="POST",
+            base.rstrip("/") + "/fetch", data=body, method="POST",
             headers={"Content-Type": "application/json"})
         started = time.time()
         try:

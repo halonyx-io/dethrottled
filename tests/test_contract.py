@@ -126,7 +126,7 @@ def test_search_respects_the_result_limit(client):
 
 
 def test_extract_row_shape(client):
-    rows = client.post("/extract", json={"urls": ["https://example.com/a"]}).json()
+    rows = client.post("/fetch", json={"urls": ["https://example.com/a"]}).json()
     assert len(rows) == 1
     assert EXTRACT_ROW_FIELDS <= set(rows[0])
     assert rows[0]["quality"] == "ok"
@@ -138,18 +138,18 @@ def test_extract_reports_failure_without_raising(client, monkeypatch):
     URL in a batch must not lose the whole response."""
     monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
         "ok": False, "reason": "robots_disallow", "cached": False})
-    rows = client.post("/extract", json={"urls": ["https://example.com/a"]}).json()
+    rows = client.post("/fetch", json={"urls": ["https://example.com/a"]}).json()
     assert rows[0]["quality"] == "failed"
     assert rows[0]["failure_reason"]
     assert rows[0]["content"] == ""
 
 
 def test_extract_requires_a_nonempty_bounded_batch(client):
-    assert client.post("/extract", json={"urls": []}).status_code == 422
+    assert client.post("/fetch", json={"urls": []}).status_code == 422
 
 
 def test_search_and_extract_carries_both_shapes(client):
-    rows = client.post("/search-and-extract",
+    rows = client.post("/search-and-fetch",
                        json={"query": "anything", "num_results": 2}).json()
     assert rows
     for r in rows:

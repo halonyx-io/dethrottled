@@ -228,6 +228,9 @@ async def verify(url, rest_url, token, registry):
             assert skill.status_code == 200 and skill.text == SKILL_FIXTURE
             assert skill.headers['content-type'].startswith('text/markdown')
             assert skill.headers.get('X-Dethrottled-Skill-Sha256') == 'fixture-skill-sha'
+            # The deprecated aliases are gone (1.10) and say where to go.
+            gone = await rest.post('/extract', json={'urls': ['https://93.184.216.34/a']})
+            assert gone.status_code == 410 and gone.json()['use'] == '/fetch'
             own = await rest.get('/health')
             assert own.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
             assert own.headers.get('X-Dethrottled-Adapter-Version') == __version__
