@@ -640,6 +640,9 @@ async def lifespan(app):
 
             app.state.crawl_factory = launch_crawl
             app.state.crawl_browser = await launch_crawl()
+            # Same as a relaunch after an idle close (dnb_service), so the
+            # first renders after start-up also report browser reuse.
+            app.state.crawl_browser_started = time.monotonic()
 
         async def probe_graphics():
             context = await app.state.browser.new_context()

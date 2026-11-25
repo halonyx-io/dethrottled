@@ -1,0 +1,17 @@
+# A client only, for one job: reaching search onion services.
+#
+# OnionTrafficOnly: this SOCKS port refuses every destination that is not a
+# .onion address, so it can never become a general proxy for anything in the
+# stack. IsolateSOCKSAuth: each distinct SOCKS username gets its own circuit;
+# the API sends a fresh one per query, so one rate-limited circuit is not
+# carried into the next query.
+SocksPort 0.0.0.0:9050 OnionTrafficOnly IsolateSOCKSAuth
+ClientOnly 1
+DataDirectory /var/lib/dethrottled-tor
+# Status for the API (bootstrap progress, uptime). Only group 10001 (the API)
+# can open it; the API sends nothing but GETINFO.
+ControlSocket unix:/run/tor-control/control
+ControlSocketsGroupWritable 1
+CookieAuthentication 0
+AvoidDiskWrites 1
+Log notice stdout

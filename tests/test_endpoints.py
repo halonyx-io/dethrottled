@@ -456,3 +456,26 @@ def test_neural_ranking_reports_scores_and_expands_bounded_pool(monkeypatch):
     assert [row["neural_score"] for row in rows] == [None, 1, 0, None, None]
     assert "neural_rerank" in rows[0]["ranking"]
     assert "first_stage_lead_retained" in rows[0]["ranking"]
+
+
+def test_fetch_rows_name_the_build_that_produced_them(monkeypatch):
+    from dethrottled import __version__
+    reads = {"https://example.org/fresh": {"cached": False},
+             "https://example.org/old": {"cached": True,
+                                         "content_assessment": {"pollution": "not_assessed"}},
+             "https://example.org/new": {"cached": True, "produced_by_version": "1.9.6"}}
+
+    def fake_fetch(url, **kw):
+        return {"ok": True, "text": "body text " * 30, "tier": "direct",
+                "extractor": "trafilatura", "title": "T", "published": "", "chars": 300,
+                "url": url, "reason": "", "content_type": "html", **reads[url]}
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", fake_fetch)
+    monkeypatch.setattr(srv, "index_fetched", lambda *a, **k: 0)
+    rows = TestClient(srv.app).post("/fetch", json={"urls": list(reads)}).json()
+    by_url = {row["url"]: row for row in rows}
+    assert by_url["https://example.org/fresh"]["produced_by_version"] == __version__
+    assert by_url["https://example.org/old"]["produced_by_version"] == "unrecorded"
+    assert by_url["https://example.org/new"]["produced_by_version"] == "1.9.6"
+    # A cached assessment from before assessment_scope is labelled exactly.
+    assert by_url["https://example.org/old"]["content_assessment"]["assessment_scope"] == \
+        "structured_document_not_assessed"

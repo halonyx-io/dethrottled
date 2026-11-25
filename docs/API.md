@@ -31,7 +31,7 @@ tool execution is distinct from discovery health. The legacy MCP search return
 can carry the envelope in a JSON text block rather than `structuredContent`.
 Research `queries` also preserve `outcome` and
 `degraded` per query, including `indeterminate` for a local search exception.
-Search defaults to `profile="web"`: the web chain (DDG Lite first; if it refuses or answers thinly, Yahoo's and then Bing's own result pages are read directly (each paced and rested on its own, a decoy page rested like a refusal), then the browser's DDG race, and Google in the real browser only as the last resort) acquires up to ten
+Search defaults to `profile="web"`: the web chain (DDG Lite first; if it refuses or answers thinly, Yahoo's and then Bing's own result pages are read directly (each paced and rested on its own, a decoy page rested like a refusal), then the browser's DDG race, then the same search over Tor (DuckDuckGo's onion, then Brave's, which has its own index) when every door from this server's address has refused, and Google in the real browser only as the last resort) acquires up to ten
 primary choices while Yandex (through SearXNG) and Mwmbl (its keyless API) each
 contribute up to three.
 The normal menu defaults to and is capped at **15 unique URLs**. Duplicate
@@ -47,15 +47,28 @@ most two leading places per site; `ordering` in that metadata counts each,
 and undated front and topic pages go last. `engine_order` in the search
 metadata shows the order used and any engine demoted for low dated yield.
 
-Every response carries an `X-Dethrottled-Version` header, and the `/v2/search` and
-`/research` envelopes a `version` field. A cached read carries `produced_by_version`
-(the build that made it; `unrecorded` when an older build cached it). A rendered
+Search dates come from the engines that show them: DuckDuckGo Lite shows none, so
+Yahoo's page runs beside it and lends its dates, and while Yahoo rests after a
+refusal, Bing's dated snippets stand in (a decoy page is rejected and rested).
+Where no engine shows a date, a full date in the result's own URL
+(`/2026/11/13/...`, read with htmldate) is a lead: `date_hint.source` `url`,
+`date_source` `url`, never `published_at`.
+`date_engines` in the search metadata reports each one's `status` (`ok`,
+`resting` with `retry_in_seconds`, `decoy`, `capped`), so undated rows can be told
+apart from an absent date source.
+
+Every response carries an `X-Dethrottled-Version` header (forwarded by the REST
+gateway too), and the `/v2/search` and
+`/research` envelopes a `version` field. Every fetched row carries
+`produced_by_version`: the serving build for a fresh read, the recorded one for a
+cached read, `unrecorded` when an older build cached it. A cached assessment from
+before `assessment_scope` existed is labelled from its `pollution` value. A rendered
 read's attempt records `render_browser` (`browser_reused`, `browser_age_seconds`,
 `context_reused`). `/v2/search` accepts `diagnostics` as a no-op, so MCP-style
 calls work; other unknown fields are still rejected.
 
 Search rows carry additive `source_type`, `fetch_relevance`, `snippet_tokens`,
-`date_source` (`structured`, `snippet`, `none`), `published_age_days`,
+`date_source` (`structured`, `page`, `snippet`, `url`, `none`), `published_age_days`,
 `engines_consensus` and `consensus_score`. `engines` lists every provider that
 found the URL, the kept row's engine first.
 A row from Google (the last-resort route) carries `destination`: `method` is
@@ -89,7 +102,7 @@ query can be echoed.
 answers within `DETHROTTLED_FAST_GRACE` (0.3 s) of the chain, and no neural rerank. `web` (the
 default; `balanced` is the same) adds Yahoo's page beside DDG, whose copies of the
 same URLs lend DDG's rows their dates, and the Yandex and Mwmbl supplements, waited
-for at most `DETHROTTLED_SUPPLEMENT_WAIT` (1 s). `thorough` also reads Bing's page and
+for at most `DETHROTTLED_SUPPLEMENT_WAIT` (1 s; Mwmbl `DETHROTTLED_MWMBL_WAIT`, 2.5 s). `thorough` also reads Bing's page and
 waits for every supplement. One supplement row follows every three primary rows, so
 they are visible at small limits. Explicit news and academic profiles retain their
 specialist sources. `engines="web"` deliberately requests only the primary route;
@@ -295,6 +308,11 @@ Only an engine seen failing makes `status` `degraded`. Component statuses in
 `/v2/status` use one vocabulary: `ok`, `degraded`, `down`, `unobserved` or
 `not_configured`. Successful cached results do not establish fresh upstream
 availability.
+`components.tor_search` describes the Tor search door (see
+[operations](OPERATIONS.md#tor-search-door)): `not_configured` when switched off,
+`down` when Tor is unreachable, `degraded` while Tor connects or both onion
+providers are resting, with Tor's bootstrap progress and uptime, the cooldown and counts since
+start-up. It never changes the overall `status`.
 Use one normal search to obtain current evidence, rather than polling readiness.
 `ddg_family` distinguishes active cooldown from recovery due; timer expiry does not
 establish recovery. Worker liveness is reported separately;

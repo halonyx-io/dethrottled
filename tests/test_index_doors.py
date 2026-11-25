@@ -372,3 +372,114 @@ def test_cached_reads_name_the_build_that_produced_them(tmp_path):
     hit = view.get("extract", "https://example.org/a")
     assert hit is not None and hit["cached"]
     assert hit["produced_by_version"] == __version__
+
+
+def test_bing_stands_in_for_dates_while_yahoo_rests(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(5)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    discovery.rest_door("yahoo")
+    asked = []
+
+    def door(name, query, diagnostics=None, **k):
+        asked.append(name)
+        if name == "yahoo":
+            diagnostics.update(status="resting", retry_in_seconds=900)
+            return []
+        diagnostics.update(status="ok", count=5)
+        return [dict(_ddg(i), snippet="Oct 31, 2025 · Tuning autovacuum thresholds.",
+                     engine="web-tls-bing") for i in range(5)]
+    monkeypatch.setattr(discovery, "door_search", door)
+    rows, meta = fs.search(QUERY, max_items=8, profile="web")
+    assert sorted(asked) == ["bing", "yahoo"]
+    assert meta["date_engines"]["yahoo"]["status"] == "resting"
+    assert meta["date_engines"]["bing"]["status"] == "ok"
+    first = next(r for r in rows if r["url"] == _ddg(0)["url"])
+    assert "Oct 31, 2025" in str(first.get("publishedDate") or first.get("date_hint") or "")
+
+
+def test_a_decoy_date_page_is_rejected_and_rested(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(5)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    decoy = [{"url": f"https://video.example/help-{i}", "title": f"Postgresql video help page {i}",
+              "snippet": "Upload videos and manage your channel.", "engine": "web-tls-yahoo"}
+             for i in range(6)]
+    monkeypatch.setattr(discovery, "door_search",
+                        lambda name, query, diagnostics=None, **k: (
+                            diagnostics.update(status="ok") or decoy))
+    rows, meta = fs.search(QUERY, max_items=15, profile="web")
+    assert not any("video.example" in r["url"] for r in rows)
+    assert meta["date_engines"]["yahoo"]["status"] == "decoy"
+    assert discovery.door_resting("yahoo") > 0
+
+
+def test_bing_is_asked_in_the_same_search_when_yahoo_refuses(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(5)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    asked = []
+
+    def door(name, query, diagnostics=None, **k):
+        asked.append(name)
+        if name == "yahoo":
+            diagnostics.update(status="challenge_or_http_error", http_status=500, refusal=True)
+            return []
+        diagnostics.update(status="ok", count=5)
+        return [dict(_ddg(i), snippet="Oct 31, 2025 · Tuning autovacuum thresholds.",
+                     engine="web-tls-bing") for i in range(5)]
+    monkeypatch.setattr(discovery, "door_search", door)
+    rows, meta = fs.search(QUERY, max_items=8, profile="web")
+    assert asked == ["yahoo", "bing"]
+    assert meta["date_engines"]["bing"]["status"] == "ok"
+    first = next(r for r in rows if r["url"] == _ddg(0)["url"])
+    assert "Oct 31, 2025" in str(first.get("publishedDate") or first.get("date_hint") or "")
+
+
+def test_a_date_in_the_url_is_a_labelled_lead_for_any_engine():
+    from dethrottled import signals
+    row = {"url": "https://www.forbes.com/sites/x/2026/11/13/waller-floats-rate-hike/",
+           "title": "Waller floats a larger rate hike", "snippet": "No date in this text.",
+           "engine": "web-tls-ddg-lite"}
+    fields = signals.search_date_fields(row)
+    assert fields["published_at"] is None
+    assert fields["date_hint"] == {"value": "2026-11-13", "source": "url", "verified": False}
+    assert signals.date_provenance(row) == ("2026-11-13", "url")
+    assert signals.date_provenance({"url": "https://example.org/products/2026/"}) == ("", "none")
+    future = {"url": "https://example.org/2099/01/01/future/"}
+    assert signals.date_provenance(future) == ("", "none")
+    assert signals.date_coverage([dict(row, date_source="url")])["url"] == 1
+
+
+def test_yandex_is_asked_with_a_time_cap_so_slowness_is_not_a_refusal(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(10)])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "door_search", lambda *a, **k: [])
+    asked = {}
+
+    def searxng(query, **kwargs):
+        if kwargs.get("engines") == "yandex":
+            asked.update(kwargs)
+        return []
+    monkeypatch.setattr(fs, "searxng", searxng)
+    fs.search(QUERY, max_items=15, profile="web")
+    assert asked["time_limit"] == fs.YANDEX_SEARXNG_SECONDS
+
+
+def test_mwmbl_gets_its_own_longer_wait(monkeypatch):
+    import time as _time
+    monkeypatch.setattr(fs, "SUPPLEMENT_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(fs, "MWMBL_WAIT_SECONDS", 0.8)
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(3)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "door_search", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: _time.sleep(0.5) or [
+        {"url": "https://example.net/mwmbl-autovacuum", "engine": "mwmbl",
+         "title": "Mwmbl result about autovacuum tuning", "snippet": "autovacuum"}])
+    rows, meta = fs.search(QUERY, max_items=8, profile="web")
+    assert meta["per_source"]["mwmbl"] != "capped"
+    assert any(r["url"] == "https://example.net/mwmbl-autovacuum" for r in rows)
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: _time.sleep(1.5) or [])
+    started = _time.monotonic()
+    rows, meta = fs.search(QUERY + " freeze", max_items=8, profile="web")
+    assert _time.monotonic() - started < 1.3 and meta["per_source"]["mwmbl"] == "capped"

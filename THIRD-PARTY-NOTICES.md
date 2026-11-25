@@ -102,6 +102,8 @@ relicensed). Notable ones:
 | aiohttp | Apache-2.0 and MIT | The browser worker's navigation guard |
 | trafilatura, htmldate, courlan, Resiliparse, selectolax | Apache-2.0 or MIT | HTML extraction |
 | curl_cffi | MIT | Search and TLS impersonation |
+| Tor (C `tor`, Alpine package) | BSD-3-Clause | The `tor` service: the last search door, Brave's onion service |
+| netcat-openbsd | BSD-3-Clause | The `tor` service's health check |
 | Docling, PyTorch, Transformers, RapidOCR | MIT, BSD-3-Clause, Apache-2.0 | Optional layout analysis |
 | Tesseract and its trained data | Apache-2.0 | OCR |
 | faster-whisper, CTranslate2, ONNX Runtime | MIT | Speech-to-text and local models |

@@ -73,7 +73,14 @@ for operator budgets, indexing jobs, repair and rollback.
 
 Normal discovery starts with `profile="web", limit=5, ranking="source"; request up to 15 only for a broader menu`.
 The web chain (DDG Lite, then Yahoo and Bing pages read directly, then the
-browser, Google last) shares one ten-choice budget. Yandex and Mwmbl supply small supplements, at most three
+browser, then DuckDuckGo's and Brave's onions over Tor, Google last) shares one
+ten-choice budget. A search that reaches Tor takes about 5 s when DuckDuckGo's
+onion answers (rows `web-ddg-onion`, real links, no dates) and 20 to 60 s when
+Brave's does (rows `web-brave-onion`, `destination.inferred: true`: the address
+Brave displays). Each provider's attempt in `doors` says `rate_limited`,
+`refused`, `no_results`, `resting` or `deadline`, and a Tor-wide one
+(`engine: "tor"`) `tor_unavailable`, `tor_bootstrapping`, `busy` or
+`not_configured`, rather than an empty `ok`. Yandex and Mwmbl supply small supplements, at most three
 URLs each, six total; the complete menu never exceeds fifteen unique URLs.
 No automatic DDG pagination fills that menu. Fewer usable results is normal.
 
@@ -82,7 +89,7 @@ No automatic DDG pagination fills that menu. Fewer usable results is normal.
 | `query` | State the actual information need; refine around a missing fact instead of requesting a huge menu |
 | `limit` | 1–15 displayed choices; changing this is not a promise of more upstream searches |
 | `profile="fast"` | One round of requests (about 0.7-0.9 s on the server; add your network): web chain, plus Yahoo if it answers within 0.3 s of it (its dates); no Yandex/Mwmbl, no neural rerank |
-| `profile="web"` (default) or `"balanced"` (same) | Web chain plus Yahoo beside it (dates for DDG's rows) and Yandex/Mwmbl supplements, waited for up to 1 s; one supplement after every three primary rows |
+| `profile="web"` (default) or `"balanced"` (same) | Web chain plus Yahoo beside it (dates for DDG's rows; Bing while Yahoo rests) and Yandex/Mwmbl supplements, waited for up to 1 s; one supplement after every three primary rows |
 | `profile="thorough"` | Also Bing's page, and waits for every supplement |
 | `profile="news"` | Dated news engines first (DuckDuckGo News, Google News, Qwant News, Reuters, Bing News), then web. Ordered fresh (within a week), undated, older, then front pages, social posts and headline roundups; at most two leading places per site. A SearXNG engine that missed the time cap is listed as `capped` in its attempt, with status `degraded`. Reuters articles usually cannot be read here (DataDome); cite them or read another outlet's report |
 | `profile="academic"` | Web plus Crossref/OpenAlex/arXiv specialist discovery |
@@ -227,8 +234,15 @@ not a request to fill every budget. See [limits](LIMITS.md).
   new fetch; text-only clients cannot verify pixels by receiving a placeholder.
 - Research's facet ledger and term matches expose evidence/gaps. `partial_sources`
   remain distinct from clean sources; neither constitutes semantic answer verification.
-- A cached read carries `cached`, `retrieved_at`, `cache_age_seconds`,
-  `cache_expires_at` and `produced_by_version` (the build that made it). Use
+- A `date_hint` with `source: url` comes from a full date in the result's URL; like a
+  snippet date it is a lead, not a verified publication date.
+- `date_engines` in search metadata says whether the date-bearing engines (Yahoo,
+  or Bing while Yahoo rests) answered. With both out, rows without dates mean no
+  date source was available, not that the pages are undated; search again later or
+  read the pages for their own dates.
+- A cached read carries `cached`, `retrieved_at`, `cache_age_seconds` and
+  `cache_expires_at`; every fetched row carries `produced_by_version` (the build that
+  made it; `unrecorded` for reads cached by an older build). Use
   `cache_mode: refresh` when the age matters. Every response's
   `X-Dethrottled-Version` header, and the `version` field of search and research
   envelopes, name the build that served it.

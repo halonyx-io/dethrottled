@@ -61,7 +61,8 @@ def clean_environment(port):
         ('DETHROTTLED_', 'COMPOSE_', 'CRAWL4AI_'))}
     for switch in ('DETHROTTLED_ADBLOCK', 'DETHROTTLED_RERANK', 'DETHROTTLED_RERANK_DEPTH',
                    'DETHROTTLED_RERANK_MAX_TOKENS', 'DETHROTTLED_RERANK_TEXT_CHARS',
-                   'DETHROTTLED_RERANK_THREADS', 'DETHROTTLED_RERANK_KEEP_FIRST'):
+                   'DETHROTTLED_RERANK_THREADS', 'DETHROTTLED_RERANK_KEEP_FIRST',
+                   'DETHROTTLED_TOR'):
         if switch in os.environ:
             env[switch] = os.environ[switch]
     env.update(DETHROTTLED_PORT=str(port), DETHROTTLED_BIND='127.0.0.1',
@@ -287,12 +288,12 @@ def main(argv=None):
             context = prepare_context(root)
             # Managed image names never overwrite the production :local tags.
             build_services = ['dethrottled', 'dnb', 'format-worker',
-                              'media-worker', 'docling-worker']
+                              'media-worker', 'docling-worker', 'tor']
             override = {'services': {n: {'labels': {LABEL: '1',
                          'io.dethrottled.version': __version__},
                          **({'image': f'dethrottled-managed-{n}:{__version__}'}
                             if n in build_services else {})}
-                         for n in [*BASE, 'media-worker', 'docling-worker']}}
+                         for n in [*BASE, 'tor', 'media-worker', 'docling-worker']}}
             if plan:
                 for name, options in plan['services'].items():
                     override['services'][name].update(options)

@@ -76,6 +76,7 @@ from . import (
     rerank,
     semantic_cache,
     signals,
+    tor,
     waymarks,
     workers,
 )
@@ -324,6 +325,8 @@ def _search_row(row: dict, meta: dict, index: int) -> dict:
         # its own redirect, or matched from another engine's row (inferred).
         **({"destination": row["destination"]} if row.get("destination") else {}),
         **({"unresolved": meta["unresolved"]} if index == 0 and "unresolved" in meta else {}),
+        **({"date_engines": meta["date_engines"]} if index == 0 and meta.get("date_engines")
+           else {}),
         "from_corpus": bool(row.get("from_corpus")),
         **({"constraints": meta["constraints"]} if index == 0 and "constraints" in meta else {}),
         **({"corpus_evidence": row["corpus_evidence"]} if row.get("corpus_evidence") else {}),
@@ -463,6 +466,10 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
         "retrieved_at": result.get("retrieved_at"),
         "cache_age_seconds": result.get("cache_age_seconds", 0),
         "cache_expires_at": result.get("cache_expires_at"),
+        # The build that made this read: this one for a fresh read, the
+        # recorded one for a cached read ("unrecorded" from before 1.9.6).
+        "produced_by_version": (result.get("produced_by_version") or "unrecorded")
+                               if result.get("cached") else VERSION,
         "truncated": bool(result.get("truncated")),
         "content_chars": result.get("content_chars", len(result.get("text", ""))),
         "content_status": result.get("content_status", "complete"),
@@ -471,7 +478,7 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
         "source_alternatives": result.get("source_alternatives", []),
         "source_canonical": result.get("source_canonical", result.get("url", url)),
         "page_metadata": result.get("page_metadata", {}),
-        "content_assessment": result.get("content_assessment", {}),
+        "content_assessment": _with_scope(result.get("content_assessment", {})),
         "_index_text": result.get("_index_text", result.get("text", "")),
         "acquisition": result.get("acquisition", {}),
         "browser_recovery": result.get("browser_recovery"),
@@ -617,6 +624,19 @@ def health():
     return {"status": "ok", "service": "dethrottled", "version": VERSION}
 
 
+def _with_scope(assessment: dict) -> dict:
+    """Label an assessment cached before assessment_scope existed.
+
+    Exact, not guessed: pollution is "not_assessed" only for structured
+    documents, so the scope follows from it.
+    """
+    if not isinstance(assessment, dict) or not assessment or "assessment_scope" in assessment:
+        return assessment
+    scope = ("structured_document_not_assessed"
+             if assessment.get("pollution") == "not_assessed" else "html_text")
+    return {**assessment, "assessment_scope": scope}
+
+
 def _component_word(row: dict) -> str:
     """One status vocabulary for components: ok, degraded, down or unobserved."""
     return {"available": "ok", "empty": "ok", "degraded": "degraded",
@@ -667,6 +687,9 @@ def v2_status():
                         else ("down" if fs.SEARXNG_URL else "not_configured"))},
             "bing_news_rss": {"status": "ok" if report["bing_news"] else
                               _component_word(report.get("news", {}))},
+            # The last search door. Reported, never counted against readiness:
+            # the stack works the same without it.
+            "tor_search": tor.status(),
         },
         "providers": {k: {"configured": v}
                       for k, v in fx.available().items()},
@@ -1056,6 +1079,7 @@ def search_envelope(body: SearchBody):
             "freshness_note": meta.get("freshness_note"),
             "decoy_buckets": meta.get("decoy_buckets"),
             **({"unresolved": meta["unresolved"]} if "unresolved" in meta else {}),
+            **({"date_engines": meta["date_engines"]} if meta.get("date_engines") else {}),
             "fanout_queries": meta.get("fanout_queries"),
             "semantic_cache": meta.get("semantic_cache"),
             **({"constraints": meta["constraints"]} if "constraints" in meta else {}),

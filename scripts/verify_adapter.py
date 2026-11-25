@@ -32,6 +32,7 @@ class Backend(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(data)))
+        self.send_header('X-Dethrottled-Version', 'fixture-version')
         self.end_headers()
         self.wfile.write(data)
 
@@ -208,6 +209,8 @@ async def verify(url, rest_url, token, registry):
                                                      'max_chars': 1000})
             assert single.status_code == 200, single.text
             assert single.json()[0]['echo_urls'] == ['https://93.184.216.34/a']
+            # The API's build header survives the gateway hop.
+            assert single.headers.get('X-Dethrottled-Version') == 'fixture-version'
             crawl = await rest.post('/site/crawl', json={'url': 'https://93.184.216.34/',
                                                          'mode': 'map'})
             assert crawl.status_code == 200 and crawl.json()['echo_urls'] == [

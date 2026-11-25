@@ -7,6 +7,7 @@ a date was labelled `snippet`, and a wrong label is cheap to correct.
 
 from __future__ import annotations
 
+import functools
 import re
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -168,18 +169,45 @@ def age_days(value: str):
 
 
 def date_provenance(row: dict) -> tuple[str, str]:
-    """Return (date, source). A snippet date is a lead, never a publication proof."""
+    """Return (date, source). Snippet and URL dates are leads, never proofs."""
     raw = (row.get("publishedDate") or row.get("published") or "").strip()
     if raw:
         declared = row.get("date_source")
-        return raw, declared if declared in {"snippet", "page"} else "structured"
+        return raw, declared if declared in {"snippet", "page", "url"} else "structured"
     snippet = (row.get("snippet") or "").strip()
     if snippet:
         for pattern in _DATE_PATTERNS:
             match = pattern.search(snippet)
             if match:
                 return match.group(1), "snippet"
+    found = url_date(row.get("url") or "")
+    if found:
+        return found, "url"
     return "", "none"
+
+
+@functools.lru_cache(maxsize=4096)
+def url_date(url: str) -> str:
+    """The date a publisher wrote into its own URL (/2026/11/13/...), or "".
+
+    htmldate's URL extractor (trafilatura's date library, already a
+    dependency): it needs a full year, month and day, so /products/2026/ gives
+    nothing. Works for every engine's rows, with no request, where engines
+    show no date (DuckDuckGo Lite never does).
+    """
+    if not url:
+        return ""
+    try:
+        from htmldate.extractors import extract_url_date
+        from htmldate.utils import Extractor
+    except ImportError:
+        return ""
+    now = datetime.now()
+    try:
+        return extract_url_date(url, Extractor(False, now + FUTURE_TOLERANCE,
+                                               datetime(1995, 1, 1), True, "%Y-%m-%d")) or ""
+    except Exception:
+        return ""
 
 
 # A date more than this far ahead of the clock is a parse or provider error.
@@ -241,6 +269,9 @@ def search_date_fields(row):
         rejected = {"value": value, "reason": reason}
         value, source = "", "none"
     extra = {"date_hint_rejected": rejected} if rejected else {}
+    if source == "url" and value:
+        return {"published_at": None, "date_hint": {"value": value, "source": "url",
+                                                    "verified": False}, **extra}
     if source in {"structured", "page"} and (parsed := parse_date(value)):
         return {"published_at": parsed.date().isoformat(),
                 "date_hint": {"value": value,
@@ -275,7 +306,7 @@ def annotate_dates(rows: list) -> tuple[list, int]:
 
 def date_coverage(rows: list) -> dict:
     """How the returned rows are dated: provider, page, snippet lead or none."""
-    counts = {"provider": 0, "page": 0, "snippet": 0, "none": 0, "rejected": 0}
+    counts = {"provider": 0, "page": 0, "snippet": 0, "url": 0, "none": 0, "rejected": 0}
     for row in rows:
         source = row.get("date_source") or "none"
         counts["provider" if source == "structured" else

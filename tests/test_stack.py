@@ -28,6 +28,11 @@ def test_parent_compose_environment_and_secrets_are_not_inherited(monkeypatch):
     assert env['DETHROTTLED_ADBLOCK'] == '0'
 
 
+def test_the_tor_switch_reaches_a_managed_stack(monkeypatch):
+    monkeypatch.setenv('DETHROTTLED_TOR', '0')
+    assert stack.clean_environment(19087)['DETHROTTLED_TOR'] == '0'
+
+
 def test_unmanaged_project_is_never_adopted(monkeypatch):
     replies = iter(['container-id', json.dumps([{'Config': {'Labels': {}}}])])
     monkeypatch.setattr(stack, 'run', lambda *a, **k: next(replies))

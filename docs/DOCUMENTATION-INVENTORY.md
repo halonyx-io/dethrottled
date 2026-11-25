@@ -15,7 +15,7 @@ must be classified; unknown paths fail generation/checking.
 | harness-guide | 20 |
 | historical-evidence | 216 |
 | planned-work | 1 |
-| source-contract | 172 |
+| source-contract | 176 |
 | third-party-notice | 4 |
 | visual | 6 |
 
@@ -362,6 +362,9 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [docker/searxng/dethrottled_guard.py](https://github.com/halonyx-io/dethrottled/blob/main/docker/searxng/dethrottled_guard.py) |
 | [docker/searxng/retry_after.py](https://github.com/halonyx-io/dethrottled/blob/main/docker/searxng/retry_after.py) |
 | [docker/searxng/settings.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker/searxng/settings.yml) |
+| [docker/tor/Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/docker/tor/Dockerfile) |
+| [docker/tor/entrypoint.sh](https://github.com/halonyx-io/dethrottled/blob/main/docker/tor/entrypoint.sh) |
+| [docker/tor/torrc](https://github.com/halonyx-io/dethrottled/blob/main/docker/tor/torrc) |
 | [docling-worker/Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/docling-worker/Dockerfile) |
 | [docling-worker/convert.py](https://github.com/halonyx-io/dethrottled/blob/main/docling-worker/convert.py) |
 | [docling-worker/service.py](https://github.com/halonyx-io/dethrottled/blob/main/docling-worker/service.py) |
@@ -508,6 +511,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/stack.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/stack.py) |
 | [src/dethrottled/structure.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/structure.py) |
 | [src/dethrottled/timed.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/timed.py) |
+| [src/dethrottled/tor.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/tor.py) |
 | [src/dethrottled/urls.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/urls.py) |
 | [src/dethrottled/waymarks.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/waymarks.py) |
 | [src/dethrottled/workers.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/workers.py) |

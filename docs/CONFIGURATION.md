@@ -51,8 +51,14 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_BIND`, `DETHROTTLED_PORT` | `127.0.0.1`, `8787` | Host API publication |
 | `DETHROTTLED_CHEAP_DISCOVERY` | `1` in Compose | Static DDG Lite probe before browser fallback; standalone default 0 |
 | `DETHROTTLED_INDEX_DOORS` | `yahoo,bing` | Result pages read directly, in order, when DDG Lite refuses or answers thinly; each is paced and rested on its own for half an hour after a refusal or decoy page. Empty turns them off |
+| `DETHROTTLED_TOR` | `1` | Search over Tor: DuckDuckGo's onion service, then Brave's, asked only when every door from this server's address has refused. `0` switches it off in the API and stops the `tor` container from connecting to Tor at all. Also honoured by `dethrottled stack up` |
+| `DETHROTTLED_TOR_SOCKS`, `DETHROTTLED_TOR_CONTROL` | `tor:9050`, `/run/tor-control/control` in Compose | Where the API reaches the `tor` service; unset outside Compose, which leaves the door `not_configured` |
+| `DETHROTTLED_TOR_DEADLINE` | `45` | Seconds a Tor search may take in all, both providers and retries included (measured 25 Nov 2026: DuckDuckGo's onion 2.5 to 10 s, Brave's 22 to 35 s per answered query) |
+| `DETHROTTLED_TOR_CONCURRENCY` | `2` | Distinct Tor searches in flight at once; identical ones share one request, and others report `busy` rather than queue past the deadline |
+| `DETHROTTLED_TOR_COOLDOWN` | `600` | Seconds an onion provider rests after refusing on a fresh circuit too (longer if its `Retry-After` asks) |
 | `DETHROTTLED_GOOGLE_LAST_RESORT` | `1` | Ask Google through the headed browser only when every other web route gave nothing. `0` turns it off |
 | `DETHROTTLED_SUPPLEMENT_WAIT` | `1.0` | Seconds from the start of a search that supplements (Yahoo, Yandex, Mwmbl) are waited for; later ones are dropped for that search and reported `capped`. `thorough` waits for all; `fast` waits `DETHROTTLED_FAST_GRACE` after the web chain |
+| `DETHROTTLED_MWMBL_WAIT` | `2.5` | Mwmbl's own wait, from the start of a search (measured 25 Nov 2026: median 1.9 s, within 1 s only 2 times in 10). A search where Mwmbl is slow comes back up to this late; lower it to favour speed |
 | `DETHROTTLED_FAST_GRACE` | `0.3` | `fast`: seconds after the web chain answers that Yahoo's page (its dates) is still waited for |
 | `DETHROTTLED_SUPPLEMENT_EVERY` | `3` | One novel supplement row after every N primary rows (0: all supplements after the primary rows) |
 | `DETHROTTLED_STATIC_MIN_CHARS` | `80` | A short page with no sign of JavaScript-built content (no app markers, at most three external scripts, little inline script) is accepted from plain HTTP/TLS at this many characters instead of going to the browser |

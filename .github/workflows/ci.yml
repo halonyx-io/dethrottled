@@ -137,11 +137,12 @@ jobs:
           DETHROTTLED_GPU_RENDER_GID=1 DETHROTTLED_GPU_VIDEO_GID=2 \
             docker compose -f docker-compose.yml -f docker-compose.gpu.yml config --quiet
           docker compose --profile full config --format json > /tmp/compose-selected.json
-          python3 -c 'import json; s=json.load(open("/tmp/compose-selected.json"))["services"]; assert set(s) == {"dethrottled","dnb","searxng","format-worker","docling-worker","media-worker"}; assert not s["dnb"].get("devices")'
+          python3 -c 'import json; s=json.load(open("/tmp/compose-selected.json"))["services"]; assert set(s) == {"dethrottled","dnb","searxng","format-worker","docling-worker","media-worker","tor"}; assert not s["dethrottled"].get("depends_on", {}).get("tor"); assert not s["dnb"].get("devices")'
       - name: Build API and browser images natively
         run: |
           docker build -t dethrottled:ci .
           docker build -f browser-search/Dockerfile -t dethrottled-browser-search:ci .
+          docker build -f docker/tor/Dockerfile -t dethrottled-tor:ci .
           case "$(uname -m)" in
             x86_64) expected=amd64 ;;
             aarch64) expected=arm64 ;;
@@ -149,6 +150,17 @@ jobs:
           esac
           test "$(docker image inspect -f '{{.Architecture}}' dethrottled:ci)" = "$expected"
           test "$(docker image inspect -f '{{.Architecture}}' dethrottled-browser-search:ci)" = "$expected"
+          test "$(docker image inspect -f '{{.Architecture}}' dethrottled-tor:ci)" = "$expected"
+      - name: Tor image is onion-only, and idle when switched off
+        run: |
+          docker run --rm --network none --entrypoint tor dethrottled-tor:ci \
+            --verify-config -f /etc/tor/dethrottled.torrc
+          grep -q 'SocksPort 0.0.0.0:9050 OnionTrafficOnly IsolateSOCKSAuth' docker/tor/torrc
+          docker run -d --name tor-off --network none -e DETHROTTLED_TOR=0 dethrottled-tor:ci
+          sleep 2
+          docker logs tor-off | grep -q 'switched off'
+          ! docker exec tor-off pgrep -x tor
+          docker rm -f tor-off
       - name: Build and verify public adapters offline
         run: |
           docker build -f adapters/Dockerfile -t dethrottled-adapters:ci .
@@ -204,6 +216,7 @@ jobs:
           docker tag dethrottled:ci dethrottled:one-zero-candidate
           docker build -f browser-search/Dockerfile --target dnb -t dethrottled-dnb:one-zero-candidate .
           docker build -f format-worker/Dockerfile -t dethrottled-formats:one-zero-candidate .
+          docker tag dethrottled-tor:ci dethrottled-tor:one-zero-candidate
           python3 evaluations/release/compose-check.py --no-build --out /tmp/release-gates
       - name: Boot a fresh installed wheel with DNB
         run: |
