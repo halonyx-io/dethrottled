@@ -63,6 +63,7 @@ is accepted for a single page.
 | `max_cell_chars` | Annotated[int \| None, Field(ge=1, le=1000000)] | None |
 | `selectors` | dict[str, dict[str, Any]] \| None | None |
 | `url` | str | '' |
+| `if_changed_from` | Annotated[str \| None, Field(pattern='^[0-9a-f]{64}$')] | None |
 ## extract_with_links
 
 Read public URLs while retaining resolved outbound links.
@@ -115,6 +116,7 @@ Gather cited sources and relevant excerpts across multiple searches.
 | `response_format` | Literal['detailed', 'concise'] | 'concise' |
 | `domains` | list[str] \| None | None |
 | `exclude_domains` | list[str] \| None | None |
+| `max_ms` | Annotated[int, Field(ge=1000, le=600000)] \| None | None |
 ## drive
 
 Operate a stateful browser using bounded steps and structured evidence.

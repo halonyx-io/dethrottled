@@ -54,14 +54,18 @@ The normal ladder is direct HTTP, Chrome-like TLS through curl_cffi, DNB renderi
 then conditional reuse of the headed browser. Rendering restrictions override
 automatic escalation. Requested URLs are not forwarded to a hosted-reader service.
 Challenges and nearly empty script/iframe shells can reach the headed tier
-without a caller knowing its expert flag. A one-slot fair queue preserves
-competing reads; caller/exact-host/policy-scoped sessions retain clearance.
+without a caller knowing its expert flag. A 404/410 from both direct and TLS ends
+the read there when the error page is a static "not found"; only one that looks
+like a JavaScript app shell goes on to rendering (`DETHROTTLED_404_SHELL_RULE`).
+A one-slot fair queue preserves competing reads; caller/exact-host/policy-scoped
+sessions retain clearance.
 
 The automatic headed reader inspects after document commitment and polls
 interstitials or empty loading documents within a bounded deadline. Ordinary
 drive navigation waits for DOMContentLoaded. Partial or clipped snapshots remain
 explicitly partial. Navigation/response errors are not converted into useful
-content. Cookies are not promoted into the TLS tier or shared between callers.
+content: a headed navigation that answers 404/410 is a failed read
+(`headed_target_http_404`), not the site's "page not found" text. Cookies are not promoted into the TLS tier or shared between callers.
 
 Reliable byte signatures precede MIME/URL hints for documents. HTML uses the
 trafilatura/resiliparse/selectolax cascade. Structured readers preserve page/row

@@ -215,6 +215,23 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
+For 1.10.0, rebuild the API and adapter images; keep all volumes. `/extract` and
+`/search-and-extract` are gone (410 with the route to use): move any script still
+calling them to `/fetch` and `/search-and-fetch`. A 404 whose page is a plain "not
+found" now ends after the plain and TLS reads (measured 26 Nov 2026 on 13 URLs:
+same outcome on every one, median 2.4 s to 1.2 s; `DETHROTTLED_404_SHELL_RULE=0`
+restores the old ladder), and a headed 404 is a failed read: Stack Overflow's
+"Page not found" had been returned as content. Shop product pages cache for six
+hours instead of 21 days, older copies included, and cached rows say `stale`
+when old. Research takes `max_ms`; `fetch` takes `if_changed_from`; `focus`
+returns its passages in document order; `degraded_by` names failing engines;
+`/v2/status` lists the direct doors; `GET /skill` serves the build's skill; a
+page the caller already read dates its search rows; failed rows from internal
+errors carry the full failure fields. Archive first-capture dates exist but are
+off (`DETHROTTLED_WAYBACK_DATES`): measuring them got web.archive.org to refuse
+this address. A CI test now fails when a field docs/API.md marks is missing from
+the wire (it fails on 1.9.8).
+
 For 1.9.9, rebuild the API and adapter images; keep all volumes. Both adapters
 now set `X-Dethrottled-Version` (and `X-Dethrottled-Adapter-Version`) on their own
 responses, so MCP clients see the build too (1.9.7 fixed only REST forwarding).

@@ -15,10 +15,10 @@ for sets the task; this file sets the house rules.
 | `src/dethrottled/waymarks.py` | Learned per-site skips and known walls (public hosts only, keyed hashes) |
 | `src/dethrottled/extract.py` | HTML extraction: extractor choice, completeness checks, page metadata and dates |
 | `src/dethrottled/readplan.py` | Automatic browser recovery for incomplete reads |
-| `src/dethrottled/search.py`, `discovery.py`, `rank.py`, `rerank.py` | Discovery: the web chain and its direct doors (`discovery.py`), supplements, merging, ranking and the local reranker |
+| `src/dethrottled/search.py`, `discovery.py`, `tor.py`, `rank.py`, `rerank.py` | Discovery: the web chain and its direct doors (`discovery.py`), the onion doors over Tor (`tor.py`), supplements, merging, ranking and the local reranker |
 | `src/dethrottled/engine_policy.py` | Per-profile engine order with evidence-based demotion (news) |
 | `src/dethrottled/dedupe.py`, `urls.py` | Shared URL and content identity, and duplicate merging |
-| `src/dethrottled/signals.py` | Dates, source and page types, fetch relevance |
+| `src/dethrottled/signals.py`, `wayback.py` | Dates (and Internet Archive first-capture leads, off by default), source and page types, fetch relevance |
 | `src/dethrottled/research.py` | Bounded evidence bundles |
 | `src/dethrottled/corpus*.py` | Corpus v2: storage, indexing, retrieval and support checks |
 | `src/dethrottled/dpr*.py`, `jobs.py` | Durable batch reads and fetch jobs |
@@ -56,6 +56,10 @@ for sets the task; this file sets the house rules.
   not disable a tier for other sites. Only a shared service that is itself busy
   or unreachable may be rested (see `_RESTABLE_TIERS` and `_service_refusal` in
   `fetch.py`).
+- **Documented fields are tested on the wire.** A response field or header the API
+  guide documents is marked there (`<!-- wire-fields NAME: ... -->`), and
+  `tests/test_documented_fields.py` fails when a fixture response lacks it. Mark
+  new fields when you document them, and add a fixture for a new NAME.
 - **Transports differ on purpose.** A new REST field is not automatically an MCP
   argument. When exposing something remotely, update adapter validation,
   namespaces and contracts together. The REST gateway checks bodies itself: a

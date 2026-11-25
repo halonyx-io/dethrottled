@@ -12,9 +12,14 @@ For MCP, initialize and retrieve `tools/list`. Forward initialization instructio
 full tool schemas, structured results and native image blocks to the agent.
 For HTTP, inspect `/v2/capabilities` and `/v2/status`. Compare API and adapter
 application versions; the MCP SDK version is a separate dependency. Compare the
-initialization workflow hash with `client_contract.workflow_sha256` when available.
+initialization workflow hash with `client_contract.workflow_sha256` when available,
+and your copy of the skill with `client_contract.skill_sha256`: `GET /skill` (MCP
+resource `dethrottled://skill`) returns the skill this build ships.
 Refresh clients that retain old tool descriptions. Follow [public access](PUBLIC-ACCESS.md)
-for remote bearer identity, scopes, proxy routes and namespace handling.
+for remote bearer identity, scopes, proxy routes and namespace handling. Retained
+documents are per caller: the raw API keeps its own under `local` and each adapter
+token has its own, so a page read on the raw API is `unknown` to MCP's
+`document_status`. Read and look up through the same door.
 
 ## Pick the shortest useful workflow
 
@@ -23,7 +28,7 @@ for remote bearer identity, scopes, proxy routes and namespace handling.
 | URL already known | `fetch`, usually with `focus` | Inspect quality, retained document and recovery actions |
 | Need source choices | `search` | Read the promising candidates; refine around missing facts |
 | Need sources read immediately | `search_and_fetch` | Inspect each read independently |
-| Multi-source question | `research` | Inspect coverage/facets, clean/partial sources and unread candidates |
+| Multi-source question | `research` | Inspect coverage/facets, clean/partial sources and unread candidates; `max_ms` bounds the call (`summary.stopped: time_budget`, the rest under `unread`) |
 | One site's bounded collection | `crawl_site` | Inspect frontier/failures; continue deliberately within scope |
 | Long or previously read document | `read_document`, `inspect_document` | Request offsets, page/row ranges or source images |
 | Interaction, export, application data | `drive` | Reuse session; snapshot/read state before acting |
@@ -129,8 +134,8 @@ invent an XGBoost, model-ranking or pagination parameter. Upstream result lists
 and provider agreement are not verified page evidence. Legacy `status="ok"`
 means a nonempty menu, not healthy providers. MCP `isError=false` means the tool
 ran; decode the diagnostic JSON envelope and inspect `outcome`/`degraded`.
-`degraded` means an engine asked during this search failed; an engine resting
-after an earlier refusal was not asked and does not count.
+`degraded` means an engine asked during this search failed (`degraded_by` names
+them); an engine resting after an earlier refusal was not asked and does not count.
 Research reports these diagnostics separately for each query. Corpus hits retain
 extraction uncertainty at `provenance.extraction.completeness`; distinguish it
 from indexing coverage and answer verification.
@@ -176,9 +181,10 @@ path. Explicit rendering/OCR restrictions still apply during automatic recovery.
 | Controls | When to use them |
 |---|---|
 | `urls` | One to ten known URLs; choose sources for the task rather than fetching every candidate |
-| `focus`, `max_chars` | Question-oriented text and an appropriate response budget; text ceilings do not guarantee complete acquisition |
+| `focus`, `max_chars` | Question-oriented text and an appropriate response budget; text ceilings do not guarantee complete acquisition. The matching passages come back in document order with `[…]` at each gap; `evidence` carries each one's `offset` and relevance `rank` |
+| `if_changed_from` | A `document_sha256` from an earlier read: the page is read live, and an unchanged one returns `unchanged: true` with no text (a changed one returns in full with `unchanged: false`) |
 | `format="text"`, `"links"`, `"html"` | Prose, outbound-link discovery, or source inspection; `focus` requires text |
-| `render="auto"`, `"always"`, `"never"` | Default escalation, renderer-first, or no rendering |
+| `render="auto"`, `"always"`, `"never"` | Default escalation, renderer-first, or no rendering; `never` is the fast path for checking whether links are dead |
 | `wait_for`, `render_delay` | Known CSS readiness condition and bounded renderer delay; do not use arbitrary long sleeps as proof of readiness |
 | `headed_fallback` | Deliberately request headed recovery for additional failures; challenges/shells can already trigger automatic recovery |
 | `recovery="auto"` or `"manual"` | Higher-level navigation/asset recovery on/off; manual does not turn off the underlying acquisition ladder |
@@ -208,10 +214,12 @@ not a request to fill every budget. See [limits](LIMITS.md).
   complete, current or relevant. `thin` retains short HTML evidence; `suspect`
   retains possible mixed-content pollution; `failed` records an unsuccessful read,
   with `failure_kind` (`not_found`, `blocked`, `timeout`, `renderer_unavailable`,
-  `policy_blocked`, `unreadable`) and a first `warnings` entry explaining it. Reads
-  climb direct, TLS, the renderer and the headed browser; a 401/403 or challenge
-  goes on to the next step, but a 404/410 from the renderer's real browser stops
-  there (the page is gone), so search for the page's current address instead.
+  `policy_blocked`, `unreadable`, `internal_error`) and a first `warnings` entry
+  explaining it. Reads climb direct, TLS, the renderer and the headed browser; a
+  401/403 or challenge goes on to the next step. A 404/410 ends the read: after
+  direct and TLS when the error page is a plain "not found", after the renderer
+  when it looks like a JavaScript app, and a headed browser's 404 is a failure,
+  never content. Search for the page's current address instead.
   A `gate_page:login|paywall|access_denied|maintenance` warning means the page is
   a wall rather than the requested content, even when it contains long prose.
   A `renderer_unavailable:…` warning means the page needed the JavaScript
@@ -251,7 +259,10 @@ not a request to fill every budget. See [limits](LIMITS.md).
 - A cached read carries `cached`, `retrieved_at`, `cache_age_seconds` and
   `cache_expires_at`; every fetched row carries `produced_by_version` (the build that
   made it; `unrecorded` for reads cached by an older build). Use
-  `cache_mode: refresh` when the age matters. Every response's
+  `cache_mode: refresh` when the age matters. A cached copy over three days old, or
+  from a build that did not record its version, carries `stale: true` and a
+  `stale_cache` warning; shop product pages are cached for six hours at most.
+  Every response's
   `X-Dethrottled-Version` header (over MCP and the REST gateway too, beside
   `X-Dethrottled-Adapter-Version`), and the `version` field of search and research
   envelopes, name the build that served it.
@@ -309,7 +320,8 @@ A minimal observation request:
 
 ## Endpoint and tool map
 
-These are core routes. Public REST has its own allowlist; the generated references
+These are core routes. `/extract` and `/search-and-extract` were removed in 1.10
+and answer 410 with the route to use. Public REST has its own allowlist; the generated references
 and connected server control which fields are supported. Framework `/docs` and
 `/openapi.json` are separate from the application route table.
 
@@ -318,10 +330,8 @@ and connected server control which fields are supported. Framework `/docs` and
 | `POST /search` | `search` |
 | `POST /v2/search` | `search` with `diagnostics=true` |
 | `POST /fetch` | `fetch` |
-| `POST /extract` | Deprecated alias of `/fetch`; still works |
 | `POST /extract-with-links` | `extract_with_links` |
 | `POST /search-and-fetch` | `search_and_fetch` |
-| `POST /search-and-extract` | Deprecated alias of `/search-and-fetch`; still works |
 | `POST /research` | `research` |
 | `POST /drive` | `drive` |
 | `POST /site/crawl` | `crawl_site` |
@@ -343,6 +353,7 @@ and connected server control which fields are supported. Framework `/docs` and
 | `GET /corpus/stats` | `corpus_stats` |
 | `GET /ready` | `ready` |
 | `GET /v2/capabilities` | `capabilities` |
+| `GET /skill` | MCP resource `dethrottled://skill`: the skill this build ships (sha256 in `X-Dethrottled-Skill-Sha256` and `skill_sha256`) |
 | `GET /v2/status` | `status` |
 | `GET /stats` | `stats` |
 | `GET /health` | HTTP identity/liveness; MCP initialization and local adapter health expose separate identity |

@@ -15,7 +15,7 @@ must be classified; unknown paths fail generation/checking.
 | harness-guide | 20 |
 | historical-evidence | 217 |
 | planned-work | 2 |
-| source-contract | 176 |
+| source-contract | 177 |
 | third-party-notice | 4 |
 | visual | 6 |
 
@@ -515,6 +515,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/timed.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/timed.py) |
 | [src/dethrottled/tor.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/tor.py) |
 | [src/dethrottled/urls.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/urls.py) |
+| [src/dethrottled/wayback.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/wayback.py) |
 | [src/dethrottled/waymarks.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/waymarks.py) |
 | [src/dethrottled/workers.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/workers.py) |
 | [src/dethrottled/workflow.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/workflow.py) |

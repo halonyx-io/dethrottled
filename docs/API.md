@@ -37,8 +37,10 @@ HTTP status, refusal/cooldown diagnostics and provider provenance.
 MCP callers select this envelope with `search(diagnostics=true)`; successful
 tool execution is distinct from discovery health. The legacy MCP search return
 can carry the envelope in a JSON text block rather than `structuredContent`.
-Research `queries` also preserve `outcome` and
-`degraded` per query, including `indeterminate` for a local search exception.
+`degraded_by` names the engines that failed during this search. Research `queries`
+also preserve `outcome`, `degraded` and `degraded_by` per query, including
+`indeterminate` for a local search exception, and `deadline` for a query `max_ms`
+cut short.
 Search defaults to `profile="web"`: the web chain (DDG Lite first; if it refuses or answers thinly, Yahoo's and then Bing's own result pages are read directly (each paced and rested on its own, a decoy page rested like a refusal), then the browser's DDG race, then the same search over Tor (DuckDuckGo's onion, then Brave's, which has its own index) when every door from this server's address has refused, and Google in the real browser only as the last resort) acquires up to ten
 primary choices while Yandex (through SearXNG) and Mwmbl (its keyless API) each
 contribute up to three.
@@ -60,7 +62,15 @@ Yahoo's page runs beside it and lends its dates, and while Yahoo rests after a
 refusal, Bing's dated snippets stand in (a decoy page is rejected and rested).
 Where no engine shows a date, a full date in the result's own URL
 (`/2026/11/13/...`, read with htmldate) is a lead: `date_hint.source` `url`,
-`date_source` `url`, never `published_at`.
+`date_source` `url`, never `published_at`. A result the caller has already read
+(a retained document in the caller's own namespace: `evidence_namespace`, set by
+the adapters to the token's) takes the date that page declares: `date_source`
+`page`, `published_at`, and `date_from_document` naming the document. With
+`DETHROTTLED_WAYBACK_DATES=1` (off by default), rows still undated ask the
+Internet Archive when it first captured them: `date_hint.source`
+`archive_first_seen`, `date_source` `archive`, never `published_at` (the page
+existed by then; it is a bound, not the date). Lookups are capped at 20 a minute
+and wait at most 0.5 s per search; later answers serve the next search.
 `date_engines` in the search metadata, on every profile, reports each one's
 `status` (`ok`, `resting` with `retry_in_seconds`, `decoy`, `capped`, or
 `not_requested` where the profile does not ask them, as `news`, whose dates come
@@ -73,7 +83,12 @@ the MCP adapter and by the gateway on their own responses (MCP traffic,
 `/v2/search` and
 `/research` envelopes a `version` field. Every fetched row carries
 `produced_by_version`: the serving build for a fresh read, the recorded one for a
-cached read, `unrecorded` when an older build cached it. A cached assessment from
+cached read, `unrecorded` when an older build cached it. A cached copy over three
+days old (`DETHROTTLED_STALE_CACHE_SECONDS`), or one marked `unrecorded`, carries
+`stale: true` and a `stale_cache` warning; every fetched row carries `stale`. Shop
+product pages (a `Product` declaration or a shop URL such as `/ip/`, `/dp/`,
+`/products/`) are cached for six hours, not the 21 days articles get, and older
+copies expire by that rule too. A cached assessment from
 before `assessment_scope` existed is labelled from its `pollution` value. A rendered
 read's attempt records `render_browser` (`browser_reused`, `browser_age_seconds`,
 `context_reused`), on a failed render too, and a failed headed attempt records
@@ -81,7 +96,7 @@ its `browser_recovery` (challenge and loading polls, ready state, navigation). `
 calls work; other unknown fields are still rejected.
 
 Search rows carry additive `source_type`, `fetch_relevance`, `snippet_tokens`,
-`date_source` (`structured`, `page`, `snippet`, `url`, `none`), `published_age_days`,
+`date_source` (`structured`, `page`, `snippet`, `url`, `archive`, `none`), `published_age_days`,
 `engines_consensus` and `consensus_score`. `engines` lists every provider that
 found the URL, the kept row's engine first.
 A row from Google (the last-resort route) carries `destination`: `method` is
@@ -157,16 +172,30 @@ curl -sS http://127.0.0.1:8787/fetch \
   -d '{"urls":["https://docs.python.org/3/library/sqlite3.html"],"focus":"in-memory database","max_chars":8000}'
 ```
 
-`/fetch` reads one to ten URLs (`/extract` is a deprecated alias). `format` is `text`, `links` or
-`html`; `/extract-with-links` retains links. REST accepts legacy `raw`/`links`
-booleans; MCP uses canonical `format`. `focus` requires text format.
+`/fetch` reads one to ten URLs. (`/extract` and `/search-and-extract`, deprecated
+since 1.9.5, were removed in 1.10: they answer 410 with the route to use.)
+`format` is `text`, `links` or `html`; `/extract-with-links` retains links. REST
+accepts legacy `raw`/`links` booleans; MCP uses canonical `format`. `focus`
+requires text format. With `focus`, up to four matching passages are chosen by
+relevance and returned in document order, with `[…]` at each gap; `evidence` gives
+each passage's `offset` in the full extraction and its relevance `rank`.
+
+`if_changed_from` takes the `document_sha256` of an earlier read of the same URL.
+The page is then read live (never from cache). An unchanged page returns
+`unchanged: true` with no content; a changed one returns in full with
+`unchanged: false`; a failed read returns `unchanged: null`.
 
 `render=auto|always|never` controls rendering; legacy booleans map true to
 always and false to auto. `always` prioritizes browser rendering; `never` and read profile
 `fast` prohibit rendering. Fetch profile defaults to balanced; thorough also
 requests headed fallback. Challenges and script-only shells can trigger headed
 recovery automatically. `headed_fallback=true` additionally requests it for other
-failures. `wait_for` is a CSS readiness selector; `render_delay` configures the
+failures. A 404/410 from both the plain and the TLS read ends the read there when
+the error page is a static "not found"; one that looks like a JavaScript app shell
+(scripts, almost no text) still goes to the renderer
+(`DETHROTTLED_404_SHELL_RULE=0` restores the old ladder; measured in
+`evaluations/not-found-rule`). `render=never` is the fast path for link checking.
+A 404/410 seen by the headed browser is a failed read, never content. `wait_for` is a CSS readiness selector; `render_delay` configures the
 renderer delay and is not a guarantee of complete dynamic content.
 
 `fresh=true` refreshes/replaces cache entries. `cache_mode=use|refresh|bypass`
@@ -277,7 +306,7 @@ are not silently indexed into the corpus or counted as clean evidence.
 <!-- wire-fields research: version question queries sources summary -->
 <!-- wire-fields research-summary: elapsed_ms max_ms stopped -->
 
-`POST /search-and-fetch` (deprecated alias `/search-and-extract`) ranks/selects before
+`POST /search-and-fetch` ranks/selects before
 reading and returns search metadata with each extraction outcome. OCR controls
 are explicit; it is not a general prohibition on OCR in combined reads.
 
@@ -296,7 +325,11 @@ the same or nearly the same text is skipped as `duplicate_content` with
 the kept source lists it under `duplicates`, and `summary.deduplication` counts
 them. Texts under 80 words are never treated as copies. Term matches are not semantic
 verification; no model writes the answer. Two research requests can run at once;
-excess work returns a typed 429 with a retry hint.
+excess work returns a typed 429 with a retry hint. `max_ms` (1,000 to 600,000)
+bounds the whole call: when it runs out, research starts no new searches or reads,
+returns what it has read, lists the rest under `unread` (`reason: time_budget`),
+and sets `summary.stopped` to `time_budget` (and `summary.max_ms`). Without it
+there is no overall limit; each read is still bounded.
 
 ## Continue, inspect or operate
 
@@ -331,6 +364,13 @@ Only an engine seen failing makes `status` `degraded`. Component statuses in
 `/v2/status` use one vocabulary: `ok`, `degraded`, `down`, `unobserved` or
 `not_configured`. Successful cached results do not establish fresh upstream
 availability.
+`components.direct_doors` lists Yahoo and Bing (the date sources) and Mwmbl with
+`resting`, `retry_in_seconds` and their last real outcome, so a caller can tell
+before searching that dates will be thin; it never changes the overall `status`.
+`GET /skill` returns the agent skill this build ships (`text/markdown`, sha256 in
+`X-Dethrottled-Skill-Sha256` and `client_contract.skill_sha256` in
+`/v2/capabilities`); the REST gateway serves it too, and MCP as the resource
+`dethrottled://skill`.
 `components.tor_search` describes the Tor search door (see
 [operations](OPERATIONS.md#tor-search-door)): `not_configured` when switched off,
 `down` when Tor is unreachable, `degraded` while Tor connects or both onion

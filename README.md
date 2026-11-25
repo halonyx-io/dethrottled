@@ -196,7 +196,8 @@ available, and your machine's timezone and language.
 sources in parallel and returns an evidence bundle: excerpts matched to your
 question, with the gaps it could not cover. Mirrors and duplicate copies are
 collapsed so the bundle contains distinct sources. No model writes an answer;
-your agent does that with the evidence in hand.
+your agent does that with the evidence in hand. Give it `max_ms` and it returns
+what it has read by then, listing the rest as unread.
 
 ```sh
 curl -sS http://127.0.0.1:8787/research \
@@ -226,12 +227,18 @@ into the first usable page. Five uncached pages take a few seconds.
   bounds.
 - **Field extraction.** Named CSS selectors pull exact values out of a page
   without a model.
+- **Change checks.** Pass the hash of an earlier read and `fetch` answers
+  `unchanged: true` without sending the page again.
+- **The skill comes with the server.** `GET /skill` (or the MCP resource
+  `dethrottled://skill`) returns the agent skill this build ships, with its
+  sha256, so an agent can check its copy without GitHub.
 - **Ad and tracker blocking.** [HaGeZi Multi PRO](https://github.com/halonyx-io/dethrottled/blob/main/docs/ADBLOCK.md) filtering is on by
   default across every fetcher and browser.
 - **Health you can read.** `/health` is liveness; `/ready` and `/v2/status` say
   `ok`, `degraded` (an engine was seen failing) or `initializing` (no search yet
-  since start-up). A search is `degraded` only when an engine it asked failed,
-  not when one is resting after an earlier refusal.
+  since start-up), and `/v2/status` shows which search engines are resting. A
+  search is `degraded` only when an engine it asked failed (named in
+  `degraded_by`), not when one is resting after an earlier refusal.
 
 ## What a result looks like
 
@@ -255,7 +262,8 @@ A real `fetch` response, trimmed:
 }
 ```
 
-`truncated` is true because `focus` returned only the matching passages; the full
+`truncated` is true because `focus` returned only the matching passages, in the
+order they appear in the page with `[…]` marking each gap; the full
 30,118-character text is kept under `document_id`. When a read is incomplete,
 `workflow.next_actions` names the exact call to make next. A failed read says
 why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
