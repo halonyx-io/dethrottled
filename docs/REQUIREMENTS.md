@@ -50,7 +50,7 @@ A named volume surviving shutdown is expected; `stack down` does not reclaim it.
 
 The default DNB worker runs one browser installation through Patchright for
 search, rendering and browser interaction: Google Chrome on amd64, Chromium on
-arm64 (1.9.0). It runs two headed instances of it: the drive browser, and a
+arm64. It runs two headed instances of it: the drive browser, and a
 render browser with default graphics that starts on demand and closes when idle.
 Rendered pages are extracted by the API; the worker carries no extraction
 library. The 1.9.0 worker image is 1.87 GB logical (amd64, Chrome; 1.8.11's

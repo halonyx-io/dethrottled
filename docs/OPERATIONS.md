@@ -215,6 +215,17 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
+For 1.9.6, rebuild the API and DNB images; keep all volumes. A cache hit no longer
+erases an engine's last real observation (in 1.9.5 one cached search after a quiet
+minute left `/ready` at `degraded` while every engine was answering); an engine's
+last observation now stands however old, with its age. `/v2/status` component
+statuses use one vocabulary (`ok`, `degraded`, `down`, `unobserved`,
+`not_configured`). Responses carry `X-Dethrottled-Version`; `/v2/search` and
+`/research` carry `version`; cached reads carry `produced_by_version`. Content
+assessments say what they covered (`assessment_scope`). Rendered reads report
+whether the render browser was reused. `/v2/search` accepts `diagnostics` as a
+no-op. A short static page keeps its `<title>`.
+
 For 1.9.5, rebuild the API, DNB and adapter images; keep all volumes. The REST
 gateway also accepts `url` for one page (1.9.4 added it to the API and MCP only).
 Yahoo's own date element is read as the provider date (`published_at`, `date_source:

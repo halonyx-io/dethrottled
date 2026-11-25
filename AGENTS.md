@@ -58,8 +58,8 @@ for sets the task; this file sets the house rules.
 - **Transports differ on purpose.** A new REST field is not automatically an MCP
   argument. When exposing something remotely, update adapter validation,
   namespaces and contracts together. The REST gateway checks bodies itself: a
-  field the API accepts can still be rejected there (1.9.4 added `url` to the API
-  and MCP, and the gateway kept refusing it). Extend `scripts/verify_adapter.py`,
+  field the API accepts can still be rejected there (once, `url` reached the API
+  and MCP while the gateway kept refusing it). Extend `scripts/verify_adapter.py`,
   which drives both adapters against a stand-in backend, whenever a contract
   changes.
 - **Corpus sharing is narrow.** Only explicitly eligible public evidence enters

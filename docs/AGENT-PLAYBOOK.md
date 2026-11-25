@@ -227,6 +227,17 @@ not a request to fill every budget. See [limits](LIMITS.md).
   new fetch; text-only clients cannot verify pixels by receiving a placeholder.
 - Research's facet ledger and term matches expose evidence/gaps. `partial_sources`
   remain distinct from clean sources; neither constitutes semantic answer verification.
+- A cached read carries `cached`, `retrieved_at`, `cache_age_seconds`,
+  `cache_expires_at` and `produced_by_version` (the build that made it). Use
+  `cache_mode: refresh` when the age matters. Every response's
+  `X-Dethrottled-Version` header, and the `version` field of search and research
+  envelopes, name the build that served it.
+- `content_assessment.assessment_scope` says what was checked: `html_text`, or
+  `structured_document_not_assessed` for PDF, Office and data documents, whose
+  `inspected_chars` of 0 means "not checked". `usable_content` is always
+  `unverified`: no read is certified as answering anything.
+- A rendered attempt's `render_browser` records whether the render browser was
+  already running (`browser_reused`, `browser_age_seconds`).
 
 ## Drive deliberately
 
@@ -280,7 +291,7 @@ and connected server control which fields are supported. Framework `/docs` and
 | `POST /search` | `search` |
 | `POST /v2/search` | `search` with `diagnostics=true` |
 | `POST /fetch` | `fetch` |
-| `POST /extract` | Compatibility alias for fetch |
+| `POST /extract` | Deprecated alias of `/fetch`; still works |
 | `POST /extract-with-links` | `extract_with_links` |
 | `POST /search-and-fetch` | `search_and_fetch` |
 | `POST /search-and-extract` | Deprecated alias of `/search-and-fetch`; still works |
@@ -325,8 +336,10 @@ is not needed to execute these workflows.
 
 ## Interpreting readiness and extraction coverage
 
-Readiness uses recent real-search observations; cold/stale means unknown, not down.
-Status polling sends no upstream search probes. Perform one relevant search when
+Readiness reports each engine's last real observation and its age; a cache hit
+neither refreshes nor erases it. `initializing` means no search since start-up,
+`unobserved` means an engine has not been asked yet, and only an engine seen
+failing makes status `degraded`. Status polling sends no upstream search probes. Perform one relevant search when
 current evidence is needed. Cached results and timer expiry do not prove recovery.
 `extraction.completeness` describes sampled structural coverage, not verified
 completeness. Missing samples request inspection; they do not justify blindly
@@ -373,8 +386,9 @@ status and `Retry-After` too.
 Use search `domains`/`exclude_domains` when the task requires sources from particular
 hosts; `prefer_domains` merely biases order. Includes intersect `site:` constraints,
 exclusions win, and hostname validation applies before caps. No extra pagination is
-used to fill a filtered menu. Use `diagnostics=true` (HTTP `/v2/search`) when a constrained
-search is empty: unavailable providers, no matching candidates on an observed page
+used to fill a filtered menu. When a constrained search is empty, read the diagnostic
+envelope (MCP `search(diagnostics=true)`; HTTP `/v2/search` always returns it, and
+accepts `diagnostics` as a no-op): unavailable providers, no matching candidates on an observed page
 and `constraints_unsatisfiable` are different outcomes. The same filters are available
 for `search_and_fetch` and research facets; they constrain discovery, not subsequent
 publisher assets or browser navigation. Use explicit browser/network scope separately.

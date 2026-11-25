@@ -89,7 +89,10 @@ modify SearXNG itself.
 The remaining Python packages in every image (162 distinct packages across the
 1.9.0 API, browser, format, adapter, speech and layout images, audited on 18
 November 2026 with `scripts/license_inventory.py`) use permissive licences: MIT,
-BSD, Apache-2.0, ISC, PSF or similar. Notable ones:
+BSD, Apache-2.0, ISC, PSF or similar. The 1.9.6 images were re-inventoried on 25
+November 2026 and contain the same packages under the same licences as the 1.9.0
+audit (295 package entries across the six images, none added, removed or
+relicensed). Notable ones:
 
 | Component | Licence | Used for |
 |---|---|---|

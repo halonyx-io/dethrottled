@@ -35,7 +35,7 @@ applied plan on subsequent starts.
   and whether to index eligible reads automatically. Pausing indexing preserves
   existing corpus data and its retention policy.
 - **Graphics.** A render device can be present without being accessible.
-  When one is accessible, the GPU is the recommendation (since 1.9.0): Chrome
+  When one is accessible, the GPU is the recommendation: Chrome
   then reports the real GPU instead of a software renderer and used about a
   third of the CPU per page in testing. The plan passes the DRM render node and
   its card node with both groups. Hardware use is verified when the browser
@@ -44,7 +44,7 @@ applied plan on subsequent starts.
   HTTP/3 included, and each browser runs as its own user confined by a kernel
   firewall the worker loads at start. That needs Docker to grant the worker
   `NET_ADMIN`; if it cannot, the worker refuses to start and `stack status`
-  says why. `Gate`: every page through the worker's proxy, as before 1.9.0.
+  says why. `Gate`: every page through the worker's proxy.
 - **Browser identity.** The machine's timezone and language are detected and
   passed to the browser, so it does not report UTC from another country.
   Nothing is invented: these are the machine's own settings.
