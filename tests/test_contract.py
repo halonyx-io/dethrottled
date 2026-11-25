@@ -281,6 +281,22 @@ def test_not_found_names_a_real_browser_only_when_one_got_the_404():
     assert "including a real browser" in srv._failure_kind({"reason": ""}, attempts)[1]
 
 
+def test_a_browser_404_past_a_challenge_is_not_found_not_blocked():
+    """1.10.0 live: the renderer met Stack Overflow's Cloudflare check (403),
+    the headed browser got past it and got the 404; the row said blocked."""
+    attempts = [
+        {"tier": "direct", "outcome": "skipped", "reason": "waymark:challenge x6"},
+        {"tier": "render", "outcome": "challenge", "reason": "render_target_http_403"},
+        {"tier": "headed", "outcome": "failed", "reason": "headed_target_http_404"}]
+    kind, sentence = srv._failure_kind({"reason": ""}, attempts)
+    assert kind == "not_found" and "got past the site's check" in sentence
+    # The other way round, a browser still refused at the end, stays blocked.
+    attempts[1:] = [
+        {"tier": "render", "outcome": "failed", "reason": "render_target_http_404"},
+        {"tier": "headed", "outcome": "challenge", "reason": "headed_target_http_403"}]
+    assert srv._failure_kind({"reason": ""}, attempts)[0] == "blocked"
+
+
 def test_if_changed_from_answers_without_the_page(client, monkeypatch):
     """Nyx, 1.9.9: heartbeat jobs refetch whole pages to see whether they changed."""
     seen = []

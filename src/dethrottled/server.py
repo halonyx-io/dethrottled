@@ -686,7 +686,8 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
     """A failed read's kind, and one sentence on what it means for the caller.
 
     not_found: the page answered 404/410 on every tier asked (a real browser
-    included when the renderer ran); blocked: the site refused automated access;
+    included when the renderer ran), or the last browser got past the site's
+    check and got 404/410; blocked: the site refused automated access;
     timeout; renderer_unavailable: our own renderer was busy or down;
     policy_blocked: our own filter or network policy; unreadable: pages came
     back but held no readable text. (content.failed_row adds internal_error
@@ -713,6 +714,16 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
                              "has moved; search for its current address."
                              % ("/".join(str(c) for c in sorted(statuses)),
                                 ", including a real browser" if browser else ""))
+    # A browser that got past the site's check and then got 404/410 is the
+    # answer, even though earlier tiers were refused (1.10.0 live: Stack
+    # Overflow challenged the renderer, the headed browser got the 404).
+    browsers = [a for a in tried if a.get("tier") in {"render", "headed"}]
+    gone = re.search(r"(?:render|headed)_target_http_(404|410)\b",
+                     str(browsers[-1].get("reason") or "")) if browsers else None
+    if gone:
+        return "not_found", ("not_found: HTTP %s to a real browser that got past the site's "
+                             "check (earlier tiers were refused). The page is gone or has "
+                             "moved; search for its current address." % gone.group(1))
     if any(a.get("outcome") == "challenge" for a in tried) or statuses & {401, 403, 429}:
         providers = sorted({str(a.get("provider")) for a in tried
                             if a.get("provider") and a.get("provider") != "unspecified"})
