@@ -11,6 +11,10 @@ request fields receive 422; cross-field validators impose additional constraints
 
 ## Discover sources
 
+<!-- wire-fields search-envelope: results version outcome degraded degraded_by date_engines date_coverage -->
+<!-- wire-fields search-row: url title engines date_source published_at date_hint -->
+<!-- wire-headers api: X-Dethrottled-Version -->
+
 ```sh
 curl -sS http://127.0.0.1:8787/v2/search \
   -H 'Content-Type: application/json' \
@@ -174,6 +178,9 @@ OCR, captions, speech, retained text and source inspection.
 
 ## Interpret a read
 
+<!-- wire-fields fetch: url quality tier cached content produced_by_version retrieved_at cache_age_seconds stale warnings content_assessment acquisition browser_recovery document_sha256 -->
+<!-- wire-fields fetch-failed: url quality failure_reason failure_kind warnings acquisition acquisition_attempts browser_recovery render_browser content_assessment -->
+
 Ordinary text reads use the [autonomous read planner](READ-PLANNER.md) after initial
 acquisition. `read_plan.decisions` records the selected strategies, triggers, timings
 and adoption outcomes. `read_plan.stop_reason` explains why recovery stopped; it does
@@ -267,6 +274,9 @@ are not silently indexed into the corpus or counted as clean evidence.
 
 ## Combine discovery and evidence
 
+<!-- wire-fields research: version question queries sources summary -->
+<!-- wire-fields research-summary: elapsed_ms max_ms stopped -->
+
 `POST /search-and-fetch` (deprecated alias `/search-and-extract`) ranks/selects before
 reading and returns search metadata with each extraction outcome. OCR controls
 are explicit; it is not a general prohibition on OCR in combined reads.
@@ -307,6 +317,9 @@ force caller namespaces and public-target policy; callers cannot impersonate
 another identity with raw internal `evidence_namespace`/`public_only` fields.
 
 ## Diagnose the installation
+
+<!-- wire-fields status-components: service primary_discovery tor_search direct_doors -->
+<!-- wire-fields capabilities-contract: workflow_sha256 skill_sha256 -->
 
 `/health` proves liveness. `/ready` reports recent real-search observations,
 separating primary discovery from supplements/news. Status reads issue **no upstream

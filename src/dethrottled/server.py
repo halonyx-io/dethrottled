@@ -1231,7 +1231,10 @@ def search_envelope(body: SearchBody):
             "freshness_note": meta.get("freshness_note"),
             "decoy_buckets": meta.get("decoy_buckets"),
             **({"unresolved": meta["unresolved"]} if "unresolved" in meta else {}),
-            **({"date_engines": meta["date_engines"]} if meta.get("date_engines") else {}),
+            # Always present (documented on every search): engines a path did
+            # not ask are reported not_requested rather than left out.
+            "date_engines": meta.get("date_engines") or {
+                "yahoo": {"status": "not_requested"}, "bing": {"status": "not_requested"}},
             "fanout_queries": meta.get("fanout_queries"),
             "semantic_cache": meta.get("semantic_cache"),
             **({"constraints": meta["constraints"]} if "constraints" in meta else {}),
