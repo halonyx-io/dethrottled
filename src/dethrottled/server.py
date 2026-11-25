@@ -703,6 +703,10 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
     if result.get("waymark_wall"):
         return "blocked", ("blocked: this site has refused every recent read (known wall); "
                            "the read was skipped and is retried automatically later.")
+    if any(a.get("reason") == "not_found_by_site_api" for a in attempts):
+        return "not_found", ("not_found: the site's own API says this page does not exist "
+                             "(deleted, or never existed); the other tiers were skipped. "
+                             "Search for its current address.")
     if statuses and statuses <= {404, 410}:
         # "Including a real browser" only when a browser actually got the 404,
         # not when it merely failed to load the page.

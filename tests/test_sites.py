@@ -93,6 +93,25 @@ def test_stackexchange_backoff_hands_over_to_the_ladder(monkeypatch):
     assert reason == "api_stackexchange_unavailable:stackexchange_throttle_violation"
 
 
+def test_a_question_the_api_does_not_know_ends_the_read(monkeypatch):
+    """1.10.1: the API answered "not found" in 0.3 s, then the browser spent up
+    to 15 s behind Cloudflare for the same answer (or never got past it)."""
+    from dethrottled import server as srv
+    monkeypatch.setattr(sites.requests, "get", lambda url, params=None, **k: reply(
+        body={"items": [], "quota_remaining": 290}))
+    def forbidden(*a, **k):
+        raise AssertionError("no other tier may run")
+    for name in ("_tier_direct", "_tier_tls", "_tier_render", "_tier_headed"):
+        monkeypatch.setattr(f, name, forbidden)
+    result = f.fetch_and_extract("https://stackoverflow.com/questions/987654321/gone")
+    assert not result["ok"]
+    attempts = result["acquisition_attempts"]
+    assert attempts[0]["reason"].endswith("stackexchange_question_not_found")
+    assert {a["reason"] for a in attempts[1:]} == {"not_found_by_site_api"}
+    kind, sentence = srv._failure_kind(result, attempts)
+    assert kind == "not_found" and "site's own API" in sentence
+
+
 def test_unix_stackexchange_and_answer_links_are_recognised():
     unix = sites.reader_for("https://unix.stackexchange.com/questions/635016/x")
     assert unix[0] == "stackexchange"

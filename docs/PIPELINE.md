@@ -67,7 +67,10 @@ explicitly partial. Navigation/response errors are not converted into useful
 content: a headed navigation that answers 404/410 is a failed read
 (`headed_target_http_404`), not the site's "page not found" text. That holds after
 a challenge clears too: the vendor reloads the page, so the check uses the status
-of the document actually read, not the first navigation's. Cookies are not promoted into the TLS tier or shared between callers.
+of the document actually read, not the first navigation's. When a site's own API
+reader (Stack Exchange) says the question or answer does not exist, the read ends
+there as `not_found` (`not_found_by_site_api` on the skipped tiers): the API returns
+migrated and closed questions, so "not found" means deleted or never existed. Cookies are not promoted into the TLS tier or shared between callers.
 
 Reliable byte signatures precede MIME/URL hints for documents. HTML uses the
 trafilatura/resiliparse/selectolax cascade. Structured readers preserve page/row

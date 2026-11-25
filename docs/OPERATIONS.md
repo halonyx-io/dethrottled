@@ -215,7 +215,16 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
-For 1.10.0, rebuild the API, adapter and browser-worker (`dnb`) images; keep all volumes. `/extract` and
+For 1.10.1, rebuild the API, adapter and browser-worker (`dnb`) images; keep all
+volumes. It fixes what the first live run of 1.10.0 found: a 404 page behind a
+Cloudflare check read as content (the worker now reports the status of the
+document it read, so `dnb` must be rebuilt), the same page labelled `blocked`, a
+`focus` miss swapping the plain read for a browser copy (which broke
+`if_changed_from`), and a Stack Exchange question the API calls deleted still
+waiting up to 15 s for the browser. `scripts/live_smoke.py` runs those cases and
+the 1.10 features against a stack: run it on a throwaway stack before deploying.
+
+For 1.10.0, rebuild the API and adapter images; keep all volumes. `/extract` and
 `/search-and-extract` are gone (410 with the route to use): move any script still
 calling them to `/fetch` and `/search-and-fetch`. A 404 whose page is a plain "not
 found" now ends after the plain and TLS reads (measured 26 Nov 2026 on 13 URLs:

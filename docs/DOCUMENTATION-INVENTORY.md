@@ -15,7 +15,7 @@ must be classified; unknown paths fail generation/checking.
 | harness-guide | 20 |
 | historical-evidence | 217 |
 | planned-work | 2 |
-| source-contract | 177 |
+| source-contract | 178 |
 | third-party-notice | 4 |
 | visual | 6 |
 
@@ -428,6 +428,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/fetch-models.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/fetch-models.sh) |
 | [scripts/fetch-rerank-model.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/fetch-rerank-model.sh) |
 | [scripts/license_inventory.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/license_inventory.py) |
+| [scripts/live_smoke.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/live_smoke.py) |
 | [scripts/probe_blocked.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_blocked.py) |
 | [scripts/probe_embed.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_embed.py) |
 | [scripts/probe_extract.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_extract.py) |

@@ -62,6 +62,9 @@ the requested full article. Existing JSON-LD extraction remains part of the extr
 timings, adoption outcomes, budget and stop reason. `answer_verified` remains false.
 An adopted candidate ranks better on extraction availability, navigation/pollution
 signals, focus term support and retained text size; that is not semantic correctness.
+When the only gap is that `focus` found no match, a candidate that finds no match
+either is never adopted, so the plain read (cached, with its hash) is kept: a
+longer browser copy of the same page is no answer.
 No detected gap does not establish full coverage. A short valid document can remain
 `thin` and still contain useful evidence.
 

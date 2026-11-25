@@ -110,6 +110,14 @@ def run(url, initial, *, read, drive, options, browser_available, allow_assets=T
                         canonical, focus, max(1, min(len(canonical), 120000)))[1]
                         else "no_term_matches")
                 adopted = rank(candidate, focus) > rank(best, focus)
+                if (adopted and gap(best) == "focus_not_found"
+                        and candidate.get("focus_status") == "no_term_matches"):
+                    # The search for the term failed: the recovery read is no
+                    # answer, and a few more characters are no reason to swap
+                    # a clean (cached, plain) read for an uncached browser copy
+                    # that hashes differently (1.10.1: docs.python.org lost
+                    # its cached read this way and if_changed_from misfired).
+                    adopted = False
                 record.update(quality=candidate.get("quality"), adopted=adopted)
                 record["acquisition_url"] = candidate.get("acquisition_url",
                                                            candidate.get("url"))

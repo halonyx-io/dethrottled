@@ -1410,8 +1410,18 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     tls_running = None   # a TLS request the race started, reused by the TLS step
     raced = set()        # steps already answered by the race
     static_not_found = False  # a static 404/410 from direct and TLS (NOT_FOUND_RULE)
+    site_not_found = False    # the site's own API says the page does not exist
     for name, run in tiers:
         if name in raced:
+            continue
+        if site_not_found:
+            # Stack Exchange's API returns migrated and closed questions, so
+            # "not found" there means deleted or never existed: the public page
+            # is a 404 too. Measured 1.10.1: the browser spent up to 15 s behind
+            # Cloudflare to reach the same answer, or never got past the check.
+            attempts.append({"tier": name, "outcome": "skipped", "elapsed_ms": 0,
+                             "reason": "not_found_by_site_api"})
+            reasons.append("%s:skipped_not_found" % name)
             continue
         if name in {"render", "headed"} and static_not_found and not render_first:
             attempts.append({"tier": name, "outcome": "skipped", "elapsed_ms": 0,
@@ -1482,6 +1492,9 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
             payload, reason, final = run()
         diagnostics = (payload.pop("_diagnostics", None) or {}
                        if isinstance(payload, dict) else {})
+        if (name.startswith("api:") and not payload
+                and re.search(r"_(?:question|answer)_not_found$", str(reason or ""))):
+            site_not_found = True
         if (NOT_FOUND_RULE and name == "tls" and reason in {"tls_http_404", "tls_http_410"}
                 and "error_page_shell" in diagnostics and not diagnostics["error_page_shell"]
                 and all(re.fullmatch(r"(?:tls_)?http_(?:404|410)", str(a.get("reason") or ""))
