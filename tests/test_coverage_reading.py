@@ -796,3 +796,40 @@ def test_concise_mixed_batch_compacts_pdf_tables_and_keeps_plain_rows():
     assert out[0]["extraction"]["native_pdf_table_count"] == 1
     assert out[1]["content"] == plain["content"] and out[1]["tokens_estimated"] > 0
     assert len(__import__("json").dumps(out)) < 5000
+
+
+FAILED_ROW_FIELDS = {"failure_kind", "warnings", "acquisition", "browser_recovery",
+                     "render_browser", "content_assessment"}
+
+
+def test_a_read_that_raises_in_a_job_is_a_full_failed_row(tmp_path):
+    """1.9.9 gave /fetch failures their diagnostic fields; a job read that
+    raised still came back as a bare row (1.10)."""
+    jobs = Jobs(tmp_path / "jobs.sqlite")
+    workers = ThreadPoolExecutor(max_workers=2)
+
+    def read(url):
+        raise RuntimeError("boom")
+    try:
+        identifier = jobs.submit("alice", {"urls": ["https://a.example/x"]}, "operation",
+                                 read, workers)
+        until = time.monotonic() + 3
+        while time.monotonic() < until and jobs.get("alice", identifier)["status"] != "completed":
+            time.sleep(0.01)
+        row = jobs.get("alice", identifier)["results"][0]
+        assert FAILED_ROW_FIELDS <= set(row) and row["failure_kind"] == "internal_error"
+        assert row["warnings"][0].startswith("internal_error:") and "RuntimeError" in row["warnings"][0]
+    finally:
+        jobs.pool.shutdown(wait=True)
+        workers.shutdown(wait=True)
+
+
+def test_a_read_that_raises_in_a_crawl_says_so():
+    from dethrottled import site
+
+    def read(url):
+        raise RuntimeError("boom")
+    out = site.crawl(["https://a.example/"], read, max_pages=1)
+    entry = out["sources"][0]
+    assert entry["failure_kind"] == "internal_error"
+    assert entry["warnings"][0].startswith("internal_error:")

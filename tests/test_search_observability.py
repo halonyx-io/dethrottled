@@ -425,3 +425,15 @@ def test_a_resting_engine_does_not_degrade_a_search_that_worked():
                                              yandex={"status": "http_500"}))
     summary = sd.summarize({"web": 10, "yahoo": 0, "bing": 0, "yandex": 0, "mwmbl": 1}, failing)
     assert summary["outcome"] == "partial_results" and summary["degraded"] is True
+
+
+def test_degraded_names_the_engines_that_failed():
+    from dethrottled import search_diagnostics as sd
+    reports = {"web": {"status": "ok"},
+               "supplements": {"yahoo": {"status": "resting"}, "yandex": {"status": "http_500"},
+                               "mwmbl": {"status": "capped"}}}
+    summary = sd.summarize({"web": 10, "yahoo": 0, "yandex": 0, "mwmbl": 0}, reports)
+    assert summary["degraded"] is True
+    assert summary["degraded_by"] == [{"engine": "yandex", "status": "http_500"}]
+    ok = sd.summarize({"web": 10}, {"web": {"status": "ok"}})
+    assert ok["degraded"] is False and ok["degraded_by"] == []

@@ -768,7 +768,19 @@ def _render_request(url: str) -> tuple:
         blocked = re.search(r'adblock_blocked:([a-zA-Z0-9.-]+)', reason)
         if blocked and adblock.FILTER.match('https://' + blocked[1]):
             return {}, 'adblock_blocked:' + blocked[1], url
-        reason = reason[:240]
+        # Chrome's navigation errors arrive as "Page.goto: net::ERR_... at <url>"
+        # followed by a multi-line call log; keep the error, not the log.
+        reason = reason.split("\nCall log", 1)[0].strip().splitlines()[0][:240]
+        if "ERR_HTTP_RESPONSE_CODE_FAILURE" in reason:
+            # Chrome refused to show an HTTP error response with an empty body:
+            # the target's status, not a rendering fault (httpbin /status/404,
+            # 26 Nov 2026, came back as this raw text with its call log).
+            try:
+                status = int(payload.get("status_code") or 0)
+            except (TypeError, ValueError):
+                status = 0
+            return failure, ("render_target_http_%d" % status if status >= 400
+                             else "render_target_http_error"), url
         if "Structural:" in reason:
             reason = "incomplete_render: " + reason
         # The DNB reports the target's HTTP failure as "http_NNN"; name it as

@@ -86,6 +86,22 @@ def assess_content(text: str, html: str = "", *, structured: bool = False) -> di
                 spans=spans)
 
 
+def failed_row(url: str, exc: BaseException) -> dict:
+    """A failed read that stopped on an internal error, shaped like any failed
+    read (failure_kind, an explaining warning, the diagnostic fields), so a
+    caller never meets a bare row. 1.9.9 did this for /fetch only."""
+    name = type(exc).__name__
+    return {"url": url, "content": "", "content_type": None, "quality": "failed",
+            "failure_reason": "internal_error:" + name, "failure_kind": "internal_error",
+            "warnings": ["internal_error: the read stopped on an internal error (%s), not "
+                         "on anything the site did. Retry it; if it repeats, report it."
+                         % name],
+            "acquisition": {}, "acquisition_attempts": [], "browser_recovery": None,
+            "render_browser": None, "page_type": "unreadable", "date_source": "none",
+            "content_assessment": {"assessment_scope": "no_content",
+                                   "usable_content": "none"}}
+
+
 def gate_kind(title: str, text: str, html: str = "") -> str:
     """Name an explicit login, paywall, access-denied or maintenance gate.
 

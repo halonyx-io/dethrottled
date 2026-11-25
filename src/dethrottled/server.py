@@ -81,6 +81,7 @@ from . import (
     waymarks,
     workers,
 )
+from . import discovery as discovery_doors
 from . import domains as domain_health
 from . import extract as fx
 from . import fetch as fetcher
@@ -663,7 +664,8 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
     included when the renderer ran); blocked: the site refused automated access;
     timeout; renderer_unavailable: our own renderer was busy or down;
     policy_blocked: our own filter or network policy; unreadable: pages came
-    back but held no readable text.
+    back but held no readable text. (content.failed_row adds internal_error
+    for reads that raised.)
     """
     tried = [a for a in attempts if a.get("outcome") != "skipped"]
     reasons = " ".join(str(a.get("reason") or "") for a in tried).lower()
@@ -676,7 +678,11 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
         return "blocked", ("blocked: this site has refused every recent read (known wall); "
                            "the read was skipped and is retried automatically later.")
     if statuses and statuses <= {404, 410}:
-        browser = any(a.get("tier") in {"render", "headed"} for a in tried)
+        # "Including a real browser" only when a browser actually got the 404,
+        # not when it merely failed to load the page.
+        browser = any(a.get("tier") in {"render", "headed"}
+                      and re.search(r"(?:render_target_|navigation_)?http_(?:404|410)\b",
+                                    str(a.get("reason") or "")) for a in tried)
         return "not_found", ("not_found: HTTP %s on every tier tried%s. The page is gone or "
                              "has moved; search for its current address."
                              % ("/".join(str(c) for c in sorted(statuses)),
@@ -743,6 +749,9 @@ def v2_status():
             # The last search door. Reported, never counted against readiness:
             # the stack works the same without it.
             "tor_search": tor.status(),
+            # Yahoo and Bing (the date sources) and Mwmbl: resting or not, and
+            # their last real outcome. Reported, never counted against readiness.
+            "direct_doors": discovery_doors.doors_status(),
         },
         "providers": {k: {"configured": v}
                       for k, v in fx.available().items()},
@@ -1125,6 +1134,7 @@ def search_envelope(body: SearchBody):
             "status": "ok" if rows else "no_results_or_degraded",
             "outcome": meta.get("discovery", {}).get("outcome", "indeterminate"),
             "degraded": meta.get("discovery", {}).get("degraded", True),
+            "degraded_by": meta.get("discovery", {}).get("degraded_by", []),
             "discovery": meta.get("discovery", {}),
             "dated_results": meta.get("dated_results"),
             "date_coverage": meta.get("date_coverage"),
@@ -1827,6 +1837,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
                               "elapsed_ms": meta.get("elapsed_ms", 0),
                               "outcome": meta.get("discovery", {}).get("outcome", "indeterminate"),
                               "degraded": meta.get("discovery", {}).get("degraded", True),
+                              "degraded_by": meta.get("discovery", {}).get("degraded_by", []),
                               "attempts": _attempts(meta)}
             except Exception as exc:
                 return [], {"query": query, "found": 0,
@@ -1869,8 +1880,8 @@ def research(body: ResearchBody, background: BackgroundTasks):
                                    evidence_namespace=body.evidence_namespace, recovery="auto",
                                    asset_recovery=body.follow_assets)
             except Exception as exc:
-                row = {"url": item["url"], "quality": "failed", "content": "",
-                       "failure_reason": type(exc).__name__}
+                from .content import failed_row
+                row = failed_row(item["url"], exc)
             if (body.follow_assets and row.get("content_status") == "image_content"
                     and not any(a.get("action") == "read_asset"
                                 for a in row.get("read_plan", {}).get("decisions", []))):

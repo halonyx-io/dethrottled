@@ -152,3 +152,20 @@ def test_failure_diagnostics_reach_the_attempt_but_never_count_as_content(monkey
     assert by_tier["headed"]["browser_recovery"] == recovery
     assert by_tier["headed"]["outcome"] != "response"
     assert all("_diagnostics" not in a for a in result["acquisition_attempts"])
+
+
+def test_chromes_raw_http_error_becomes_a_one_line_target_reason(monkeypatch):
+    """httpbin.org/status/404 came back as Chrome's raw error plus a call log."""
+    raw = ("Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at https://httpbin.org/status/404\n"
+           "Call log:\n  - navigating to \"https://httpbin.org/status/404\"\n")
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://httpbin.org/status/404", "success": False, "status_code": 404,
+        "error_message": raw}]}))
+    assert f._render_request("https://httpbin.org/status/404")[1] == "render_target_http_404"
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://x.example/", "success": False, "error_message": raw}]}))
+    assert f._render_request("https://x.example/")[1] == "render_target_http_error"
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://x.example/", "success": False,
+        "error_message": "Page.goto: Timeout 30000ms exceeded.\nCall log:\n  - waiting"}]}))
+    assert f._render_request("https://x.example/")[1] == "render_Page.goto: Timeout 30000ms exceeded."

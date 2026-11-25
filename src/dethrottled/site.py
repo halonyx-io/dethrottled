@@ -10,6 +10,7 @@ from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 from selectolax.lexbor import LexborHTMLParser
 
+from .content import failed_row
 from .dedupe import url_key
 
 
@@ -46,7 +47,7 @@ def crawl(seeds, read, *, max_pages=20, max_depth=2, path_prefix="/", budget_sec
         try:
             row = read(url)
         except Exception as exc:
-            row = {"quality": "failed", "failure_reason": type(exc).__name__}
+            row = failed_row(url, exc)
         final = row.get("final_url", url)
         final_parts = urlsplit(final)
         in_scope = ((final_parts.scheme, final_parts.netloc) == scope
@@ -55,6 +56,7 @@ def crawl(seeds, read, *, max_pages=20, max_depth=2, path_prefix="/", budget_sec
                  "quality": row.get("quality", "failed"),
                  "document_id": row.get("document_id"),
                  "failure_reason": row.get("failure_reason"),
+                 **({"failure_kind": row["failure_kind"]} if row.get("failure_kind") else {}),
                  "source_partial": row.get("source_partial", False),
                  "warnings": row.get("warnings", [])[:10],
                  "policy_blocked": row.get("policy_blocked")}
@@ -151,7 +153,7 @@ def map_site(seeds, read, *, max_pages=20, max_depth=2, path_prefix="/",
         try:
             row = read(url)
         except Exception as exc:
-            row = {"quality": "failed", "failure_reason": type(exc).__name__}
+            row = failed_row(url, exc)
         final = row.get("final_url", row.get("url", url))
         parts = urlsplit(final)
         in_scope = ((parts.scheme, parts.netloc) == scope and parts.path.startswith(path_prefix))

@@ -270,3 +270,12 @@ def test_a_failed_read_explains_itself_like_a_successful_one(client, monkeypatch
 def test_failure_kinds(attempts, kind):
     found, sentence = srv._failure_kind({"reason": ""}, attempts)
     assert found == kind and sentence.startswith(kind + ":")
+
+
+def test_not_found_names_a_real_browser_only_when_one_got_the_404():
+    attempts = [{"tier": "direct", "outcome": "failed", "reason": "http_404", "http_status": 404},
+                {"tier": "render", "outcome": "failed", "reason": "render_target_http_error"}]
+    kind, sentence = srv._failure_kind({"reason": ""}, attempts)
+    assert kind == "not_found" and "real browser" not in sentence
+    attempts[1]["reason"] = "render_target_http_404"
+    assert "including a real browser" in srv._failure_kind({"reason": ""}, attempts)[1]

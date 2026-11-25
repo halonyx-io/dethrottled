@@ -71,7 +71,13 @@ def summarize(per_source, reports):
         label = "unavailable"
     else:
         label = "indeterminate"
+    # Which engines asked during this search failed, so a caller need not dig
+    # through every provider's report to see why `degraded` is set (1.10).
+    degraded_by = [{"engine": name, "status": r["status"]} for name, r in providers.items()
+                   if r["status"] not in _SKIPPED
+                   and r["availability"] in {"unavailable", "unknown", "degraded"}]
     return {"outcome": label, "degraded": unhealthy or not requested,
+            "degraded_by": degraded_by,
             "providers": providers, "primary": providers.get("web", {
                 "status": "not_requested", "availability": "not_requested", "count": 0})}
 

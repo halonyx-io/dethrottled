@@ -185,12 +185,8 @@ class Jobs:
                     try:
                         row = future.result()
                     except Exception as exc:
-                        row = {
-                            "url": url,
-                            "quality": "failed",
-                            "failure_reason": type(exc).__name__,
-                            "content": "",
-                        }
+                        from .content import failed_row
+                        row = failed_row(url, exc)
                         if self.bulk:
                             from .dpr import evidence
                             row = evidence(url, row)
