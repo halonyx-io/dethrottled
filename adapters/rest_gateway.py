@@ -194,7 +194,7 @@ async def upstream(
                         media_type='application/json', headers={
                             'Cache-Control': 'no-store',
                             **{name: response.headers[name] for name in
-                               ('Retry-After', 'X-Dethrottled-Limiter')
+                               ('Retry-After', 'X-Dethrottled-Limiter', 'X-Dethrottled-Version')
                                if name in response.headers}})
     except httpx.HTTPError:
         return JSONResponse({'error': 'backend unavailable'}, status_code=502)

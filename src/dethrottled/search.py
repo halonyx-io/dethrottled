@@ -1298,12 +1298,26 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
         # The whole first page: its rows lend dates to DDG's copies of the
         # same URLs (DDG Lite snippets carry none); at most three novel rows
         # join the menu. Named as a supplement, not a web-chain answer.
-        return [dict(row, engine=door) for row in door_search(
-            door, query, max_items=PRIMARY_SEARCH_LIMIT, cache=cache, diagnostics=report)]
-    for door in ("bing", "yahoo"):
-        if door in sources:
-            report = source_reports["supplements"].setdefault(door, {})
-            tasks[door] = _SOURCE_POOL.submit(door_supplement, door, report)
+        rows = door_search(door, query, max_items=PRIMARY_SEARCH_LIMIT, cache=cache,
+                           diagnostics=report)
+        if len(rows) >= _DECOY_MIN_RESULTS and bucket_coherence(rows, query) < _DECOY_LOW:
+            # A page that only echoes the first query word is the engine's
+            # answer to a suspected bot: no dates, no rows, rest the door.
+            from .discovery import rest_door
+            report.update(status="decoy", count=0, refusal=True)
+            report.pop("candidates", None)
+            rest_door(door)
+            return []
+        return [dict(row, engine=door) for row in rows]
+    doors = [door for door in ("bing", "yahoo") if door in sources]
+    from .discovery import door_resting
+    if "yahoo" in doors and "bing" not in doors and door_resting("yahoo"):
+        # Yahoo is the date source beside DDG; while it rests (it refuses this
+        # server for half an hour at a time) Bing's dated snippets stand in.
+        doors.append("bing")
+    for door in doors:
+        report = source_reports["supplements"].setdefault(door, {})
+        tasks[door] = _SOURCE_POOL.submit(door_supplement, door, report)
     if "news" in sources:
         source_reports["bing-news"] = {}
         tasks["bing-news"] = _SOURCE_POOL.submit(
@@ -1507,6 +1521,16 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
         "junk_dropped": dropped,
         "decoy_dropped": decoy_dropped,
         "decoy_buckets": decoy_reports,
+        # Which date-bearing engines answered: DDG Lite shows no dates, so a
+        # search's dates come from Yahoo (or Bing while Yahoo rests). With both
+        # out, undated rows mean "no date source", not "undated pages".
+        **({"date_engines": {name: {key: source_reports["supplements"][name][key]
+                                    for key in ("status", "count", "retry_in_seconds")
+                                    if key in source_reports["supplements"][name]}
+                             for name in ("yahoo", "bing")
+                             if name in source_reports["supplements"]}}
+           if any(name in source_reports["supplements"] for name in ("yahoo", "bing"))
+           else {}),
         **({"unresolved": unresolved} if unresolved or browser_diagnostics.get("unresolved")
            else {}),
         "swept": swept,

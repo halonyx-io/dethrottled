@@ -372,3 +372,43 @@ def test_cached_reads_name_the_build_that_produced_them(tmp_path):
     hit = view.get("extract", "https://example.org/a")
     assert hit is not None and hit["cached"]
     assert hit["produced_by_version"] == __version__
+
+
+def test_bing_stands_in_for_dates_while_yahoo_rests(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(5)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    discovery.rest_door("yahoo")
+    asked = []
+
+    def door(name, query, diagnostics=None, **k):
+        asked.append(name)
+        if name == "yahoo":
+            diagnostics.update(status="resting", retry_in_seconds=900)
+            return []
+        diagnostics.update(status="ok", count=5)
+        return [dict(_ddg(i), snippet="Oct 31, 2025 · Tuning autovacuum thresholds.",
+                     engine="web-tls-bing") for i in range(5)]
+    monkeypatch.setattr(discovery, "door_search", door)
+    rows, meta = fs.search(QUERY, max_items=8, profile="web")
+    assert sorted(asked) == ["bing", "yahoo"]
+    assert meta["date_engines"]["yahoo"]["status"] == "resting"
+    assert meta["date_engines"]["bing"]["status"] == "ok"
+    first = next(r for r in rows if r["url"] == _ddg(0)["url"])
+    assert "Oct 31, 2025" in str(first.get("publishedDate") or first.get("date_hint") or "")
+
+
+def test_a_decoy_date_page_is_rejected_and_rested(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(5)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    decoy = [{"url": f"https://video.example/help-{i}", "title": f"Postgresql video help page {i}",
+              "snippet": "Upload videos and manage your channel.", "engine": "web-tls-yahoo"}
+             for i in range(6)]
+    monkeypatch.setattr(discovery, "door_search",
+                        lambda name, query, diagnostics=None, **k: (
+                            diagnostics.update(status="ok") or decoy))
+    rows, meta = fs.search(QUERY, max_items=15, profile="web")
+    assert not any("video.example" in r["url"] for r in rows)
+    assert meta["date_engines"]["yahoo"]["status"] == "decoy"
+    assert discovery.door_resting("yahoo") > 0
