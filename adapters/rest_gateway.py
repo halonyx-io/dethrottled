@@ -332,6 +332,6 @@ async def dispatch(path: str, request: Request):
             '/documents/read', '/documents/status', '/documents/image',
             '/documents/structure', '/site/crawl',
             '/jobs/read', '/jobs/cancel', '/jobs/resume', '/research',
-            '/search-and-fetch'}:
+            '/search-and-fetch', '/search', '/v2/search'}:
         payload = dict(payload, evidence_namespace=namespace)
     return await upstream('POST', route, payload)

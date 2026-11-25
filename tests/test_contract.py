@@ -318,3 +318,24 @@ def test_an_old_cached_read_is_flagged_stale(client, monkeypatch):
         "ok": True, "text": "Fresh page text. " * 40, "tier": "direct",
         "extractor": "trafilatura", "url": url, "cached": False})
     assert client.post("/fetch", json={"url": "https://example.com/b"}).json()[0]["stale"] is False
+
+
+def test_a_page_the_caller_read_dates_its_search_row_for_that_caller_only(client, monkeypatch,
+                                                                          tmp_path):
+    """1.10: an undated search result the caller has already read takes the
+    date the page itself declares; another caller's reads never show through."""
+    url = "https://example.com/report"
+    monkeypatch.setattr(fs, "search", lambda *a, **k: (
+        [{"url": url, "title": "A report on undated things", "snippet": "no date here",
+          "engine": "web-tls-ddg-lite"}], {"per_source": {"web": 1}}))
+    from dethrottled.evidence import Documents
+    store = Documents(tmp_path / "evidence.sqlite")
+    monkeypatch.setattr(srv, "_documents", store)
+    store.put("alice", url, "Report text. " * 50, {"published": "2026-03-04", "quality": "ok"})
+    mine = client.post("/v2/search", json={"query": "undated report",
+                                           "evidence_namespace": "alice"}).json()
+    row = mine["results"][0]
+    assert row["date_source"] == "page" and row["published_at"] == "2026-03-04"
+    theirs = client.post("/v2/search", json={"query": "undated report",
+                                             "evidence_namespace": "bob"}).json()
+    assert theirs["results"][0]["published_at"] is None

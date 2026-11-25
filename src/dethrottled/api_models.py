@@ -30,6 +30,10 @@ class SearchBody(BaseModel):
     # English-centric and do not take it, so it biases rather than constrains.
     language: str = ""
     engines: str = ""
+    # Whose retained documents may date an undated result (1.10): a page this
+    # caller has already read carries its own date. The adapters set it to the
+    # caller's namespace; the raw API's is "local".
+    evidence_namespace: str = Field(default="local", max_length=100)
 
     @field_validator("engines")
     @classmethod

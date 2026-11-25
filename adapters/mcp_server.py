@@ -261,6 +261,7 @@ async def _backend_post(
                 "/documents/read", "/documents/image"}:
         payload = dict(payload, public_only=True)
     if path in {"/fetch", "/extract-with-links", "/research", "/search-and-fetch",
+                "/search", "/v2/search",
                 "/documents/read", "/documents/status", "/documents/image",
                 "/jobs/fetch", "/jobs/read",
                 "/jobs/cancel", "/jobs/resume", "/documents/structure", "/site/crawl", "/drive"}:

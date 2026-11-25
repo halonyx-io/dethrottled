@@ -1176,6 +1176,16 @@ def _ranked(body) -> tuple:
     # Rows no engine, snippet or URL dates: ask the Internet Archive when it
     # first saw them, waiting only briefly (wayback.py). fast does not wait;
     # its lookups still fill the cache for the next search.
+    # A page this caller has already read dates its search row with the date
+    # the page itself declares (1.10). Only the caller's own documents: one
+    # caller's reads never show through to another's results.
+    store = documents()
+    for row in rows:
+        if row.get("url") and signals.date_provenance(row)[1] == "none":
+            kept = store.status(getattr(body, "evidence_namespace", "local"), url=row["url"])
+            if kept and kept.get("published_at"):
+                row.update(published=kept["published_at"], date_source="page",
+                           date_from_document=kept["document_id"])
     undated = [row["url"] for row in rows if row.get("url")
                and signals.date_provenance(row)[1] == "none"]
     if undated:
@@ -1943,6 +1953,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
             try:
                 rows, meta, _ = _ranked(SearchBody(
                     query=query, limit=15, language=body.language,
+                    evidence_namespace=body.evidence_namespace,
                     domains=body.domains, exclude_domains=body.exclude_domains,
                     fresh=body.fresh, categories=body.categories,
                     profile=body.profile, engines=body.engines))

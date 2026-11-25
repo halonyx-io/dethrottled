@@ -56,6 +56,7 @@ class Backend(BaseHTTPRequestHandler):
             self.answer([{'url': f'https://example.org/{i}', 'title': f'Source {i}',
                           'echo_domains': payload.get('domains', []),
                           'echo_excluded': payload.get('exclude_domains', []),
+                          'echo_namespace': payload.get('evidence_namespace'),
                           'snippet': 'Known fact: 7341 tonnes.\nQuoted "evidence" — café.'}
                          for i in range(payload['limit'])])
         elif self.path == '/v2/search':
@@ -215,6 +216,10 @@ async def verify(url, rest_url, token, registry):
         async with httpx.AsyncClient(base_url=rest_url, headers=headers) as rest:
             search = await rest.post('/search', json={'query': 'fixture', 'limit': 15})
             assert search.status_code == 200 and len(search.json()) == 15
+            # Searches carry the caller's namespace, so the caller's own
+            # retained pages can date its results (1.10).
+            namespace = search.json()[0]['echo_namespace']
+            assert namespace and namespace != 'local'
             research = await rest.post('/research', json={
                 'question': 'fixture evidence', 'max_sources': 20, 'max_chars': 120000,
                 'queries': [f'facet {i}' for i in range(10)]})
