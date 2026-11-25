@@ -505,6 +505,21 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
         "source_sha256": result.get("extraction", {}).get("source_sha256"),
         **({"origin_response": result["origin_response"]} if result.get("origin_response") else {}),
     }
+    # A cached row says what the page said when it was read. Past a few days, or
+    # from a build that did not record itself, say so in plain words: an agent
+    # trusting a week-old copy of a since-removed product page is how a cache
+    # burns someone (Lumina, 1.9.9).
+    stale = bool(row["cached"]) and (
+        (row.get("cache_age_seconds") or 0) > STALE_CACHE_SECONDS
+        or row["produced_by_version"] == "unrecorded")
+    row["stale"] = stale
+    if stale:
+        row["warnings"] = [*row["warnings"], (
+            "stale_cache: a copy read %.1f days ago%s; the page may have changed or gone "
+            "since. Use cache_mode=refresh to read it now."
+            % ((row.get("cache_age_seconds") or 0) / 86400,
+               " by a build that did not record its version"
+               if row["produced_by_version"] == "unrecorded" else ""))]
     row["source_type"] = signals.source_type(url)
     row["page_type"] = signals.page_type(row)
     # A fetched page's date is what the page itself declares (meta, JSON-LD,
@@ -657,6 +672,10 @@ def _component_word(row: dict) -> str:
     """One status vocabulary for components: ok, degraded, down or unobserved."""
     return {"available": "ok", "empty": "ok", "degraded": "degraded",
             "unavailable": "down"}.get((row or {}).get("availability"), "unobserved")
+
+
+# A cached read older than this is flagged `stale` with a warning (1.10).
+STALE_CACHE_SECONDS = float(os.environ.get("DETHROTTLED_STALE_CACHE_SECONDS", str(3 * 86400)))
 
 
 def _failure_kind(result: dict, attempts: list) -> tuple:

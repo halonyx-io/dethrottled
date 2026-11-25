@@ -305,3 +305,16 @@ def test_if_changed_from_answers_without_the_page(client, monkeypatch):
     assert other["unchanged"] is False and other["content"]
     bad = client.post("/fetch", json={"url": "https://example.com/a", "if_changed_from": "x"})
     assert bad.status_code == 422
+
+
+def test_an_old_cached_read_is_flagged_stale(client, monkeypatch):
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
+        "ok": True, "text": "Cached page text. " * 40, "tier": "direct",
+        "extractor": "trafilatura", "url": url, "cached": True,
+        "cache_age_seconds": 8 * 86400, "produced_by_version": "unrecorded"})
+    row = client.post("/fetch", json={"url": "https://example.com/a"}).json()[0]
+    assert row["stale"] is True and row["warnings"][-1].startswith("stale_cache: a copy read 8.0")
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
+        "ok": True, "text": "Fresh page text. " * 40, "tier": "direct",
+        "extractor": "trafilatura", "url": url, "cached": False})
+    assert client.post("/fetch", json={"url": "https://example.com/b"}).json()[0]["stale"] is False

@@ -1086,11 +1086,17 @@ CACHE_HUB_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_HUB_SECONDS", "900")
 CACHE_LIVE_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_LIVE_SECONDS", "300"))
 CACHE_FEED_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_FEED_SECONDS", "600"))
 CACHE_LIMITED_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_LIMITED_SECONDS", "3600"))
+# Shop product pages change price and stock daily and disappear when an item is
+# delisted: a Walmart listing removed after 18 Nov 2026 was still served from
+# cache on 26 Nov (its 21-day article lifetime ran to 9 Dec).
+CACHE_PRODUCT_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_PRODUCT_SECONDS", "21600"))
+# Not "/p/": newsletters (Substack) publish articles there.
+_PRODUCT_PATH = re.compile(r"/(?:ip|dp|gp/product|products?|item|itm)/[^/]+", re.I)
 _LIVE_PATH = re.compile(r"(?:^|[/_-])live(?:[/_-]|$)|live-?(?:updates|blog|news)", re.I)
 
 
 def volatility(out: dict, url: str) -> str:
-    """'live', 'feed', 'hub' or 'stable': how fast this page changes."""
+    """'live', 'feed', 'product', 'hub' or 'stable': how fast this page changes."""
     metadata = out.get("page_metadata") or {}
     path = urlparse(out.get("url") or url).path or "/"
     if "LiveBlogPosting" in (metadata.get("types") or []) or _LIVE_PATH.search(path):
@@ -1098,6 +1104,8 @@ def volatility(out: dict, url: str) -> str:
     if (out.get("extraction") or {}).get("feed") or out.get("content_type") in {
             "application/rss+xml", "application/atom+xml"}:
         return "feed"
+    if "Product" in (metadata.get("types") or []) or _PRODUCT_PATH.search(path):
+        return "product"
     segments = [part for part in path.split("/") if part]
     dated = bool(out.get("published") or metadata.get("published"))
     if (out.get("content_type") in {"", "html", "text/html", None} and not dated
@@ -1112,8 +1120,19 @@ def cache_lifetime(out: dict, url: str) -> float:
                or (out.get("content_assessment") or {}).get("gate"))
     kind = volatility(out, url)
     lifetime = {"live": CACHE_LIVE_SECONDS, "feed": CACHE_FEED_SECONDS,
+                "product": CACHE_PRODUCT_SECONDS,
                 "hub": CACHE_HUB_SECONDS}.get(kind, DEFAULT_TTL["extract"])
     return min(lifetime, CACHE_LIMITED_SECONDS) if limited else lifetime
+
+
+def _within_current_lifetime(value: dict, url: str) -> bool:
+    """A copy cached under an older, longer lifetime rule expires by today's
+    rule (a product page cached for 21 days before 1.10 now lasts 6 hours)."""
+    try:
+        read_at = datetime.fromisoformat(str(value.get("retrieved_at"))).timestamp()
+    except (TypeError, ValueError):
+        return True
+    return time.time() - read_at < cache_lifetime(value, url)
 
 
 def _clip(out: dict, max_chars: int) -> dict:
@@ -1172,7 +1191,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         from .cache import valid_extract
 
         hit = cache.get("extract", url, validator=lambda value: valid_extract(value) and (
-            float(value.get("cache_until") or float("inf")) > time.time()))
+            float(value.get("cache_until") or float("inf")) > time.time())
+            and _within_current_lifetime(value, url))
         if hit is not None and hit.get("cache_until"):
             hit["cache_expires_at"] = datetime.fromtimestamp(
                 hit["cache_until"], timezone.utc).isoformat()
