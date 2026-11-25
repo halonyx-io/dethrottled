@@ -1307,7 +1307,12 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
             report.update(status="decoy", count=0, refusal=True)
             report.pop("candidates", None)
             rest_door(door)
-            return []
+            rows = []
+        if (not rows and door == "yahoo" and report.get("refusal")
+                and "bing" not in doors):
+            # Yahoo refused during this search (a 500 comes back in about half
+            # a second): ask Bing for the dates now, not only once Yahoo rests.
+            return door_supplement("bing", source_reports["supplements"].setdefault("bing", {}))
         return [dict(row, engine=door) for row in rows]
     doors = [door for door in ("bing", "yahoo") if door in sources]
     from .discovery import door_resting

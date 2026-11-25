@@ -412,3 +412,40 @@ def test_a_decoy_date_page_is_rejected_and_rested(monkeypatch):
     assert not any("video.example" in r["url"] for r in rows)
     assert meta["date_engines"]["yahoo"]["status"] == "decoy"
     assert discovery.door_resting("yahoo") > 0
+
+
+def test_bing_is_asked_in_the_same_search_when_yahoo_refuses(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(5)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    asked = []
+
+    def door(name, query, diagnostics=None, **k):
+        asked.append(name)
+        if name == "yahoo":
+            diagnostics.update(status="challenge_or_http_error", http_status=500, refusal=True)
+            return []
+        diagnostics.update(status="ok", count=5)
+        return [dict(_ddg(i), snippet="Oct 31, 2025 · Tuning autovacuum thresholds.",
+                     engine="web-tls-bing") for i in range(5)]
+    monkeypatch.setattr(discovery, "door_search", door)
+    rows, meta = fs.search(QUERY, max_items=8, profile="web")
+    assert asked == ["yahoo", "bing"]
+    assert meta["date_engines"]["bing"]["status"] == "ok"
+    first = next(r for r in rows if r["url"] == _ddg(0)["url"])
+    assert "Oct 31, 2025" in str(first.get("publishedDate") or first.get("date_hint") or "")
+
+
+def test_a_date_in_the_url_is_a_labelled_lead_for_any_engine():
+    from dethrottled import signals
+    row = {"url": "https://www.forbes.com/sites/x/2026/11/13/waller-floats-rate-hike/",
+           "title": "Waller floats a larger rate hike", "snippet": "No date in this text.",
+           "engine": "web-tls-ddg-lite"}
+    fields = signals.search_date_fields(row)
+    assert fields["published_at"] is None
+    assert fields["date_hint"] == {"value": "2026-11-13", "source": "url", "verified": False}
+    assert signals.date_provenance(row) == ("2026-11-13", "url")
+    assert signals.date_provenance({"url": "https://example.org/products/2026/"}) == ("", "none")
+    future = {"url": "https://example.org/2099/01/01/future/"}
+    assert signals.date_provenance(future) == ("", "none")
+    assert signals.date_coverage([dict(row, date_source="url")])["url"] == 1
