@@ -222,3 +222,14 @@ def test_static_page_rule_accepts_text_pages_and_rejects_app_shells():
     assert not f._static_page(page.replace("</head>", inline), 150)
     assert not f._static_page(page + "<script src=a.js></script>" * 4, 150)
     assert not f._static_page(page + " " * 5000, 150)  # far more markup than text
+
+
+def test_a_short_static_page_keeps_its_title(monkeypatch):
+    from dethrottled import fetch as f
+    page = ("<!doctype html><html><head><title>Example Domain</title>"
+            "<script src=/s.js></script></head><body><p>"
+            + "This domain is for use in documentation examples without permission. " * 2
+            + "</p></body></html>")
+    monkeypatch.setattr(f, "_tier_direct", lambda *a, **k: ({"html": page}, "", "https://example.com/"))
+    result = f.fetch_and_extract("https://example.com/", max_chars=5000)
+    assert result["tier"].startswith("direct") and result["title"] == "Example Domain"

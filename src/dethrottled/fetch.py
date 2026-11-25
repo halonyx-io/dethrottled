@@ -639,6 +639,11 @@ def _render_payload(payload: dict, url: str) -> tuple:
     # Kept even when the HTML is not: rendered output gets the same shell test
     # and page-description supplement as a static read.
     rendered = {"source_html_bytes": len(source)} if source else {}
+    worker = payload.get("dnb") if isinstance(payload.get("dnb"), dict) else {}
+    if "browser_reused" in worker:
+        rendered["render_browser"] = {key: worker[key] for key in
+                                      ("browser_reused", "browser_age_seconds",
+                                       "context_reused") if key in worker}
     if source:
         from . import extract as _fx
         metadata = _fx.page_metadata(source)
@@ -1423,6 +1428,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
             payload, reason, final = run()
         attempt = {"tier": name, "reason": reason, "outcome": "response" if payload else "failed",
                    "elapsed_ms": round((time.monotonic() - attempt_started) * 1000, 2)}
+        if isinstance(payload, dict) and payload.get("render_browser"):
+            attempt["render_browser"] = payload["render_browser"]
         status = re.fullmatch(r"(?:tls_)?http_(\d{3})", reason)
         if status:
             attempt.update(http_status=int(status[1]), final_url=final,
@@ -1630,6 +1637,13 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
             whole = _fx.rendered_text(html_text).strip()
             if len(whole) > candidate["chars"]:
                 candidate.update(text=whole, chars=len(whole))
+            if not (candidate.get("title") or "").strip():
+                # The extractors give a short page no title; its <title> is it
+                # (example.com came back with title "" in 1.9.5).
+                found = re.search(r"<title[^>]*>(.*?)</title>", html_text, re.I | re.S)
+                if found:
+                    import html as _html
+                    candidate["title"] = " ".join(_html.unescape(found[1]).split())[:300]
             if candidate["chars"] >= STATIC_MIN_CHARS:
                 candidate["extraction"] = {**candidate.get("extraction", {}),
                                            "static_page": True}

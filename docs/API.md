@@ -29,7 +29,7 @@ HTTP status, refusal/cooldown diagnostics and provider provenance.
 MCP callers select this envelope with `search(diagnostics=true)`; successful
 tool execution is distinct from discovery health. The legacy MCP search return
 can carry the envelope in a JSON text block rather than `structuredContent`.
-In 1.6.0, research `queries` also preserve `outcome` and
+Research `queries` also preserve `outcome` and
 `degraded` per query, including `indeterminate` for a local search exception.
 Search defaults to `profile="web"`: the web chain (DDG Lite first; if it refuses or answers thinly, Yahoo's and then Bing's own result pages are read directly (each paced and rested on its own, a decoy page rested like a refusal), then the browser's DDG race, and Google in the real browser only as the last resort) acquires up to ten
 primary choices while Yandex (through SearXNG) and Mwmbl (its keyless API) each
@@ -47,10 +47,17 @@ most two leading places per site; `ordering` in that metadata counts each,
 and undated front and topic pages go last. `engine_order` in the search
 metadata shows the order used and any engine demoted for low dated yield.
 
+Every response carries an `X-Dethrottled-Version` header, and the `/v2/search` and
+`/research` envelopes a `version` field. A cached read carries `produced_by_version`
+(the build that made it; `unrecorded` when an older build cached it). A rendered
+read's attempt records `render_browser` (`browser_reused`, `browser_age_seconds`,
+`context_reused`). `/v2/search` accepts `diagnostics` as a no-op, so MCP-style
+calls work; other unknown fields are still rejected.
+
 Search rows carry additive `source_type`, `fetch_relevance`, `snippet_tokens`,
 `date_source` (`structured`, `snippet`, `none`), `published_age_days`,
 `engines_consensus` and `consensus_score`. `engines` lists every provider that
-found the URL, the kept row's engine first (since 1.9.1; it named one engine before).
+found the URL, the kept row's engine first.
 A row from Google (the last-resort route) carries `destination`: `method` is
 `redirect` (Google's own 302) or `direct`, or `cross_engine_match` with
 `inferred: true` and `matched_from` when the URL was matched from another
@@ -195,9 +202,14 @@ does not discard detailed fields or alter retained evidence.
 Structured documents are not classified as website UI. A narrow set of leading
 error instructions and small source HTML alert containers can flag mixed content;
 quoted/code examples are excluded where identifiable. Unknown phrases and languages
-can be missed. `none_detected` does not certify clean text. `usable_content` stays
-`unverified`. Completeness is `unknown`, or `suspected_incomplete` when multiple
-substantive structural samples remain absent. Neither is a completeness proof.
+can be missed. `none_detected` does not certify clean text. `assessment_scope` says
+what was checked: `html_text`, or `structured_document_not_assessed` for PDF, Office
+and data documents, whose `inspected_chars` of 0 means "not checked", not "clean"
+(their extraction quality is in `extraction`: page methods, text-layer counts and
+layout limits). `usable_content` is always `unverified` by design: dethrottled never
+claims a read answers anything. Completeness is `unknown`, or `suspected_incomplete`
+when multiple substantive structural samples remain absent. Neither is a
+completeness proof.
 
 For long structured HTML, `extraction.completeness` records whether structural
 sampling ran, how many anchors were sampled/missed, which extractors were compared,
@@ -276,9 +288,13 @@ another identity with raw internal `evidence_namespace`/`public_only` fields.
 `/health` proves liveness. `/ready` reports recent real-search observations,
 separating primary discovery from supplements/news. Status reads issue **no upstream
 search probes**. Until the first search after start-up, `status` is `initializing`
-(no evidence yet, not an outage). An observation is current for 60 seconds and still
-stands, marked stale, for 30 minutes; only a provider seen failing makes `status`
-`degraded`. Successful cached results do not establish fresh upstream availability.
+(no evidence yet, not an outage). An engine's last real observation stands however
+old it is, with `age_seconds` and an `observation_state` of `current` (under 60 s),
+`stale` (under 30 minutes) or `old`; a cache hit neither refreshes nor erases it.
+Only an engine seen failing makes `status` `degraded`. Component statuses in
+`/v2/status` use one vocabulary: `ok`, `degraded`, `down`, `unobserved` or
+`not_configured`. Successful cached results do not establish fresh upstream
+availability.
 Use one normal search to obtain current evidence, rather than polling readiness.
 `ddg_family` distinguishes active cooldown from recovery due; timer expiry does not
 establish recovery. Worker liveness is reported separately;

@@ -54,7 +54,7 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_GOOGLE_LAST_RESORT` | `1` | Ask Google through the headed browser only when every other web route gave nothing. `0` turns it off |
 | `DETHROTTLED_SUPPLEMENT_WAIT` | `1.0` | Seconds from the start of a search that supplements (Yahoo, Yandex, Mwmbl) are waited for; later ones are dropped for that search and reported `capped`. `thorough` waits for all; `fast` waits `DETHROTTLED_FAST_GRACE` after the web chain |
 | `DETHROTTLED_FAST_GRACE` | `0.3` | `fast`: seconds after the web chain answers that Yahoo's page (its dates) is still waited for |
-| `DETHROTTLED_SUPPLEMENT_EVERY` | `3` | One novel supplement row after every N primary rows (0: all supplements after the primary rows, as before 1.9.2) |
+| `DETHROTTLED_SUPPLEMENT_EVERY` | `3` | One novel supplement row after every N primary rows (0: all supplements after the primary rows) |
 | `DETHROTTLED_STATIC_MIN_CHARS` | `80` | A short page with no sign of JavaScript-built content (no app markers, at most three external scripts, little inline script) is accepted from plain HTTP/TLS at this many characters instead of going to the browser |
 | `DETHROTTLED_DIRECT_DOORS` | `1` | `0` turns off the direct Bing/Yahoo page reads entirely (doors and supplements) |
 | `DETHROTTLED_MWMBL` | `1` | Mwmbl's keyless API as a supplement for web/balanced/thorough. `0` turns it off |

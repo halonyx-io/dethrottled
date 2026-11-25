@@ -73,6 +73,11 @@ def assess_content(text: str, html: str = "", *, structured: bool = False) -> di
     spans.sort(key=lambda s: s["start"])
     suspected = sum(s["end"] - s["start"] for s in spans)
     return dict(revision=1, text_sha256=hashlib.sha256(text.encode()).hexdigest(),
+                # What the numbers below cover. Structured documents (PDF,
+                # Office, data) are not checked for website UI pollution, so
+                # their zero inspected_chars means "not checked", not "clean".
+                assessment_scope=("structured_document_not_assessed" if structured
+                                  else "html_text"),
                 pollution=("not_assessed" if structured else
                 "suspected" if spans else "none_detected"),
                 completeness="unknown", usable_content="unverified",

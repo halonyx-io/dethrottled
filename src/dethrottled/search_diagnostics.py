@@ -75,11 +75,14 @@ def observe(discovery):
         for name, row in discovery["providers"].items():
             if row["status"] not in _SKIPPED:
                 if row["status"] == "cached" and row.get("upstream_status") == "cached":
-                    previous = _OBSERVATIONS.get(name, {})
-                    if now - previous.get("observed_at", 0) < OBSERVATION_TTL:
-                        continue  # Cached evidence does not refresh upstream health.
-                    row = dict(row, availability="unknown", upstream_status="unknown",
-                               cached_results_available=True)
+                    # A cache hit says nothing about the engine, but it must not
+                    # erase what was last seen of it either: until 1.9.6 it was
+                    # rewritten to "unknown" after the TTL, and one cached search
+                    # left /ready degraded while every engine was answering.
+                    previous = _OBSERVATIONS.get(name)
+                    if previous is not None:
+                        previous["cached_results_available"] = True
+                    continue
                 _OBSERVATIONS[name] = dict(row, observed_at=now)
 
 
@@ -95,11 +98,13 @@ def readiness(*, configured):
             row = dict(_OBSERVATIONS.get(name, {}))
             age = max(0, time.time() - row.get("observed_at", 0)) if row else None
             stale = age is None or age >= OBSERVATION_TTL
-            availability = (row.get("availability", "unknown")
-                            if age is not None and age < OBSERVATION_RECENT else "unknown")
+            # The last real observation stands however old, with its age:
+            # "unknown" means never observed, not "observed a while ago".
+            availability = row.get("availability", "unknown") if row else "unknown"
             components[name] = dict(
                 row, availability=availability, stale=stale,
-                observation_state="unobserved" if age is None else "stale" if stale else "current",
+                observation_state=("unobserved" if age is None else "current" if not stale
+                                   else "stale" if age < OBSERVATION_RECENT else "old"),
                 last_observed_availability=row.get("availability", "unknown"),
                 age_seconds=round(age, 3) if age is not None else None)
         initializing = not bool(_OBSERVATIONS)
@@ -109,12 +114,14 @@ def readiness(*, configured):
     supplementary = {name: components[name] for name in ("yandex", "mwmbl")}
     sx = any(row["availability"] in {"available", "empty", "degraded"}
              for row in supplementary.values())
+    # Degraded or down only on observed failure; an unobserved engine is
+    # "unobserved", never a fault (the ok/degraded/down vocabulary of status).
+    failing = [r for r in supplementary.values()
+               if r["availability"] in {"unavailable", "degraded"}]
     sx_status = ("not_configured" if not configured else
-                 "degraded" if sx and any(r["availability"] not in {"available", "empty"}
-                                         for r in supplementary.values()) else
-                 "ok" if sx else
-                 "down" if all(r["availability"] == "unavailable"
-                               for r in supplementary.values()) else "unknown")
+                 "down" if failing and len(failing) == len(supplementary) else
+                 "degraded" if failing else
+                 "ok" if sx else "unobserved")
     return {"ok": primary_ready, "searxng": sx, "searxng_status": sx_status,
             "bing_news": components["bing-news"]["availability"] in {"available", "empty"},
             "searxng_configured": configured,

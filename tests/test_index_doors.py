@@ -351,3 +351,24 @@ def test_fast_waits_a_short_grace_for_yahoo(monkeypatch):
         rows, meta = fs.search(QUERY, max_items=5, profile="fast")
         assert _time.monotonic() - started < 0.7
         assert bool(rows[0].get("publishedDate")) is expect_dated
+
+
+def test_v2_search_accepts_diagnostics_but_still_rejects_typos():
+    import pydantic
+
+    from dethrottled.api_models import SearchBody
+    assert SearchBody(query="x", diagnostics=True).query == "x"
+    with pytest.raises(pydantic.ValidationError):
+        SearchBody(query="x", diagnostic=True)
+
+
+def test_cached_reads_name_the_build_that_produced_them(tmp_path):
+    from dethrottled import __version__
+    from dethrottled.cache import Cache, CacheView
+    view = CacheView(Cache(tmp_path / "c.sqlite"))
+    row = {"url": "https://example.org/a", "text": "Readable article text. " * 20,
+           "schema_version": 3, "acquisition": {}, "extraction": {}, "content_assessment": {}}
+    view.put("extract", "https://example.org/a", value=row)
+    hit = view.get("extract", "https://example.org/a")
+    assert hit is not None and hit["cached"]
+    assert hit["produced_by_version"] == __version__

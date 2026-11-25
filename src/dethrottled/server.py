@@ -194,6 +194,9 @@ async def request_trace(request, call_next):
         uuid.uuid4().hex)
     response = await call_next(request)
     response.headers["X-Request-ID"] = trace
+    # Every response names the build that served it (lists like /fetch have no
+    # envelope to carry a version field).
+    response.headers["X-Dethrottled-Version"] = VERSION
     return response
 
 
@@ -614,6 +617,12 @@ def health():
     return {"status": "ok", "service": "dethrottled", "version": VERSION}
 
 
+def _component_word(row: dict) -> str:
+    """One status vocabulary for components: ok, degraded, down or unobserved."""
+    return {"available": "ok", "empty": "ok", "degraded": "degraded",
+            "unavailable": "down"}.get((row or {}).get("availability"), "unobserved")
+
+
 def _health_word(report: dict) -> str:
     """ok, degraded, or initializing: no search observed yet since start-up.
 
@@ -646,14 +655,18 @@ def v2_status():
         "discovery": report,
         "components": {
             "service": {"status": "ok", "scope": "process_liveness"},
-            "primary_discovery": report.get("primary_discovery", {}),
+            "primary_discovery": {**report.get("primary_discovery", {}),
+                                  "search_status": report.get("primary_discovery", {})
+                                  .get("status"),
+                                  "status": _component_word(report.get("primary_discovery",
+                                                                       {}))},
             # An unconfigured source is not a down source: "down" sends you
             # looking for a broken service, "not_configured" sends you to the
             # settings, and only one of those is where the problem is.
             "searxng": {"status": report.get("searxng_status", "ok" if report["searxng"]
                         else ("down" if fs.SEARXNG_URL else "not_configured"))},
             "bing_news_rss": {"status": "ok" if report["bing_news"] else
-                              report.get("news", {}).get("availability", "unknown")},
+                              _component_word(report.get("news", {}))},
         },
         "providers": {k: {"configured": v}
                       for k, v in fx.available().items()},
@@ -1031,6 +1044,7 @@ def search(body: SearchBody):
 def search_envelope(body: SearchBody):
     rows, meta, _ = _ranked(body)
     return {"results": [_search_row(r, meta, i) for i, r in enumerate(rows)],
+            "version": VERSION,
             # Compatibility only: outcome/degraded describe discovery health.
             "status": "ok" if rows else "no_results_or_degraded",
             "outcome": meta.get("discovery", {}).get("outcome", "indeterminate"),
@@ -1910,6 +1924,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
         sources = [present_row(row, body.response_format) for row in sources]
         partial_sources = [present_row(row, body.response_format) for row in partial_sources]
         return {"coverage": coverage, "question": body.question, "queries": telemetry,
+                "version": VERSION,
                 "sources": sources, "partial_sources": partial_sources, "skipped": skipped,
                 "summary": {"candidates": len(admitted),
                             "selected": len(sources),
