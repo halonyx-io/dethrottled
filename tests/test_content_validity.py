@@ -221,3 +221,10 @@ def test_structured_documents_are_not_classified_as_web_gates():
     annotate_content(row, structured=True)
     assert "gate" not in row["content_assessment"]
     assert row["warnings"] == []
+
+
+def test_assessment_says_what_it_covered():
+    assert assess_content(ARTICLE)["assessment_scope"] == "html_text"
+    document = assess_content(ARTICLE, structured=True)
+    assert document["assessment_scope"] == "structured_document_not_assessed"
+    assert document["pollution"] == "not_assessed" and document["inspected_chars"] == 0

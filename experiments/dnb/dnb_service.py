@@ -99,6 +99,7 @@ async def _crawl_browser_locked():
         return app.state.browser
     current = await factory()
     app.state.crawl_browser = current
+    app.state.crawl_browser_started = time.monotonic()
     return current
 
 
@@ -120,6 +121,14 @@ async def scoped_browser():
         if current is None or not current.is_connected():
             current = app.state.scoped_browser = await factory()
         return current
+
+
+def _render_browser_report(request_started: float) -> dict:
+    launched = getattr(app.state, "crawl_browser_started", None)
+    if launched is None:
+        return {}
+    return {"browser_reused": launched < request_started,
+            "browser_age_seconds": round(time.monotonic() - launched, 1)}
 
 
 async def new_crawl_context(proxy, lane=None):
@@ -615,6 +624,9 @@ async def _crawl(body: CrawlRequest, request: Request = None):
                     "requested_headless": body.browser_config.params.get("headless", True),
                     "effective_headless": False,
                     "context_reused": reused,
+                    # Was the render browser already running when this read
+                    # began? Settles keepalive questions from the response.
+                    **_render_browser_report(started),
                     "page_mode": key[-1] if key else "anonymous",
                     "elapsed_ms": round((time.monotonic() - started) * 1000, 2),
                 },

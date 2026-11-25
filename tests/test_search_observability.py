@@ -65,9 +65,10 @@ def test_cold_and_stale_readiness_are_unknown_without_network(monkeypatch):
     # A quiet minute does not make a working server degraded...
     assert fs.health()["ok"] and not fs.health()["degraded"]
     assert fs.health()["primary_discovery"]["stale"]
-    # ...but an observation older than OBSERVATION_RECENT no longer counts.
+    # ...nor does a quiet hour: the last real observation stands, marked old.
     diag._OBSERVATIONS["web"]["observed_at"] -= diag.OBSERVATION_RECENT
-    assert not fs.health()["ok"]
+    assert fs.health()["ok"]
+    assert fs.health()["primary_discovery"]["observation_state"] == "old"
 
 
 @pytest.mark.parametrize("status,count,expected", [("ok", 0, "no_results"),
@@ -219,8 +220,21 @@ def test_cached_success_does_not_clear_expired_family_rest(monkeypatch):
     assert fs.web_search("cached evidence") == [row()]
     assert fs._load_health()["family:ddg"] == state
     diag.observe(diag.summarize({"web": 1}, {"web": {"status": "cached"}}))
+    # A cache hit is not an observation: with nothing seen yet, still unobserved.
     assert not fs.health()["ok"]
-    assert fs.health()["primary_discovery"]["cached_results_available"]
+    assert fs.health()["primary_discovery"]["observation_state"] == "unobserved"
+
+
+def test_a_cache_hit_keeps_the_last_real_observation():
+    # 1.9.5 on live: one cached search after the TTL left /ready degraded.
+    diag.observe({"providers": {"web": {"status": "ok", "count": 3,
+                                       "availability": "available"}}})
+    diag._OBSERVATIONS["web"]["observed_at"] -= diag.OBSERVATION_TTL + 5
+    diag.observe(diag.summarize({"web": 3}, {"web": {"status": "cached"}}))
+    report = fs.health()
+    assert report["ok"] and not report["degraded"]
+    assert report["primary_discovery"]["availability"] == "available"
+    assert report["primary_discovery"]["cached_results_available"]
 
 
 def test_readiness_reports_persisted_rest_and_recovery_due():
@@ -233,8 +247,17 @@ def test_readiness_reports_persisted_rest_and_recovery_due():
     assert not report["ok"] and report["ddg_family"]["status"] == "recovery_due"
 
 
-def test_cold_supplement_status_is_unknown_not_down():
-    assert fs.health()["searxng_status"] == "unknown"
+def test_cold_supplement_status_is_unobserved_not_down():
+    assert fs.health()["searxng_status"] == "unobserved"
+
+
+def test_a_supplement_is_degraded_only_when_seen_failing():
+    diag.observe({"providers": {"yandex": {"status": "ok", "count": 2,
+                                          "availability": "available"}}})
+    assert fs.health()["searxng_status"] == "ok"  # mwmbl unobserved is not a fault
+    diag.observe({"providers": {"mwmbl": {"status": "http_503", "count": 0,
+                                         "availability": "unavailable"}}})
+    assert fs.health()["searxng_status"] == "degraded"
 
 
 def test_searx_cached_ddg_remains_readable_during_family_rest(monkeypatch):
@@ -290,7 +313,8 @@ def test_readiness_distinguishes_stale_success_from_confirmed_failure():
     assert report["ready"]
     diag._OBSERVATIONS["web"]["observed_at"] -= diag.OBSERVATION_RECENT
     report = fs.health()["primary_discovery"]
-    assert report["availability"] == "unknown" and not report["ready"]
+    assert report["availability"] == "available" and report["observation_state"] == "old"
+    assert report["ready"]
     diag.observe({"providers": {"web": {"status": "http_503", "count": 0,
                                        "availability": "unavailable"}}})
     report = fs.health()["primary_discovery"]

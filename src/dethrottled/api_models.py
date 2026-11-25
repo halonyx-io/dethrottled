@@ -14,6 +14,10 @@ class SearchBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     query: str = Field(min_length=1, max_length=500)
+    # MCP's switch for the diagnostic envelope. HTTP /v2/search always returns
+    # it; accepted here so a caller following the MCP contract gets results,
+    # not a 422 (agents did, reading the playbook). It changes nothing.
+    diagnostics: bool = False
     # The contract's name for result count. num_results and max_items remain
     # accepted for callers already written against them; limit wins.
     limit: int | None = Field(default=None, ge=1, le=15)

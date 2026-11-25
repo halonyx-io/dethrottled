@@ -323,6 +323,10 @@ class CacheView:
         if isinstance(value, dict):
             if kind == "extract" and value.get("retrieved_at"):
                 metadata["retrieved_at"] = value["retrieved_at"]
+            if kind == "extract":
+                # Which build made this read: cached reads outlive releases.
+                metadata["produced_by_version"] = value.get("produced_by_version",
+                                                            "unrecorded")
             value.update(metadata)
         elif isinstance(value, list):
             value = [dict(row, **metadata) if isinstance(row, dict) else row for row in value]
@@ -330,4 +334,7 @@ class CacheView:
 
     def put(self, kind, *parts, value):
         if self.mode != "bypass":
+            if kind == "extract" and isinstance(value, dict):
+                from . import __version__
+                value = {**value, "produced_by_version": __version__}
             self.cache.put(kind, *parts, value=value)

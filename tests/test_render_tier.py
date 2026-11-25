@@ -97,3 +97,17 @@ def test_waymarks_saved_before_190_are_read_under_the_new_step_name():
 
 def test_render_is_the_restable_tier():
     assert "render" in f._RESTABLE_TIERS
+
+
+def test_render_reports_whether_the_browser_was_reused():
+    html = ("<html><body><main>" + "<p>Rendered article text for the reader.</p>" * 20
+            + "</main></body></html>")
+    payload = {"url": "https://example.org/a", "html": html,
+               "dnb": {"browser_reused": True, "browser_age_seconds": 42.0,
+                       "context_reused": False, "elapsed_ms": 900}}
+    result, reason, _ = f._render_payload(payload, "https://example.org/a")
+    assert reason == "" and result["render_browser"] == {
+        "browser_reused": True, "browser_age_seconds": 42.0, "context_reused": False}
+    plain, _, _ = f._render_payload({"url": "https://example.org/a", "html": html},
+                                    "https://example.org/a")
+    assert "render_browser" not in plain
