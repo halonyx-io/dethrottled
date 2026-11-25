@@ -383,6 +383,11 @@
       "review": "Change author: regenerate from source; do not hand-edit generated tables."
     },
     {
+      "path": "docs/plans/1.10.md",
+      "lifecycle": "planned-work",
+      "review": "Planning maintainer: verify proposals against current contracts; not implemented behaviour or execution authorization."
+    },
+    {
       "path": "docs/plans/1.8.2-DPR.md",
       "lifecycle": "planned-work",
       "review": "Planning maintainer: verify proposals against current contracts; not implemented behaviour or execution authorization."

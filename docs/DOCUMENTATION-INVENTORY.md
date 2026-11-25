@@ -14,7 +14,7 @@ must be classified; unknown paths fail generation/checking.
 | generated | 4 |
 | harness-guide | 20 |
 | historical-evidence | 216 |
-| planned-work | 1 |
+| planned-work | 2 |
 | source-contract | 176 |
 | third-party-notice | 4 |
 | visual | 6 |
@@ -333,6 +333,7 @@ Planning maintainer: verify proposals against current contracts; not implemented
 
 | File |
 |---|
+| [docs/plans/1.10.md](plans/1.10.md) |
 | [docs/plans/1.8.2-DPR.md](plans/1.8.2-DPR.md) |
 
 ## source-contract
