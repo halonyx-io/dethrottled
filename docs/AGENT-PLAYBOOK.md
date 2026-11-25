@@ -227,8 +227,13 @@ not a request to fill every budget. See [limits](LIMITS.md).
   new fetch; text-only clients cannot verify pixels by receiving a placeholder.
 - Research's facet ledger and term matches expose evidence/gaps. `partial_sources`
   remain distinct from clean sources; neither constitutes semantic answer verification.
-- A cached read carries `cached`, `retrieved_at`, `cache_age_seconds`,
-  `cache_expires_at` and `produced_by_version` (the build that made it). Use
+- `date_engines` in search metadata says whether the date-bearing engines (Yahoo,
+  or Bing while Yahoo rests) answered. With both out, rows without dates mean no
+  date source was available, not that the pages are undated; search again later or
+  read the pages for their own dates.
+- A cached read carries `cached`, `retrieved_at`, `cache_age_seconds` and
+  `cache_expires_at`; every fetched row carries `produced_by_version` (the build that
+  made it; `unrecorded` for reads cached by an older build). Use
   `cache_mode: refresh` when the age matters. Every response's
   `X-Dethrottled-Version` header, and the `version` field of search and research
   envelopes, name the build that served it.

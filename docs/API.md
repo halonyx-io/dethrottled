@@ -47,9 +47,19 @@ most two leading places per site; `ordering` in that metadata counts each,
 and undated front and topic pages go last. `engine_order` in the search
 metadata shows the order used and any engine demoted for low dated yield.
 
-Every response carries an `X-Dethrottled-Version` header, and the `/v2/search` and
-`/research` envelopes a `version` field. A cached read carries `produced_by_version`
-(the build that made it; `unrecorded` when an older build cached it). A rendered
+Search dates come from the engines that show them: DuckDuckGo Lite shows none, so
+Yahoo's page runs beside it and lends its dates, and while Yahoo rests after a
+refusal, Bing's dated snippets stand in (a decoy page is rejected and rested).
+`date_engines` in the search metadata reports each one's `status` (`ok`,
+`resting` with `retry_in_seconds`, `decoy`, `capped`), so undated rows can be told
+apart from an absent date source.
+
+Every response carries an `X-Dethrottled-Version` header (forwarded by the REST
+gateway too), and the `/v2/search` and
+`/research` envelopes a `version` field. Every fetched row carries
+`produced_by_version`: the serving build for a fresh read, the recorded one for a
+cached read, `unrecorded` when an older build cached it. A cached assessment from
+before `assessment_scope` existed is labelled from its `pollution` value. A rendered
 read's attempt records `render_browser` (`browser_reused`, `browser_age_seconds`,
 `context_reused`). `/v2/search` accepts `diagnostics` as a no-op, so MCP-style
 calls work; other unknown fields are still rejected.

@@ -98,7 +98,9 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
   date, which DuckDuckGo's copy of the same page inherits, or a news engine's).
   `date_hint` is an unverified lead from snippet text; for "3 days ago" it also
   carries `resolved`, `precision` and `observed_at`. A row only DuckDuckGo found
-  usually has no date: its results show none.
+  usually has no date: its results show none. `date_engines` in the search
+  metadata says whether the date sources answered; when they are `resting` or
+  `decoy`, missing dates mean no source, not undated pages.
 - Fetched pages: `published` with `date_source` `page` is the date the page itself
   declares.
 - `date_hint_rejected` means a date was impossible or contradicted and was not

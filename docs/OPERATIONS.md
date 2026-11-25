@@ -215,6 +215,16 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
+For 1.9.7, rebuild the API and DNB images; keep all volumes. `produced_by_version`
+now reaches fetch rows (1.9.6 stored it but the response omitted it); cached
+assessments from before `assessment_scope` are labelled from their `pollution`
+value; and the render browser launched at start-up records its start time, so
+`render_browser` reuse is reported from the first render on. The REST gateway
+forwards `X-Dethrottled-Version` (it dropped the API's header). Dates no longer
+hang on Yahoo alone: while Yahoo rests after refusing this server, Bing's dated
+snippets are asked for instead, with decoy pages rejected and rested, and
+`date_engines` reports which date source answered.
+
 For 1.9.6, rebuild the API and DNB images; keep all volumes. A cache hit no longer
 erases an engine's last real observation (in 1.9.5 one cached search after a quiet
 minute left `/ready` at `degraded` while every engine was answering); an engine's
