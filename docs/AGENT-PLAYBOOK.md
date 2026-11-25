@@ -255,10 +255,11 @@ not a request to fill every budget. See [limits](LIMITS.md).
   `X-Dethrottled-Version` header (over MCP and the REST gateway too, beside
   `X-Dethrottled-Adapter-Version`), and the `version` field of search and research
   envelopes, name the build that served it.
-- `content_assessment.assessment_scope` says what was checked: `html_text`, or
-  `structured_document_not_assessed` for PDF, Office and data documents, whose
-  `inspected_chars` of 0 means "not checked". `usable_content` is always
-  `unverified`: no read is certified as answering anything.
+- `content_assessment.assessment_scope` says what was checked: `html_text`,
+  `no_content` on a failed read, or `structured_document_not_assessed` for PDF,
+  Office and data documents, whose `inspected_chars` of 0 means "not checked".
+  `usable_content` is `unverified` on every read (`none` on a failed one): no read
+  is certified as answering anything.
 - A rendered attempt's `render_browser` records whether the render browser was
   already running (`browser_reused`, `browser_age_seconds`), on a failed render
   too; a failed row also repeats the last one at top level, with `acquisition`,

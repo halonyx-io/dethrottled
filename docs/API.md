@@ -226,11 +226,11 @@ Structured documents are not classified as website UI. A narrow set of leading
 error instructions and small source HTML alert containers can flag mixed content;
 quoted/code examples are excluded where identifiable. Unknown phrases and languages
 can be missed. `none_detected` does not certify clean text. `assessment_scope` says
-what was checked: `html_text`, or `structured_document_not_assessed` for PDF, Office
-and data documents, whose `inspected_chars` of 0 means "not checked", not "clean"
+what was checked: `html_text`, `no_content` on a failed read, or
+`structured_document_not_assessed` for PDF, Office and data documents, whose `inspected_chars` of 0 means "not checked", not "clean"
 (their extraction quality is in `extraction`: page methods, text-layer counts and
-layout limits). `usable_content` is always `unverified` by design: dethrottled never
-claims a read answers anything. Completeness is `unknown`, or `suspected_incomplete`
+layout limits). `usable_content` is `unverified` on every read by design
+(`none` on a failed one): dethrottled never claims a read answers anything. Completeness is `unknown`, or `suspected_incomplete`
 when multiple substantive structural samples remain absent. Neither is a
 completeness proof.
 
