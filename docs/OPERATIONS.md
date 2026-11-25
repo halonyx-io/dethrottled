@@ -215,6 +215,18 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
+For 1.9.8, rebuild the API image and build the new `tor` image
+(`docker compose build tor`); keep all volumes. Compose adds the `tor` service and
+two volumes (`tor-state`, `tor-control`). Search gains its last doors, DuckDuckGo's and
+Brave's onion services over Tor, asked only when every door from this server's
+address has refused; it is on by default and `DETHROTTLED_TOR=0` switches it off (see Tor
+search door below). Nothing waits for Tor: the stack starts and searches as before
+while Tor connects or if it never does. Yandex is now asked with a 2 s cap, so a
+slow answer counts as `capped` instead of a refusal; before, each SearXNG timeout
+rested Yandex for 30 minutes although it usually answers in under a second.
+Mwmbl is waited for up to 2.5 s (`DETHROTTLED_MWMBL_WAIT`) instead of 1 s: it
+answered within 1 s on 2 of 10 live searches, so it was dropped from most.
+
 For 1.9.7, rebuild the API and DNB images; keep all volumes. `produced_by_version`
 now reaches fetch rows (1.9.6 stored it but the response omitted it); cached
 assessments from before `assessment_scope` are labelled from their `pollution`
@@ -265,7 +277,7 @@ nothing about the engine's health.
 For 1.9.2, rebuild the API image; keep all volumes. Yahoo's result page now runs
 beside DuckDuckGo on `web`/`balanced`/`thorough`: DDG Lite snippets carry no dates
 (0 of 80 rows) and 39 of 80 DDG rows gain one from Yahoo's copy (18 Nov 2026).
-Supplements are waited for at most 1 s and one follows every three primary rows (they
+Supplements are waited for at most 1 s (Mwmbl 2.5 s since 1.9.8) and one follows every three primary rows (they
 used to start at row eleven, invisible at limits up to ten). A Bing or Yahoo answer
 standing in for DDG is no longer capped at three rows. `fast` is one round with no
 neural rerank. A short page with no sign of JavaScript-built content is accepted from
@@ -438,6 +450,62 @@ cache block reports `bytes`, `max_bytes` and the last expiry/eviction run.
 Research has its own two-request semaphore. Optional workers expose private readiness and
 metrics. Record exact URLs, expected facts, timestamps, input controls and raw
 results; distinguish missing source evidence from a transport or limiter failure.
+
+## Tor search door
+
+The `tor` service is a Tor client (Alpine's C `tor`, about 30 MB of memory) for
+one job: searching from other addresses when DuckDuckGo, Yahoo, Bing and the
+browser's DuckDuckGo race have all refused this server's address. It asks two
+onion services in turn, within one deadline:
+
+1. **DuckDuckGo's onion** (its Lite page): real links and ten results, about 5 s.
+   It shows no dates. Its circuit is kept between queries (building one is the
+   slow part) and replaced after a refusal or failure. Its rows have their own
+   family (`ddg-onion`), so its answer never lifts clearnet DuckDuckGo's cooldown.
+2. **Brave Search's onion**, if DuckDuckGo's gave nothing: Brave's own index, with
+   dates, but 8 to 60 s and hidden links (see Addresses). It limits each circuit
+   after about three queries, so every query takes a fresh one.
+
+- **On by default, idle in practice.** It is reached only after every other door
+  has refused. Set `DETHROTTLED_TOR=0` (in `.env`, or the environment of
+  `docker compose up -d` or `dethrottled stack up`) to switch it off: the API
+  stops asking it and the container idles without connecting to Tor. Set it back
+  to `1` (or remove it) to switch it on.
+- **Never a dependency.** No service waits for it. While Tor connects (about
+  3 s from saved state; 1 to 5 minutes the first time) the door reports
+  `tor_bootstrapping`; if Tor is missing or blocked, `tor_unavailable`, skipped
+  for 60 s. Searches go on to Google either way.
+- **Onion-only.** The SOCKS port is published to no host port and refuses any
+  destination that is not a `.onion` address (`OnionTrafficOnly` in
+  `docker/tor/torrc`), so nothing in the stack can use it as a general proxy. The
+  API asks two constant onion URLs, follows no redirect and verifies TLS. The
+  container runs as an unprivileged user with a read-only root, no capabilities,
+  256 MB of memory and 64 processes at most.
+- **Rate limits.** A refused or rate-limited query is retried once on a new
+  circuit (a fresh SOCKS username). A refusal on the fresh circuit too, or any
+  other HTTP error, rests that provider for `DETHROTTLED_TOR_COOLDOWN` (600 s) or
+  the `Retry-After` it sent, whichever is longer. Tor being unreachable is
+  reported separately and never rests a provider. Two distinct queries run at once
+  (`DETHROTTLED_TOR_CONCURRENCY`); identical ones share one request; a search
+  stops at `DETHROTTLED_TOR_DEADLINE` (45 s).
+- **Addresses.** Brave's onion hides each result link behind a page that decodes
+  it in script. The door takes the address Brave displays when it is one
+  (`destination: {"method": "displayed_url", "inferred": true}`). The rest are
+  matched to another engine's row by domain and title, as Google's throttled
+  links are, or listed under `unresolved`; on 25 Nov 2026 30 of 54 results had an
+  address.
+- **Status.** `/v2/status` → `components.tor_search` reports Tor's bootstrap
+  progress, uptime and version (read from its control socket) and, for each
+  provider, its cooldown and since start-up its queries, success and rate-limit
+  rates, mean, median and p95 latency, results contributed and last success. It never changes the overall
+  `status` or `/ready`.
+
+Measured 25 Nov 2026 from a residential address: over Tor exits, Bing answered
+with decoys, Yahoo with 500, Startpage with a block page, MetaGer with a CAPTCHA
+and Mojeek not at all. DuckDuckGo's onion answered 24 of 24 queries (5 to 29 s
+on fresh circuits; 2.5 to 10 s on a kept circuit, ten in a row with no refusal);
+Brave's onion answered 13 of 13 in 8 to 59 s. Arti, the Rust Tor client, has no distribution package
+to pin, so the image uses C `tor`.
 
 ## Search upstream cooldowns
 

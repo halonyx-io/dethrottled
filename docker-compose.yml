@@ -24,7 +24,7 @@ name: dethrottled
 services:
   dethrottled:
     build: .
-    image: dethrottled-api:${DETHROTTLED_VERSION:-1.9.7}
+    image: dethrottled-api:${DETHROTTLED_VERSION:-1.9.8}
     ulimits:
       core: 0
     restart: unless-stopped
@@ -90,6 +90,12 @@ services:
       DETHROTTLED_MEDIA_WORKER_URL: "${DETHROTTLED_MEDIA_WORKER_URL:-}"
       DETHROTTLED_USER_AGENT: "${DETHROTTLED_USER_AGENT:-}"
       DETHROTTLED_EXTRACT_CACHE_CHARS: "${DETHROTTLED_EXTRACT_CACHE_CHARS:-4000000}"
+      # The last search door: Brave's onion over Tor, asked only when every
+      # other door has refused. On by default; DETHROTTLED_TOR=0 switches it
+      # off here and stops the tor service connecting to Tor at all.
+      DETHROTTLED_TOR: "${DETHROTTLED_TOR:-1}"
+      DETHROTTLED_TOR_SOCKS: tor:9050
+      DETHROTTLED_TOR_CONTROL: /run/tor-control/control
       # MODEL_DIR is deliberately NOT set here. The image bakes the weights
       # into /opt/dethrottled/models, and pointing this at /data/models would
       # aim it at the volume instead -- where there are no models, so the
@@ -100,6 +106,7 @@ services:
       - dethrottled-data:/data
       - dnb-trust:/trust
       - rerank-models:/models/rerank-ettin-68m
+      - tor-control:/run/tor-control
     command:
       - /bin/sh
       - -ec
@@ -118,7 +125,7 @@ services:
       context: .
       dockerfile: browser-search/Dockerfile
       target: dnb
-    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.9.7}
+    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.9.8}
     group_add: ["10001"]
     init: true
     restart: unless-stopped
@@ -195,12 +202,38 @@ services:
       - "8080"
 
 
+  # Tor client for the last search door (src/dethrottled/tor.py). Nothing
+  # depends on it: if it cannot bootstrap, or Tor is blocked where you are, the
+  # API reports the door down and searches go on without it. Its SOCKS port
+  # carries .onion traffic only and is reachable only on this network.
+  # State on a volume: a restart takes about 3 s, the first start 1-5 minutes.
+  tor:
+    build:
+      context: .
+      dockerfile: docker/tor/Dockerfile
+    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.9.8}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 64
+    environment:
+      DETHROTTLED_TOR: "${DETHROTTLED_TOR:-1}"
+    volumes:
+      - tor-state:/var/lib/dethrottled-tor
+      - tor-control:/run/tor-control
+    tmpfs: [/tmp]
+    expose: ["9050"]
+
   docling-worker:
     profiles: [layout, full]
     build:
       context: .
       dockerfile: docling-worker/Dockerfile
-    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.9.7}
+    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.9.8}
     ulimits:
       core: 0
     init: true
@@ -216,7 +249,7 @@ services:
     build:
       context: .
       dockerfile: format-worker/Dockerfile
-    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.9.7}
+    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.9.8}
     ulimits:
       core: 0
     init: true
@@ -230,7 +263,7 @@ services:
     build:
       context: .
       dockerfile: media-worker/Dockerfile
-    image: dethrottled-media:${DETHROTTLED_VERSION:-1.9.7}
+    image: dethrottled-media:${DETHROTTLED_VERSION:-1.9.8}
     ulimits:
       core: 0
     init: true
@@ -250,3 +283,5 @@ volumes:
   dethrottled-data:
   media-models:
   layout-models:
+  tor-state:
+  tor-control:

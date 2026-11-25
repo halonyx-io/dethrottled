@@ -73,7 +73,14 @@ for operator budgets, indexing jobs, repair and rollback.
 
 Normal discovery starts with `profile="web", limit=5, ranking="source"; request up to 15 only for a broader menu`.
 The web chain (DDG Lite, then Yahoo and Bing pages read directly, then the
-browser, Google last) shares one ten-choice budget. Yandex and Mwmbl supply small supplements, at most three
+browser, then DuckDuckGo's and Brave's onions over Tor, Google last) shares one
+ten-choice budget. A search that reaches Tor takes about 5 s when DuckDuckGo's
+onion answers (rows `web-ddg-onion`, real links, no dates) and 20 to 60 s when
+Brave's does (rows `web-brave-onion`, `destination.inferred: true`: the address
+Brave displays). Each provider's attempt in `doors` says `rate_limited`,
+`refused`, `no_results`, `resting` or `deadline`, and a Tor-wide one
+(`engine: "tor"`) `tor_unavailable`, `tor_bootstrapping`, `busy` or
+`not_configured`, rather than an empty `ok`. Yandex and Mwmbl supply small supplements, at most three
 URLs each, six total; the complete menu never exceeds fifteen unique URLs.
 No automatic DDG pagination fills that menu. Fewer usable results is normal.
 

@@ -6,6 +6,8 @@ services:
     image: dethrottled-dnb:one-zero-candidate
   format-worker:
     image: dethrottled-formats:one-zero-candidate
+  tor:
+    image: dethrottled-tor:one-zero-candidate
   fixture:
     image: python:3.12-slim
     volumes:

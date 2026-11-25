@@ -449,3 +449,37 @@ def test_a_date_in_the_url_is_a_labelled_lead_for_any_engine():
     future = {"url": "https://example.org/2099/01/01/future/"}
     assert signals.date_provenance(future) == ("", "none")
     assert signals.date_coverage([dict(row, date_source="url")])["url"] == 1
+
+
+def test_yandex_is_asked_with_a_time_cap_so_slowness_is_not_a_refusal(monkeypatch):
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(10)])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "door_search", lambda *a, **k: [])
+    asked = {}
+
+    def searxng(query, **kwargs):
+        if kwargs.get("engines") == "yandex":
+            asked.update(kwargs)
+        return []
+    monkeypatch.setattr(fs, "searxng", searxng)
+    fs.search(QUERY, max_items=15, profile="web")
+    assert asked["time_limit"] == fs.YANDEX_SEARXNG_SECONDS
+
+
+def test_mwmbl_gets_its_own_longer_wait(monkeypatch):
+    import time as _time
+    monkeypatch.setattr(fs, "SUPPLEMENT_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(fs, "MWMBL_WAIT_SECONDS", 0.8)
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [_ddg(i) for i in range(3)])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "door_search", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: _time.sleep(0.5) or [
+        {"url": "https://example.net/mwmbl-autovacuum", "engine": "mwmbl",
+         "title": "Mwmbl result about autovacuum tuning", "snippet": "autovacuum"}])
+    rows, meta = fs.search(QUERY, max_items=8, profile="web")
+    assert meta["per_source"]["mwmbl"] != "capped"
+    assert any(r["url"] == "https://example.net/mwmbl-autovacuum" for r in rows)
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: _time.sleep(1.5) or [])
+    started = _time.monotonic()
+    rows, meta = fs.search(QUERY + " freeze", max_items=8, profile="web")
+    assert _time.monotonic() - started < 1.3 and meta["per_source"]["mwmbl"] == "capped"

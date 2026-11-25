@@ -76,6 +76,7 @@ from . import (
     rerank,
     semantic_cache,
     signals,
+    tor,
     waymarks,
     workers,
 )
@@ -686,6 +687,9 @@ def v2_status():
                         else ("down" if fs.SEARXNG_URL else "not_configured"))},
             "bing_news_rss": {"status": "ok" if report["bing_news"] else
                               _component_word(report.get("news", {}))},
+            # The last search door. Reported, never counted against readiness:
+            # the stack works the same without it.
+            "tor_search": tor.status(),
         },
         "providers": {k: {"configured": v}
                       for k, v in fx.available().items()},

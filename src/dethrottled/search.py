@@ -50,6 +50,13 @@ _DEAD_ENGINES = {}
 
 def result_family(row):
     engine = str(row.get("engine") or "unknown").lower()
+    if engine == "web-ddg-onion":
+        # DuckDuckGo's index reached over Tor. Its own family so that its
+        # answer never counts as clearnet DuckDuckGo recovering (which would
+        # lift DDG's cooldown and send the next search back to a door that
+        # refuses this address). It is only asked when DDG gave nothing, so it
+        # never stands beside a DDG row as a second vote.
+        return "ddg-onion"
     # DuckDuckGo News is the same provider: one family, one budget.
     if (engine in {"duckduckgo", "ddg-lite", "ddg-html", "tls-ddg-lite", "duckduckgo news"}
             or (engine.startswith("web-") and any(name in engine for name in (
@@ -125,7 +132,7 @@ def drop_decoy_buckets(rows: list, query: str) -> tuple:
 # The web chain's other doors answer in DDG's place: their rows are primary
 # results with DDG's budget, not three-row supplements (1.9.1 capped a Yahoo
 # answer at three rows when DDG refused, halving the menu).
-WEB_CHAIN_FAMILIES = {"ddg", "tls-bing", "tls-yahoo", "google"}
+WEB_CHAIN_FAMILIES = {"ddg", "tls-bing", "tls-yahoo", "ddg-onion", "brave-onion", "google"}
 
 
 def bounded_results(rows, limit=SEARCH_MENU_LIMIT, *, primary_limit=PRIMARY_SEARCH_LIMIT):
@@ -978,6 +985,12 @@ def browser_drive(payload: dict, *, timeout: int | None = None) -> dict:
 # Front doors to the same (mostly Bing) index after DuckDuckGo, each called
 # directly with its own pacing and rest (discovery.door_search).
 SUPPLEMENT_WAIT_SECONDS = float(os.environ.get("DETHROTTLED_SUPPLEMENT_WAIT", "1.0"))
+YANDEX_SEARXNG_SECONDS = 2.0
+# Mwmbl's API is slower than the other supplements: from the live server on 25
+# Nov 2026 it answered in a median 1.9 s (0.7-4.2 s), within 1.0 s only 2 times
+# in 10, so the shared wait dropped it from most searches. 2.5 s takes in 7-8 of
+# 10, at the cost of up to 1.5 s more when Mwmbl is slow.
+MWMBL_WAIT_SECONDS = float(os.environ.get("DETHROTTLED_MWMBL_WAIT", "2.5"))
 SUPPLEMENT_EVERY = int(os.environ.get("DETHROTTLED_SUPPLEMENT_EVERY", "3"))
 FAST_GRACE_SECONDS = float(os.environ.get("DETHROTTLED_FAST_GRACE", "0.3"))
 INDEX_DOORS = tuple(d.strip() for d in os.environ.get(
@@ -986,7 +999,7 @@ GOOGLE_LAST_RESORT = os.environ.get("DETHROTTLED_GOOGLE_LAST_RESORT", "1") == "1
 
 
 def _beyond_ddg(query, *, max_items, cache, report, doors=True, google=True) -> list:
-    """Bing, then Yahoo, then (sparingly) Google in the real browser.
+    """Yahoo and Bing, then the onion doors over Tor, then (sparingly) Google.
 
     Reached only when DuckDuckGo gave nothing usable. A door whose page only
     echoes the first query word is Bing's decoy answer to a suspected bot: it
@@ -1007,6 +1020,26 @@ def _beyond_ddg(query, *, max_items, cache, report, doors=True, google=True) -> 
         if rows:
             report.update(status="ok", count=len(rows), door=name)
             return rows[:max_items]
+    from . import tor
+    if google and tor.enabled():
+        # Every door from this server's address has refused: the same search
+        # from other addresses, through DuckDuckGo's onion and then Brave's
+        # (see tor.py). Before Google, whose browser reads are throttled after
+        # a few queries.
+        attempts: list = []
+        rows = tor.search(query, max_items=max_items, cache=cache, attempts=attempts)
+        answered = next((a for a in attempts if a.get("status") in {"ok", "cached"}), None)
+        hidden = [item for a in attempts for item in a.pop("unresolved_items", [])]
+        if (rows and len(rows) >= _DECOY_MIN_RESULTS
+                and bucket_coherence(rows, query) < _DECOY_LOW):
+            answered.update(status="decoy", count=0)
+            rows, hidden = [], []
+        if hidden:
+            report.setdefault("unresolved", []).extend(hidden)
+        tried.extend(attempts)
+        if rows:
+            report.update(status="ok", count=len(rows), door=answered["engine"])
+            return rows[:max_items]
     if google and GOOGLE_LAST_RESORT and BROWSER_SEARCH_URL:
         google = {}
         rows = browser_search(query, max_items=max_items, cache=cache,
@@ -1015,7 +1048,7 @@ def _beyond_ddg(query, *, max_items, cache, report, doors=True, google=True) -> 
                                if isinstance(a, dict) and a.get("engine") == "google"), {})
         stages = google_attempt.get("google")
         if google_attempt.get("unresolved"):
-            report["unresolved"] = google_attempt["unresolved"]
+            report.setdefault("unresolved", []).extend(google_attempt["unresolved"])
         tried.append({"engine": "browser-google", "status": google.get("status"),
                       "count": len(rows), "elapsed_ms": google.get("elapsed_ms"),
                       **({"stages": stages} if stages else {}),
@@ -1161,10 +1194,11 @@ def web_search(query: str, *, max_items: int = 8, cache=None,
 def _recover_destinations(merged: list, report: dict) -> list:
     """Destinations for results an engine listed without one, from rows in hand.
 
-    `report["unresolved"]` holds them (Google's throttled /goto links). The
-    pool is only what this search already collected and trusts: rows that
-    survived decoy filtering, plus rows a direct door rejected as off-topic
-    (never a decoy door's). No extra request is made. A match joins an
+    `report["unresolved"]` holds them (Google's throttled /goto links, and
+    Brave's onion results that showed no address). The pool is only what
+    this search already collected and trusts: rows that survived decoy
+    filtering, plus rows a direct door rejected as off-topic (never a decoy
+    door's). No extra request is made. A match joins an
     existing row as another discovery, or becomes a row labelled as an
     inferred destination; the rest are returned for meta["unresolved"].
     """
@@ -1183,7 +1217,8 @@ def _recover_destinations(merged: list, report: dict) -> list:
                          ("rank", "title", "snippet", "domain", "engine", "reason")})
             continue
         source = match.get("engine") or "unknown"
-        entry = {"provider": item.get("engine", "google"), "rank": item.get("rank"),
+        provider = item.get("engine", "google")
+        entry = {"provider": provider, "rank": item.get("rank"),
                  "destination": {"method": "cross_engine_match", "inferred": True,
                                  "matched_from": source}}
         existing = by_key.get(url_key(match["url"]))
@@ -1191,7 +1226,8 @@ def _recover_destinations(merged: list, report: dict) -> list:
             existing.setdefault("discovery", []).append(entry)
             continue
         row = _norm(title=item.get("title", ""), url=match["url"],
-                    snippet=item.get("snippet", ""), engine="web-browser-google")
+                    snippet=item.get("snippet", ""),
+                    engine="web-browser-google" if provider == "google" else "web-" + provider)
         row.update(discovery=[entry], destination=entry["destination"],
                    upstream_rank=item.get("rank"))
         by_key[url_key(match["url"])] = row
@@ -1283,9 +1319,15 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
     # Exactly one first page; SearXNG engines do not accept a result-count hint.
     if "yandex" in sources:
         report = source_reports["supplements"].setdefault("yandex", {})
+        # A time cap, so one slow answer counts as "capped" rather than a
+        # refusal. Without it SearXNG's own 3 s timeout was recorded as Yandex
+        # refusing, and each one rested Yandex for 30 minutes: 15 times on live
+        # 1.9.6-1.9.7 (25 Nov 2026) while it answered in 0.6-1.1 s when asked.
+        # CAP_STRIKES misses in a row still rest it.
         tasks["yandex"] = _SOURCE_POOL.submit(
             searxng, query, max_items=SUPPLEMENT_SEARCH_LIMIT, engines="yandex",
-            cache=cache, language=language, timeout=8, diagnostics=report)
+            cache=cache, language=language, timeout=8, diagnostics=report,
+            time_limit=YANDEX_SEARXNG_SECONDS)
     # Keyless direct supplements: Mwmbl's API, and Bing or Yahoo when asked for
     # by name (otherwise they are the web chain's fallback doors).
     from .discovery import door_search, mwmbl_search
@@ -1366,7 +1408,10 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
                         wait_until = time.time() + FAST_GRACE_SECONDS
                     else:
                         wait_until = max(started + SUPPLEMENT_WAIT_SECONDS, time.time())
-                completed[name] = task.result(timeout=max(0.01, wait_until - time.time()))
+                until = wait_until
+                if name == "mwmbl" and profile != "fast":
+                    until = max(until, started + MWMBL_WAIT_SECONDS)
+                completed[name] = task.result(timeout=max(0.01, until - time.time()))
             else:
                 completed[name] = task.result()
         except FuturesTimeout:

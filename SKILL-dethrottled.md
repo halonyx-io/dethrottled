@@ -128,9 +128,14 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
   is slow a `fast` search can come back with few or no dates; use `web` when dates
   matter.
 - Search keeps working when one engine blocks the server: it moves on to the next
-  route by itself. You do not need to pick engines; leave `engines` unset.
-- A row with `destination.inferred: true` has a URL matched from another engine,
-  not one the original engine confirmed; check the page before relying on it.
+  route by itself. You do not need to pick engines; leave `engines` unset. When
+  every engine refuses the server, the search goes over Tor: DuckDuckGo's onion
+  first (about 5 s, rows `web-ddg-onion`, no dates), then Brave's (20 to 60 s,
+  rows `web-brave-onion`, URLs are the addresses Brave displays,
+  `destination.inferred: true`). If its attempt says
+  `rate_limited`, `resting` or `tor_unavailable`, the door was closed, not empty.
+- A row with `destination.inferred: true` has a URL matched from another engine
+  or read from the address an engine displayed, not one the engine linked; check the page before relying on it.
   `unresolved` lists results the engine showed without a usable link (title,
   snippet and domain only). Never invent a URL for them.
 - `domains` and `exclude_domains` restrict hosts; `prefer_domains` only nudges

@@ -31,7 +31,8 @@ as a success.
   reranking run locally or against public pages. No account, key or paid
   service is needed; metered providers exist only as explicit opt-ins.
 - **Search that keeps working.** When one engine blocks the server, the next one
-  answers by itself, and every result lists the engines that found it.
+  answers by itself, and every result lists the engines that found it. When
+  every engine blocks the server's address, search goes on over Tor.
 - **Reads what simple scrapers can't.** Each read climbs only as far as the page
   needs: plain HTTP, TLS impersonation, a JavaScript renderer, a real browser.
   Sites with an official API (Stack Exchange, PubMed, GitHub, npm) are read
@@ -44,6 +45,18 @@ as a success.
 - **It remembers.** Long documents are kept for follow-up reads, public evidence
   goes into a local searchable corpus for 90 days, and the server learns which
   read steps each site refuses.
+
+### Resilient across every dimension
+
+| What can fail | What dethrottled does about it |
+|---|---|
+| A search engine | Several engines, each rested when it refuses: DuckDuckGo, Yahoo, Bing, Brave, Google, Yandex, Mwmbl |
+| A search index | Five separate indexes: Bing's (behind DuckDuckGo, Yahoo and Bing), Brave's, Google's, Yandex's and Mwmbl's |
+| The server's own address | Direct connections first; Tor for search when every engine refuses this address |
+| A difficult website | Plain HTTP, TLS impersonation, a JavaScript renderer, then a real Chrome |
+| A page that disappears | Documents kept for follow-up reads, and a local evidence corpus that keeps public evidence for 90 days |
+| Your hardware | The same stack on AMD64 and ARM64 |
+| A paid provider | None needed: no API key, account or subscription anywhere in the default stack |
 
 ## Quick start
 
@@ -97,8 +110,10 @@ dethrottled stack status
 ### Search
 
 A search asks DuckDuckGo first. If it refuses, Yahoo's and then Bing's result
-pages are read directly, then the browser tries DuckDuckGo, and Google in the
-real browser is the last resort. Alongside that chain:
+pages are read directly, then the browser tries DuckDuckGo. If all of those
+refuse this server's address, the same search goes over Tor: DuckDuckGo's onion
+service first, then Brave's (its own index). Google in the real browser comes
+last. Alongside that chain:
 
 - **Yahoo's page** runs beside DuckDuckGo. It lists most of the same pages and
   shows their dates, so DuckDuckGo's results pick those dates up. When Yahoo
@@ -110,13 +125,19 @@ real browser is the last resort. Alongside that chain:
 - The menu holds at most fifteen unique results. One page reached under several
   addresses comes back once, keeping everyone's dates and provenance, and
   `engines` lists every engine that found it.
+- **Tor is on by default** and is almost never used: it runs only when every
+  door above has refused, so it costs a small idle `tor` container (about
+  30 MB of memory). A refused or rate-limited circuit is replaced by a fresh
+  one, and a provider that refuses fresh circuits too is rested. Set
+  `DETHROTTLED_TOR=0` to switch it off completely (nothing then connects to
+  Tor); `/v2/status` shows its state under `components.tor_search`.
 - Google hides its links behind throttled redirects. When a destination cannot
   be resolved it is matched to another engine's copy (marked as inferred) or
   listed under `unresolved`; dethrottled never invents a URL.
 
 | Profile | What it does |
 |---|---|
-| `web` (default) | The chain plus Yahoo, Yandex and Mwmbl, waiting at most 1 s for the extras |
+| `web` (default) | The chain plus Yahoo, Yandex and Mwmbl, waiting at most 1 s for the extras (2.5 s for Mwmbl, which is slower) |
 | `fast` | One quick round: the chain plus Yahoo if it answers within 0.3 s, no reranking |
 | `thorough` | Also Bing's page, and waits for every engine |
 | `news` | Dated news engines first (DuckDuckGo News, Google News, Qwant News, Reuters, Bing News), freshest first |
@@ -254,6 +275,13 @@ A real `fetch` response, trimmed:
 - Search depends on upstream engines, which rate-limit, change their pages and
   sometimes answer bots with decoys. dethrottled rests an engine that refuses and
   moves on, but it cannot make an engine answer.
+- Search over Tor is slower: DuckDuckGo's onion took 2.5 to 10 s a search, and
+  shows no dates (a date in a result's URL is still used). Brave's onion took 8
+  to 60 s and hides its result links, so its addresses come from the URL it
+  displays and are marked as inferred. A result that shows no address is matched to another
+  engine's copy of the same page or listed under `unresolved`, never guessed.
+  Where Tor is blocked, the door reports itself down and searches go on
+  without it.
 - Search dates come from what engines show: a provider's own date where there is
   one, otherwise a lead from the snippet or a date in the page's URL, labelled as
   such. A result with none of those has no date.
@@ -282,7 +310,7 @@ A real `fetch` response, trimmed:
 Read [AGENTS.md](https://github.com/halonyx-io/dethrottled/blob/main/AGENTS.md) before changing code. It sets out the rules
 contributors (human or AI) follow here, and the checks a change must pass.
 
-This checkout is **1.9.7**. A running service reports its own version at `/health`.
+This checkout is **1.9.8**. A running service reports its own version at `/health`.
 
 ## License
 

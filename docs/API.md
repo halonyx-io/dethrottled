@@ -31,7 +31,7 @@ tool execution is distinct from discovery health. The legacy MCP search return
 can carry the envelope in a JSON text block rather than `structuredContent`.
 Research `queries` also preserve `outcome` and
 `degraded` per query, including `indeterminate` for a local search exception.
-Search defaults to `profile="web"`: the web chain (DDG Lite first; if it refuses or answers thinly, Yahoo's and then Bing's own result pages are read directly (each paced and rested on its own, a decoy page rested like a refusal), then the browser's DDG race, and Google in the real browser only as the last resort) acquires up to ten
+Search defaults to `profile="web"`: the web chain (DDG Lite first; if it refuses or answers thinly, Yahoo's and then Bing's own result pages are read directly (each paced and rested on its own, a decoy page rested like a refusal), then the browser's DDG race, then the same search over Tor (DuckDuckGo's onion, then Brave's, which has its own index) when every door from this server's address has refused, and Google in the real browser only as the last resort) acquires up to ten
 primary choices while Yandex (through SearXNG) and Mwmbl (its keyless API) each
 contribute up to three.
 The normal menu defaults to and is capped at **15 unique URLs**. Duplicate
@@ -102,7 +102,7 @@ query can be echoed.
 answers within `DETHROTTLED_FAST_GRACE` (0.3 s) of the chain, and no neural rerank. `web` (the
 default; `balanced` is the same) adds Yahoo's page beside DDG, whose copies of the
 same URLs lend DDG's rows their dates, and the Yandex and Mwmbl supplements, waited
-for at most `DETHROTTLED_SUPPLEMENT_WAIT` (1 s). `thorough` also reads Bing's page and
+for at most `DETHROTTLED_SUPPLEMENT_WAIT` (1 s; Mwmbl `DETHROTTLED_MWMBL_WAIT`, 2.5 s). `thorough` also reads Bing's page and
 waits for every supplement. One supplement row follows every three primary rows, so
 they are visible at small limits. Explicit news and academic profiles retain their
 specialist sources. `engines="web"` deliberately requests only the primary route;
@@ -308,6 +308,11 @@ Only an engine seen failing makes `status` `degraded`. Component statuses in
 `/v2/status` use one vocabulary: `ok`, `degraded`, `down`, `unobserved` or
 `not_configured`. Successful cached results do not establish fresh upstream
 availability.
+`components.tor_search` describes the Tor search door (see
+[operations](OPERATIONS.md#tor-search-door)): `not_configured` when switched off,
+`down` when Tor is unreachable, `degraded` while Tor connects or both onion
+providers are resting, with Tor's bootstrap progress and uptime, the cooldown and counts since
+start-up. It never changes the overall `status`.
 Use one normal search to obtain current evidence, rather than polling readiness.
 `ddg_family` distinguishes active cooldown from recovery due; timer expiry does not
 establish recovery. Worker liveness is reported separately;
