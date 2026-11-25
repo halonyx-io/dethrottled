@@ -300,6 +300,9 @@ def _search_row(row: dict, meta: dict, index: int) -> dict:
         "publishedDate": row.get("publishedDate") or None,
         **signals.search_date_fields(row),
         "date_source": row.get("date_source", "none"),
+        # The caller's retained document that dated this row (1.10).
+        **({"date_from_document": row["date_from_document"]}
+           if row.get("date_from_document") else {}),
         "published_age_days": row.get("published_age_days"),
         "source_type": row.get("source_type") or signals.source_type(row.get("url", "")),
         "fetch_relevance": row.get("fetch_relevance") or signals.fetch_relevance(row),

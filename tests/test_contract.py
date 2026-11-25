@@ -336,6 +336,7 @@ def test_a_page_the_caller_read_dates_its_search_row_for_that_caller_only(client
                                            "evidence_namespace": "alice"}).json()
     row = mine["results"][0]
     assert row["date_source"] == "page" and row["published_at"] == "2026-03-04"
+    assert row["date_from_document"]  # which retained document dated it
     theirs = client.post("/v2/search", json={"query": "undated report",
                                              "evidence_namespace": "bob"}).json()
     assert theirs["results"][0]["published_at"] is None
