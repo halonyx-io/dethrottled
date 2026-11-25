@@ -55,6 +55,7 @@ GET_PATHS = {
     '/corpus/stats',
     '/openapi.json',
     '/ready',
+    '/skill',
     '/stats',
     '/v2/capabilities',
     '/v2/status',
@@ -216,10 +217,12 @@ async def upstream(
             except ValueError:
                 pass
         return Response(content, status_code=response.status_code,
-                        media_type='application/json', headers={
+                        media_type=(response.headers.get('content-type', 'application/json')
+                                    if path == '/skill' else 'application/json'), headers={
                             'Cache-Control': 'no-store',
                             **{name: response.headers[name] for name in
-                               ('Retry-After', 'X-Dethrottled-Limiter', 'X-Dethrottled-Version')
+                               ('Retry-After', 'X-Dethrottled-Limiter', 'X-Dethrottled-Version',
+                                'X-Dethrottled-Skill-Sha256')
                                if name in response.headers}})
     except httpx.HTTPError:
         return JSONResponse({'error': 'backend unavailable'}, status_code=502)

@@ -21,6 +21,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 IDENTITY = {'version': 'older-backend-fixture'}
+SKILL_FIXTURE = '# Skill fixture\n\nUse dethrottled for the web.\n'
 
 
 class Backend(BaseHTTPRequestHandler):
@@ -37,6 +38,16 @@ class Backend(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path == '/skill':
+            data = SKILL_FIXTURE.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/markdown; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('X-Dethrottled-Version', 'fixture-version')
+            self.send_header('X-Dethrottled-Skill-Sha256', 'fixture-skill-sha')
+            self.end_headers()
+            self.wfile.write(data)
+            return
         self.answer(dict(IDENTITY))
 
     def do_POST(self):
@@ -101,6 +112,8 @@ async def verify(url, rest_url, token, registry):
                 assert init.serverInfo.version == __version__, init.serverInfo
                 assert init.instructions and 'read_document' in init.instructions
                 assert init.instructions == INSTRUCTIONS
+                resource = await client.read_resource('dethrottled://skill')
+                assert resource.contents[0].text == SKILL_FIXTURE
                 listing = await client.list_tools()
                 assert len(listing.tools) == 21
                 assert any(t.name == 'document_status' for t in listing.tools)
@@ -210,6 +223,11 @@ async def verify(url, rest_url, token, registry):
             assert too_many.status_code == 400
             # The gateway's own answers (errors, /health) carry the header too.
             assert too_many.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
+            # The skill the running build ships, as text, with its hash (1.10).
+            skill = await rest.get('/skill')
+            assert skill.status_code == 200 and skill.text == SKILL_FIXTURE
+            assert skill.headers['content-type'].startswith('text/markdown')
+            assert skill.headers.get('X-Dethrottled-Skill-Sha256') == 'fixture-skill-sha'
             own = await rest.get('/health')
             assert own.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
             assert own.headers.get('X-Dethrottled-Adapter-Version') == __version__

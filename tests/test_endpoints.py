@@ -479,3 +479,22 @@ def test_fetch_rows_name_the_build_that_produced_them(monkeypatch):
     # A cached assessment from before assessment_scope is labelled exactly.
     assert by_url["https://example.org/old"]["content_assessment"]["assessment_scope"] == \
         "structured_document_not_assessed"
+
+
+def test_the_engine_serves_its_own_skill_with_a_hash():
+    """Lumina, 1.9.9: the skill reached agents only through GitHub and copies."""
+    import hashlib
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from dethrottled import server
+    client = TestClient(server.app)
+    reply = client.get("/skill")
+    repo = (Path(__file__).resolve().parents[1] / "SKILL-dethrottled.md").read_text(
+        encoding="utf-8")
+    digest = hashlib.sha256(repo.encode("utf-8")).hexdigest()
+    assert reply.status_code == 200 and reply.text == repo
+    assert reply.headers["content-type"].startswith("text/markdown")
+    assert reply.headers["X-Dethrottled-Skill-Sha256"] == digest
+    assert client.get("/v2/capabilities").json()["client_contract"]["skill_sha256"] == digest

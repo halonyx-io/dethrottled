@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -57,7 +58,7 @@ from concurrent.futures import FIRST_COMPLETED, wait
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
 
 # Read from the package, never restated here.
 #
@@ -763,6 +764,52 @@ def v2_status():
     }
 
 
+_SKILL_CACHE: dict = {}
+
+
+def skill_document() -> tuple[str, str]:
+    """The agent skill this build ships, and its sha256.
+
+    Served by the engine itself (1.10) so an agent can fetch the skill that
+    matches the running build, and check its own copy against the hash,
+    without GitHub: copies kept elsewhere drifted from the build in several
+    1.9.x releases. Looked for beside the image's /app files, then in a source
+    checkout, then in the wheel's bundled stack.
+    """
+    if "text" in _SKILL_CACHE:
+        return _SKILL_CACHE["text"], _SKILL_CACHE["sha256"]
+    from pathlib import Path
+    text = None
+    for candidate in (os.environ.get("DETHROTTLED_SKILL_PATH", ""),
+                      "/app/SKILL-dethrottled.md",
+                      str(Path(__file__).resolve().parents[2] / "SKILL-dethrottled.md")):
+        if candidate and Path(candidate).is_file():
+            text = Path(candidate).read_text(encoding="utf-8")
+            break
+    if text is None:
+        import tarfile
+        bundle = Path(__file__).resolve().parent / "_stack" / "context.tar.gz"
+        if bundle.is_file():
+            with tarfile.open(bundle) as archive:
+                member = archive.extractfile("SKILL-dethrottled.md")
+                text = member.read().decode("utf-8") if member else None
+    if text is None:
+        return "", ""
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    _SKILL_CACHE.update(text=text, sha256=digest)
+    return text, digest
+
+
+@app.get("/skill")
+def skill():
+    text, digest = skill_document()
+    if not text:
+        raise HTTPException(status_code=404, detail="skill_not_packaged")
+    return Response(text, media_type="text/markdown; charset=utf-8",
+                    headers={"X-Dethrottled-Skill-Sha256": digest,
+                             "Cache-Control": "no-store"})
+
+
 @app.get("/v2/capabilities")
 def v2_capabilities():
     import hashlib
@@ -807,6 +854,8 @@ def v2_capabilities():
         "version": VERSION,
         "client_contract": {
             "workflow_sha256": hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
+            # The agent skill this build ships (GET /skill); compare with your copy.
+            "skill_sha256": skill_document()[1] or None,
             "preserve_fields": ["document_id", "document_sha256", "workflow", "warnings",
                                 "source_partial", "truncated", "extraction", "next_offset",
                                 "acquisition_attempts", "content_assessment", "read_plan",

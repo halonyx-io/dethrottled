@@ -388,6 +388,18 @@ async def search(
     })
 
 
+@mcp.resource("dethrottled://skill", name="skill", mime_type="text/markdown",
+              description="The agent skill shipped with the running dethrottled build. "
+                          "Its sha256 is skill_sha256 in /v2/capabilities.")
+async def skill_resource() -> str:
+    """The skill as the backend serves it (GET /skill), so it matches the build."""
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
+        response = await client.get(f"{MCP_BACKEND_URL}/skill",
+                                    headers={"X-Request-ID": REQUEST_ID.get()})
+        response.raise_for_status()
+        return response.text
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def fetch(
     urls: list[str] | None = None,
