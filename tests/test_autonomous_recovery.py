@@ -499,3 +499,22 @@ def test_complete_visible_text_preserves_html_cap_without_repeating_recovery(tie
     assert result["extraction"]["html_capture_partial"]
     assert "html_capture_limit" not in result.get("warnings", [])
     assert result["content_assessment"]["completeness"] == "unknown"
+
+
+def test_a_headed_404_is_a_failed_read_not_content(monkeypatch):
+    """Found measuring 1.10's 404 rule: Stack Overflow's "Page not found" page,
+    reached by the headed browser with HTTP 404, came back as an ok read."""
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"ok": True, "steps": [
+                {"action": "goto", "data": {"status": 404, "url": "https://q.example/1"}},
+                {"data": "<html><body><h1>Page not found</h1>" + "<p>Sorry.</p>" * 50
+                         + "</body></html>"}]}
+
+    monkeypatch.setenv("DETHROTTLED_BROWSER_SEARCH_URL", "http://browser")
+    monkeypatch.setattr(f.requests, "post", lambda *a, **kw: Response())
+    payload, reason, _ = f._tier_headed("https://q.example/1")
+    assert reason == "headed_target_http_404" and set(payload) == {"_diagnostics"}

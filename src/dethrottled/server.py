@@ -702,7 +702,8 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
         # "Including a real browser" only when a browser actually got the 404,
         # not when it merely failed to load the page.
         browser = any(a.get("tier") in {"render", "headed"}
-                      and re.search(r"(?:render_target_|navigation_)?http_(?:404|410)\b",
+                      and re.search(r"(?:render_target_|headed_target_|navigation_)?"
+                                    r"http_(?:404|410)\b",
                                     str(a.get("reason") or "")) for a in tried)
         return "not_found", ("not_found: HTTP %s on every tier tried%s. The page is gone or "
                              "has moved; search for its current address."

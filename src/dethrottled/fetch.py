@@ -416,6 +416,20 @@ def _is_challenge(status: int, headers, body: str) -> bool:
     return bool(challenge_kind(body, headers))
 
 
+# A 404/410 from both the plain and the TLS read ends the read there unless
+# the error page looks like a JavaScript app shell (scripts and almost no
+# text), which a browser may fill in; the renderer still gets those. Until
+# 1.10 every 404 went on to the renderer: 4.8 s for httpbin.org/status/404,
+# 5 to 9 s for a list of dead links. 0 restores that.
+NOT_FOUND_RULE = os.environ.get("DETHROTTLED_404_SHELL_RULE", "1") != "0"
+
+
+def _error_page_is_shell(html: str) -> bool:
+    if not html.strip():
+        return False  # an empty 404 is just a 404
+    return bool(re.search(r"<script\b", html, re.I)) and len(short_text(html).strip()) < 200
+
+
 def _http_reason(prefix: str, status: int, headers, body: str) -> str:
     """The reason string for a non-200, told apart properly."""
     if _is_challenge(status, headers, body):
@@ -1013,8 +1027,13 @@ def _tier_tls_once(url: str, *, get=None) -> tuple:
         blob = b"".join(chunks)
         text = decode_html(blob[:MAX_BYTES], response.headers.get("Content-Type", ""))
         if response.status_code >= 400:
-            return {}, _http_reason("tls_", response.status_code, response.headers,
-                                    text[:8192]), str(response.url)
+            reason = _http_reason("tls_", response.status_code, response.headers, text[:8192])
+            # Whether a 404/410 page is a JavaScript shell (an app route a
+            # browser would fill in) or a static "not found" (see NOT_FOUND_RULE).
+            shell = (response.status_code in {404, 410}
+                     and _error_page_is_shell(text[:MAX_BYTES]))
+            return ({"_diagnostics": {"error_page_shell": shell}}
+                    if response.status_code in {404, 410} else {}), reason, str(response.url)
         if "anomaly.js" in text[:20000].lower():
             return {}, "tls_challenge", str(response.url)
         parsed = _binary_payload(blob, str(response.url),
@@ -1390,8 +1409,14 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     tls_run = dict(tiers).get("tls")
     tls_running = None   # a TLS request the race started, reused by the TLS step
     raced = set()        # steps already answered by the race
+    static_not_found = False  # a static 404/410 from direct and TLS (NOT_FOUND_RULE)
     for name, run in tiers:
         if name in raced:
+            continue
+        if name in {"render", "headed"} and static_not_found and not render_first:
+            attempts.append({"tier": name, "outcome": "skipped", "elapsed_ms": 0,
+                             "reason": "not_found_static_page"})
+            reasons.append("%s:skipped_not_found" % name)
             continue
         if name == "headed" and not (
                 challenged or script_shell or polluted or pinned == "headed"
@@ -1457,6 +1482,11 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
             payload, reason, final = run()
         diagnostics = (payload.pop("_diagnostics", None) or {}
                        if isinstance(payload, dict) else {})
+        if (NOT_FOUND_RULE and name == "tls" and reason in {"tls_http_404", "tls_http_410"}
+                and "error_page_shell" in diagnostics and not diagnostics["error_page_shell"]
+                and all(re.fullmatch(r"(?:tls_)?http_(?:404|410)", str(a.get("reason") or ""))
+                        or a.get("tier") != "direct" for a in attempts)):
+            static_not_found = True
         attempt = {"tier": name, "reason": reason, "outcome": "response" if payload else "failed",
                    "elapsed_ms": round((time.monotonic() - attempt_started) * 1000, 2)}
         browser = ((payload or {}).get("render_browser") if isinstance(payload, dict) else None
@@ -1837,6 +1867,13 @@ def _headed_read(url: str, backend: str) -> tuple:
                 "document_ready_state": data["steps"][-1].get("document_ready_state"),
                 "initial_navigation": navigation,
                 "elapsed_ms": int((time.monotonic() - started) * 1000)}}}
+        # The page itself answered "gone" to a real browser: that is the
+        # answer, not content. Until 1.10 the headed read ignored the status and
+        # returned Stack Overflow's "Page not found" page as an ok read (found
+        # measuring the 404 rule, 26 Nov 2026).
+        if navigation.get("status") in {404, 410}:
+            return unresolved(), "headed_target_http_%d" % navigation["status"], (
+                data.get("final", {}).get("url") or url)
         while True:
             html = data["steps"][-1].get("data") or ""
             if isinstance(html, dict):

@@ -169,3 +169,37 @@ def test_chromes_raw_http_error_becomes_a_one_line_target_reason(monkeypatch):
         "url": "https://x.example/", "success": False,
         "error_message": "Page.goto: Timeout 30000ms exceeded.\nCall log:\n  - waiting"}]}))
     assert f._render_request("https://x.example/")[1] == "render_Page.goto: Timeout 30000ms exceeded."
+
+
+@pytest.mark.parametrize("shell,rule,expected", [
+    (False, True, ["direct", "tls"]),            # static "not found": stop
+    (True, True, ["direct", "tls", "render"]),   # JS app shell: the browser may fill it
+    (False, False, ["direct", "tls", "render"]),  # rule off: old ladder
+])
+def test_a_404_reaches_the_renderer_only_when_it_looks_like_an_app(monkeypatch, shell, rule,
+                                                                   expected):
+    monkeypatch.setattr(f, "NOT_FOUND_RULE", rule)
+    order = []
+
+    def step(name, out):
+        def run(url, *a, **k):
+            order.append(name)
+            return out(url)
+        return run
+    monkeypatch.setattr(f, "_tier_direct", step("direct", lambda u: ({}, "http_404", u)))
+    monkeypatch.setattr(f, "_tier_tls", step("tls", lambda u: (
+        {"_diagnostics": {"error_page_shell": shell}}, "tls_http_404", u)))
+    monkeypatch.setattr(f, "_tier_render", step("render", lambda u: ({}, "render_target_http_404", u)))
+    result = f.fetch_and_extract("https://gone.example.com/x", max_chars=5000)
+    assert order == expected and not result["ok"]
+    if expected[-1] == "tls":
+        skipped = [a for a in result["acquisition_attempts"] if a["outcome"] == "skipped"]
+        assert skipped and skipped[0]["reason"] == "not_found_static_page"
+
+
+def test_error_page_shell_detection():
+    assert f._error_page_is_shell('<html><div id="root"></div><script src="/app.js"></script></html>')
+    page = ("<html><body><h1>Page not found</h1><p>" + "Sorry, we could not find that page. " * 10
+            + "</p><script>track()</script></body></html>")
+    assert not f._error_page_is_shell(page)
+    assert not f._error_page_is_shell("")
