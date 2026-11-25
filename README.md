@@ -101,7 +101,9 @@ pages are read directly, then the browser tries DuckDuckGo, and Google in the
 real browser is the last resort. Alongside that chain:
 
 - **Yahoo's page** runs beside DuckDuckGo. It lists most of the same pages and
-  shows their dates, so DuckDuckGo's results pick those dates up.
+  shows their dates, so DuckDuckGo's results pick those dates up. When Yahoo
+  refuses, Bing's dated snippets stand in, and `date_engines` says which date
+  source answered.
 - **Yandex** (through a bundled SearXNG) and **Mwmbl** add results from indexes
   of their own. One of them follows every three primary results, so they are
   visible at small limits.
