@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does keeping a session get us past walls that a cold request cannot?
+"""Does keeping a session help where a cold request fails?
 
 Anti-bot systems hand out cookies -- Cloudflare's `__cf_bm` and `cf_clearance`
 are the well-known pair -- that record "we have already looked at this client".
@@ -16,8 +16,8 @@ it is worth. Three strategies against the same URLs:
   warmed    visit the origin root first, then the target, on one session --
             which is what a person clicking a link actually does
 
-Nothing here evades a rule. robots.txt is still the boundary; a cookie jar
-just stops us re-introducing ourselves on every page.
+It reads only the public pages listed below, once per strategy; a cookie jar
+just stops us re-introducing ourselves on every page, as a browser would.
 """
 import sys
 import time

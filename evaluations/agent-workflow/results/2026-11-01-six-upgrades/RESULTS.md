@@ -151,6 +151,8 @@ SDK traces, Chromium restart evidence, real-audio/negative tests, three agent
 conversations, fixtures, review notes and runtime provenance. Bearer tokens, token
 registries, environment files and provider private reasoning are not included.
 Temporary document IDs are test evidence, not durable public download links.
+`evidence.zip` held full copies of third-party pages, so it was taken out of the
+public repository on 26 Nov 2026 and is kept privately.
 Nothing was pushed or published to GitHub.
 
 Implementation references: [Playwright network](https://playwright.dev/python/docs/network),
