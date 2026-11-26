@@ -292,6 +292,23 @@ A real `fetch` response, trimmed:
   crawler and you are responsible for how you use it. Use the [authenticated adapters](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md) and network
   isolation when anyone else can reach it.
 
+## Responsible use
+
+dethrottled is built to read the web on behalf of a person or an agent doing
+research: a handful of searches and the pages they point to, the way someone
+working in a browser would. It is not a bulk crawler.
+
+- **No CAPTCHA solving, proxy networks or paid unblocking services.** The only
+  alternative network route is Tor, and only to the onion services DuckDuckGo
+  and Brave publish for search.
+- **Polite by default.** Requests to the same site are spaced at least 1.5 s
+  apart, a read stops at the first step that works, and a search engine that
+  declines is given a cool-down rather than retried.
+- **Your responsibility.** Follow the terms of the sites you read and the laws
+  that apply to you. Do not use it to overload a site, to collect personal data
+  at scale, or to get past logins or paywalls you are not entitled to use.
+- **Security issues:** see [SECURITY.md](https://github.com/halonyx-io/.github/blob/main/SECURITY.md).
+
 ## Documentation
 
 | Start here | For |

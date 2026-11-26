@@ -150,5 +150,5 @@ Protected database/config backups and rollback images were created before deploy
    a separately operated OpenClaw gateway has loaded.
 
 The raw evidence, frozen task expectations, earlier unsuccessful runs, agent tool
-traces and operational checks are included in [the accompanying archive](evidence.zip).
+traces and operational checks were in the accompanying archive (`evidence.zip`), which held full copies of third-party pages, so it was taken out of the public repository on 26 Nov 2026 and is kept privately.
 Publication of this evidence does not change the measurement limitations above.

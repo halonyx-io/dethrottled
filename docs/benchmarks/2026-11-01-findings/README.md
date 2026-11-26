@@ -7,7 +7,9 @@ The frozen live protocol includes four hostile sources and a normal documentatio
 control. Early sweeps used trusted internal reads; `*-final-live.json` uses
 `public_only=true` and a clean candidate browser with normal production policy.
 Responses vary upstream, so these are observations rather than a causal browser
-bypass-rate estimate. Final diagnostic fields were refined after those sweeps;
+success-rate estimate. The `*-live.json` and `*-final-live.json` reads held full
+copies of third-party pages, so they were taken out of the public repository on
+26 Nov 2026 and are kept privately; `summary.json` keeps their measured outcomes. Final diagnostic fields were refined after those sweeps;
 production checks record the promoted package. No hostile success is inferred
 from a challenge page, HTTP 200, a nonempty response, or a green fingerprint test.
 
@@ -66,7 +68,8 @@ probe uses `evaluations/client_probe.py`; supply a private mode-600 token file a
 never add that file to the evidence bundle.
 
 `summary.json` indexes the measured outcomes. `public-first-attempt.json` preserves
-the busy rollout response; `public-probes.json`, `public-sdk.json` and
-`public-diagnostics.json` preserve successful post-expiry verification plus the
-still-failed hostile read. `public-checks.json` is the assertion checklist;
+the busy rollout response. `public-probes.json` and `public-sdk.json` recorded
+successful post-expiry verification; they held full copies of third-party pages, so
+they were taken out of the public repository on 26 Nov 2026 and are kept privately.
+`public-diagnostics.json` preserves the still-failed hostile read. `public-checks.json` is the assertion checklist;
 `live-v2-status.json` records worker readiness and keyless provider configuration.
