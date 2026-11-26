@@ -16,7 +16,7 @@
 
 dethrottled gives an agent, or your own scripts, the web: it searches several
 engines, reads whatever the results point to (pages, PDFs, spreadsheets, slide
-decks, scans, audio and video), drives a real Chrome when a site insists on one,
+decks, scans, audio and video), opens pages in a real Chrome when they need one,
 and keeps what it read so the next question starts where the last one stopped.
 It runs in Docker on your own hardware, AMD64 or ARM64.
 
@@ -30,11 +30,12 @@ as a success.
 - **Keyless, end to end.** Search, rendering, OCR, speech, embeddings and
   reranking run locally or against public pages. No account, key or paid
   service is needed; metered providers exist only as explicit opt-ins.
-- **Search that keeps working.** When one engine blocks the server, the next one
-  answers by itself, and every result lists the engines that found it. When
-  every engine blocks the server's address, search goes on over Tor.
-- **Reads what simple scrapers can't.** Each read climbs only as far as the page
-  needs: plain HTTP, TLS impersonation, a JavaScript renderer, a real browser.
+- **Search that keeps working.** When one engine is unavailable, the next one
+  answers by itself, and every result lists the engines that found it. As a last
+  fallback, search uses the onion services DuckDuckGo and Brave publish for Tor.
+- **Reads modern pages, not just static HTML.** Each read goes only as far as the
+  page needs: plain HTTP, a browser-compatible HTTPS client, a JavaScript
+  renderer, a real browser.
   Sites with an official API (Stack Exchange, PubMed, GitHub, npm) are read
   through it instead.
 - **Honest results.** `quality`, `warnings`, partial and truncated flags, attempt
@@ -44,16 +45,16 @@ as a success.
   context windows: focused excerpts, token estimates and continuation handles.
 - **It remembers.** Long documents are kept for follow-up reads, public evidence
   goes into a local searchable corpus for 90 days, and the server learns which
-  read steps each site refuses.
+  read steps work for each site.
 
 ### Resilient across every dimension
 
 | What can fail | What dethrottled does about it |
 |---|---|
-| A search engine | Several engines, each rested when it refuses: DuckDuckGo, Yahoo, Bing, Brave, Google, Yandex, Mwmbl |
+| A search engine | Several engines, each given a cool-down when it is unavailable: DuckDuckGo, Yahoo, Bing, Brave, Google, Yandex, Mwmbl |
 | A search index | Five separate indexes: Bing's (behind DuckDuckGo, Yahoo and Bing), Brave's, Google's, Yandex's and Mwmbl's |
-| The server's own address | Direct connections first; Tor for search when every engine refuses this address |
-| A difficult website | Plain HTTP, TLS impersonation, a JavaScript renderer, then a real Chrome |
+| Network reachability | Direct connections first; the engines' official onion services as a last fallback for search |
+| A JavaScript-heavy website | Plain HTTP, a browser-compatible HTTPS client, a JavaScript renderer, then a real Chrome |
 | A page that disappears | Documents kept for follow-up reads, and a local evidence corpus that keeps public evidence for 90 days |
 | Your hardware | The same stack on AMD64 and ARM64 |
 | A paid provider | None needed: no API key, account or subscription anywhere in the default stack |
@@ -109,15 +110,15 @@ dethrottled stack status
 
 ### Search
 
-A search asks DuckDuckGo first. If it refuses, Yahoo's and then Bing's result
-pages are read directly, then the browser tries DuckDuckGo. If all of those
-refuse this server's address, the same search goes over Tor: DuckDuckGo's onion
-service first, then Brave's (its own index). Google in the real browser comes
+A search asks DuckDuckGo first. If it is unavailable, Yahoo's and then Bing's
+result pages are read directly, then the browser tries DuckDuckGo. If none of
+those answers, the same search goes to the onion services the engines publish
+for Tor users: DuckDuckGo's first, then Brave's (its own index). Google in the real browser comes
 last. Alongside that chain:
 
 - **Yahoo's page** runs beside DuckDuckGo. It lists most of the same pages and
   shows their dates, so DuckDuckGo's results pick those dates up. When Yahoo
-  refuses, Bing's dated snippets stand in, and `date_engines` says which date
+  is unavailable, Bing's dated snippets stand in, and `date_engines` says which date
   source answered.
 - **Yandex** (through a bundled SearXNG) and **Mwmbl** add results from indexes
   of their own. One of them follows every three primary results, so they are
@@ -125,13 +126,13 @@ last. Alongside that chain:
 - The menu holds at most fifteen unique results. One page reached under several
   addresses comes back once, keeping everyone's dates and provenance, and
   `engines` lists every engine that found it.
-- **Tor is on by default** and is almost never used: it runs only when every
-  door above has refused, so it costs a small idle `tor` container (about
-  30 MB of memory). A refused or rate-limited circuit is replaced by a fresh
-  one, and a provider that refuses fresh circuits too is rested. Set
+- **The Tor fallback is on by default** and is almost never used: it runs only
+  when every route above is unavailable, so it costs a small idle `tor`
+  container (about 30 MB of memory). It reaches only those onion services, never
+  general sites, and a provider that keeps declining is given a cool-down. Set
   `DETHROTTLED_TOR=0` to switch it off completely (nothing then connects to
   Tor); `/v2/status` shows its state under `components.tor_search`.
-- Google hides its links behind throttled redirects. When a destination cannot
+- Google's result links go through redirect URLs. When a destination cannot
   be resolved it is matched to another engine's copy (marked as inferred) or
   listed under `unresolved`; dethrottled never invents a URL.
 
@@ -149,11 +150,11 @@ exclude or prefer domains.
 ### Read almost anything
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/escalation.svg" alt="A read climbs from plain HTTP to TLS impersonation, a JavaScript renderer and a real browser, assessing the result after every step and returning evidence with its quality, warnings and next steps." width="100%">
+  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/escalation.svg" alt="A read climbs from plain HTTP to a browser-compatible HTTPS client, a JavaScript renderer and a real browser, assessing the result after every step and returning evidence with its quality, warnings and next steps." width="100%">
 </p>
 
 After every attempt the result is assessed. Is there readable text? Is this an
-app shell waiting for JavaScript, a challenge page, an error banner or a teaser?
+app shell waiting for JavaScript, a verification page, an error banner or a teaser?
 A short page with no sign of JavaScript-built content is taken as it is; a
 script shell goes on to the renderer. When a page needs more than rendering, a
 read planner tries the fix it observed: scrolling a feed, expanding collapsed
@@ -270,25 +271,25 @@ A real `fetch` response, trimmed:
 
 ## Honest limits
 
-- Some sites block automated access whatever the client. Those reads fail, and
-  say so.
+- Some sites do not allow automated access. Those reads fail and say so.
 - Search depends on upstream engines, which rate-limit, change their pages and
-  sometimes answer bots with decoys. dethrottled rests an engine that refuses and
-  moves on, but it cannot make an engine answer.
+  sometimes return placeholder results to automated clients. dethrottled gives an
+  unavailable engine a cool-down and moves on.
 - Search over Tor is slower: DuckDuckGo's onion took 2.5 to 10 s a search, and
   shows no dates (a date in a result's URL is still used). Brave's onion took 8
-  to 60 s and hides its result links, so its addresses come from the URL it
+  to 60 s and does not show its result links, so its addresses come from the URL it
   displays and are marked as inferred. A result that shows no address is matched to another
   engine's copy of the same page or listed under `unresolved`, never guessed.
-  Where Tor is blocked, the door reports itself down and searches go on
+  Where Tor is unavailable, the fallback reports itself down and searches go on
   without it.
 - Search dates come from what engines show: a provider's own date where there is
   one, otherwise a lead from the snippet or a date in the page's URL, labelled as
   such. A result with none of those has no date.
 - "Readable" is not "correct". OCR and speech can misread, and a page can be
   wrong. dethrottled reports evidence; it does not verify claims.
-- The fetch ladder does not consult `robots.txt`. You are responsible for how you
-  use it. Use the [authenticated adapters](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md) and network
+- dethrottled reads pages on a person's or agent's behalf, like a browser does,
+  so it does not consult `robots.txt` (a convention for crawlers); it is not a
+  crawler and you are responsible for how you use it. Use the [authenticated adapters](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md) and network
   isolation when anyone else can reach it.
 
 ## Documentation
