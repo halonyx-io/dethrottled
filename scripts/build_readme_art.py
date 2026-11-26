@@ -143,7 +143,7 @@ def hero(fonts):
 
 
 def escalation(fonts):
-    c = Canvas(1280, 760, "How a read escalates: plain HTTP, TLS impersonation, a "
+    c = Canvas(1280, 760, "How a read escalates: plain HTTP, a browser-compatible client, a "
                "JavaScript renderer, then a real browser. The result is assessed after "
                "every step and the read stops at the first step that yields the page.")
     c.text(56, 76, "HOW A READ ESCALATES", size=14, family="hx-inter-semibold",
@@ -155,11 +155,11 @@ def escalation(fonts):
 
     steps = [
         ("01", "Plain HTTP", ["Static pages, PDFs and", "files usually stop here."]),
-        ("02", "TLS impersonation", ["A browser-grade handshake", "for sites that refuse",
-                                     "plain clients."]),
+        ("02", "Browser-compatible", ["The same HTTPS handshake", "a browser makes, for sites",
+                                      "built for browsers."]),
         ("03", "JavaScript render", ["Chrome renders the page,", "waits for text to settle",
                                      "and scrolls endless feeds."]),
-        ("04", "Real browser", ["Headed Chrome clears", "challenges, opens collapsed",
+        ("04", "Real browser", ["Full Chrome loads the page", "as a visitor would, opens",
                                 "sections, waits out loaders."]),
     ]
     width, gap, base = 262, 40, 352
@@ -194,7 +194,7 @@ def escalation(fonts):
 
     c.text(56, 720, "Assessed after every attempt:", size=15, family="hx-inter-semibold")
     x = 292
-    for label in ("readable text?", "app shell?", "challenge page?", "error banner?",
+    for label in ("readable text?", "app shell?", "verification page?", "error banner?",
                   "only a teaser?"):
         x = c.chip(x, 698, label)
     return c.save("escalation.svg", fonts)
