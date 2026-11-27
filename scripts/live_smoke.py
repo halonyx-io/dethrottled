@@ -4,9 +4,11 @@ Run it against a throwaway stack BEFORE deploying, then against the live
 stack after. Unit tests run on fixtures; these cases failed only on the wire
 in 1.10.0 (a 404 behind a Cloudflare check read as ok, then labelled blocked;
 a focus miss swapped the plain read for a browser copy and broke
-if_changed_from), so each one is pinned here.
+if_changed_from), so each one is pinned here, with what the 1.10.1 reviews
+found on the wire (a dead domain called "the page answered", scripted 404s
+titled "not found" sent to the browser).
 
-    python scripts/live_smoke.py --api http://127.0.0.1:8787 --version 1.10.1 \
+    python scripts/live_smoke.py --api http://127.0.0.1:8787 --version 1.11.0 \
         [--mcp http://127.0.0.1:18184] [--rest http://127.0.0.1:18186]
 
 Exits 1 when any check fails. Reads public pages only; sends no credentials.
@@ -63,14 +65,54 @@ def run(api, version, mcp=None, rest=None):
     check("skill hash", status == 200 and hashlib.sha256(raw).hexdigest()
           == headers.get("x-dethrottled-skill-sha256"), status)
     for path in ("/extract", "/search-and-extract"):
-        status, _, raw, _ = call(api, "POST", path, {"url": "https://example.com/"})
-        check("removed " + path, status == 410, raw[:80])
+        status, headers, raw, _ = call(api, "POST", path, {"url": "https://example.com/"})
+        check("removed " + path, status == 410 and headers.get("deprecation")
+              and headers.get("sunset") and "successor-version" in headers.get("link", ""),
+              raw[:80])
+
+    status, _, raw, _ = call(api, "GET", "/v2/changelog?since=1.10.1")
+    body = json.loads(raw) if status == 200 else {}
+    check("changelog since", status == 200
+          and [r["version"] for r in body.get("releases", [])][:1] == [version],
+          [r["version"] for r in body.get("releases", [])])
+    status, _, raw, _ = call(api, "GET", "/v2/capabilities")
+    contracts = json.loads(raw).get("request_contracts", {}) if status == 200 else {}
+    check("route contract digest", len(contracts.get("sha256") or "") == 64,
+          len(contracts.get("routes") or []))
+
+    token = secrets.token_hex(4)
+    row, seconds = fetch(api, urls=["https://dethrottled-smoke-%s.com/" % token])
+    renders = [a.get("reason") for a in row.get("acquisition_attempts", [])
+               if a.get("tier") == "render"]
+    check("dead domain unreachable", row.get("failure_kind") == "unreachable"
+          and not any("allowed_host" in str(r) for r in renders),
+          "%.1fs %s %s" % (seconds, row.get("failure_kind"), renders))
+    row, _ = fetch(api, urls=["http://169.254.169.254/latest/meta-data/"])
+    check("metadata address refused", row.get("failure_kind") == "policy_blocked"
+          and row.get("failure_reason") == "metadata_target_refused"
+          and not row.get("acquisition_attempts"), row.get("failure_reason"))
+    row, _ = fetch(api, urls=["http://127.0.0.1:9/"], public_only=True)
+    check("public-only refusal wording", row.get("failure_kind") == "policy_blocked"
+          and "not a public" in (row.get("warnings") or [""])[0],
+          (row.get("warnings") or [""])[0][:80])
 
     row, seconds = fetch(api, urls=["https://httpbin.org/status/404"], cache_mode="refresh")
     skipped = [a for a in row.get("acquisition_attempts", [])
                if a.get("reason") == "not_found_static_page"]
     check("static 404 skips browser", row.get("failure_kind") == "not_found" and skipped,
+          "%.1fs %s %s" % (seconds, row.get("failure_kind"), [
+              (a.get("tier"), a.get("reason")) for a in row.get("acquisition_attempts", [])]))
+
+    row, seconds = fetch(api, urls=["https://developer.mozilla.org/en-US/docs/Web/"
+                                    "dethrottled-smoke-%s" % token], cache_mode="refresh")
+    skipped = [a for a in row.get("acquisition_attempts", [])
+               if a.get("reason") == "not_found_static_page"]
+    check("titled 404 skips browser", row.get("failure_kind") == "not_found" and skipped,
           "%.1fs %s" % (seconds, row.get("failure_kind")))
+    row, seconds = fetch(api, urls=["https://github.com/dethrottled-smoke-%s/none" % token])
+    check("github API not found", row.get("failure_kind") == "not_found" and any(
+        a.get("reason") == "not_found_by_site_api" for a in row.get("acquisition_attempts", [])),
+        "%.1fs %s" % (seconds, row.get("failure_kind")))
 
     # A fresh path each run, so no cache or waymark from a previous run.
     # Question ids stop well below 9e8 (low ids are real questions).
@@ -102,9 +144,14 @@ def run(api, version, mcp=None, rest=None):
 
     status, _, raw, seconds = call(api, "POST", "/v2/search", {"query": "python 3.13 release"})
     body = json.loads(raw) if status == 200 else {}
-    check("search envelope", status == 200 and body.get("results")
-          and "degraded_by" in body and "date_engines" in body,
-          "%.1fs %d rows" % (seconds, len(body.get("results") or [])))
+    rows = body.get("results") or []
+    check("search envelope", status == 200 and rows
+          and "degraded_by" in body and "date_engines" in body
+          and all("date_agreement" in r for r in rows),
+          "%.1fs %d rows" % (seconds, len(rows)))
+    labelled = [r for r in rows if r.get("date_source") not in (None, "none")
+                and not (r.get("published_at") or r.get("date_hint"))]
+    check("no date label without a date", not labelled, [r.get("url") for r in labelled][:2])
 
     status, _, raw, seconds = call(api, "POST", "/research",
                                    {"question": "what changed in python 3.13", "max_ms": 6000})
@@ -112,6 +159,12 @@ def run(api, version, mcp=None, rest=None):
     check("research max_ms", status == 200 and seconds < 10
           and body.get("summary", {}).get("max_ms") == 6000,
           "%.1fs stopped=%s" % (seconds, body.get("summary", {}).get("stopped")))
+    status, _, raw, seconds = call(api, "POST", "/research",
+                                   {"question": "how do tide tables get calculated"})
+    summary = (json.loads(raw) if status == 200 else {}).get("summary", {})
+    check("research default budget", status == 200 and seconds < 26
+          and summary.get("max_ms") == 20000 and summary.get("max_ms_source") == "default",
+          "%.1fs stopped=%s" % (seconds, summary.get("stopped")))
 
     status, _, raw, _ = call(api, "GET", "/v2/status")
     components = json.loads(raw).get("components", {}) if status == 200 else {}

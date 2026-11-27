@@ -43,14 +43,24 @@ class TargetPolicyError(ValueError):
     """A public-target policy refusal, not a recoverable transport failure."""
 
 
+def _refuse_metadata(url):
+    from .research import metadata_target
+    if metadata_target(url):
+        raise TargetPolicyError("metadata_target_refused")
+
+
 def _get_with_policy(get, url, **kwargs):
     """Validate every redirect target for reads made through a public adapter."""
     from . import adblock
+    from .research import metadata_target, public_url
     if not _READ_OPTIONS.get().get("public_only"):
-        return requests.get_using(get, url, **kwargs)
-    from .research import public_url
+        # Private hosts are allowed here (the operator's own network), but a
+        # redirect hop to a link-local or metadata address never is.
+        return requests.get_using(get, url, hop_check=_refuse_metadata, **kwargs)
     for _ in range(6):
         adblock.check(url)
+        if metadata_target(url):
+            raise TargetPolicyError("metadata_target_refused")
         if not public_url(url):
             raise TargetPolicyError("public_target_required")
         response = get(url, **dict(kwargs, allow_redirects=False))
@@ -422,12 +432,38 @@ def _is_challenge(status: int, headers, body: str) -> bool:
 # 1.10 every 404 went on to the renderer: 4.8 s for httpbin.org/status/404,
 # 5 to 9 s for a list of dead links. 0 restores that.
 NOT_FOUND_RULE = os.environ.get("DETHROTTLED_404_SHELL_RULE", "1") != "0"
+# 1.11: a scripted error page whose title or first heading says "not found"
+# is static too (see _declares_not_found). 0 restores the 1.10 test.
+NOT_FOUND_TITLE_RULE = os.environ.get("DETHROTTLED_404_TITLE_RULE", "1") != "0"
 
 
 def _error_page_is_shell(html: str) -> bool:
     if not html.strip():
         return False  # an empty 404 is just a 404
+    if NOT_FOUND_TITLE_RULE and _declares_not_found(html):
+        return False
     return bool(re.search(r"<script\b", html, re.I)) and len(short_text(html).strip()) < 200
+
+
+# The error page's own title or first heading saying it is a "not found" page.
+# MDN, kubernetes.io and GitHub serve script-heavy 404 pages titled "Page not
+# found", which the shell test above sent to the renderer for the same 404
+# (3.9 s, 1.6 s; Bert's 1.10.1 review: plain 404s "still burn 9.2 s"). An app
+# shell that a browser would fill in carries the app's own title instead (the
+# GitHub Pages SPA example: "Single Page Apps for GitHub Pages").
+_NOT_FOUND_TITLE = re.compile(
+    r"\b404\b|\b410\b|\bnot\s+found\b|\bno\s+longer\s+(?:exists|available)\b"
+    r"|\b(?:page|article|file|resource|repository|item|product)\s+"
+    r"(?:does\s+not|doesn['\u2019]t|no\s+longer)\s+exist", re.I)
+
+
+def _declares_not_found(html: str) -> bool:
+    import html as _html
+    parts = [m.group(1) for m in (
+        re.search(r"<title\b[^>]*>(.*?)</title>", html, re.I | re.S),
+        re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.I | re.S)) if m]
+    text = _html.unescape(re.sub(r"<[^>]+>", " ", " ".join(parts)))[:600]
+    return bool(_NOT_FOUND_TITLE.search(text))
 
 
 def _http_reason(prefix: str, status: int, headers, body: str) -> str:
@@ -525,7 +561,10 @@ def _race_direct(direct, tls):
     done, _ = wait({direct_future, tls_future}, return_when=FIRST_COMPLETED)
     if tls_future in done and direct_future not in done:
         payload, reason, final = tls_future.result()
-        if payload and "challenge" not in reason:
+        # A 404/410 carries only diagnostics: that is not an answer that beats
+        # plain HTTP (1.11; it marked the plain read "silent" and so kept the
+        # 404 rule from applying).
+        if payload and set(payload) - {"_diagnostics"} and "challenge" not in reason:
             return None, None, (payload, reason, final), round(
                 (time.monotonic() - started) * 1000, 2)
     return direct_future.result(), tls_future, None, None
@@ -572,10 +611,14 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
                     break
             response.close()
             final_url = str(getattr(response, "url", None) or url)
-            return "", _http_reason("", response.status_code,
-                                    response.headers,
-                                    error_head.decode(response.encoding or "utf-8",
-                                                      errors="replace")), final_url
+            head = error_head.decode(response.encoding or "utf-8", errors="replace")
+            reason = _http_reason("", response.status_code, response.headers, head)
+            if response.status_code in {404, 410}:
+                # Whether this 404 page is static, as the TLS step records,
+                # for when TLS cannot answer at all (see NOT_FOUND_RULE).
+                return ({"_diagnostics": {"error_page_shell": _error_page_is_shell(head)}},
+                        reason, final_url)
+            return "", reason, final_url
         ctype = response.headers.get("Content-Type", "")
         # Read the first chunk before choosing a parser. A server's header or
         # the URL can lie in either direction: a PDF may be served as HTML, and
@@ -1410,6 +1453,7 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     tls_running = None   # a TLS request the race started, reused by the TLS step
     raced = set()        # steps already answered by the race
     static_not_found = False  # a static 404/410 from direct and TLS (NOT_FOUND_RULE)
+    direct_static_404 = False  # direct's own 404/410 page was static
     site_not_found = False    # the site's own API says the page does not exist
     for name, run in tiers:
         if name in raced:
@@ -1419,6 +1463,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
             # "not found" there means deleted or never existed: the public page
             # is a 404 too. Measured 1.10.1: the browser spent up to 15 s behind
             # Cloudflare to reach the same answer, or never got past the check.
+            # GitHub's repository API (1.11) answers 404 exactly when the
+            # public repository page does: missing or private.
             attempts.append({"tier": name, "outcome": "skipped", "elapsed_ms": 0,
                              "reason": "not_found_by_site_api"})
             reasons.append("%s:skipped_not_found" % name)
@@ -1493,12 +1539,24 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         diagnostics = (payload.pop("_diagnostics", None) or {}
                        if isinstance(payload, dict) else {})
         if (name.startswith("api:") and not payload
-                and re.search(r"_(?:question|answer)_not_found$", str(reason or ""))):
+                and re.search(r"_(?:question|answer|repo)_not_found$", str(reason or ""))):
             site_not_found = True
+        if (name == "direct" and reason in {"http_404", "http_410"}
+                and diagnostics.get("error_page_shell") is False):
+            direct_static_404 = True
         if (NOT_FOUND_RULE and name == "tls" and reason in {"tls_http_404", "tls_http_410"}
                 and "error_page_shell" in diagnostics and not diagnostics["error_page_shell"]
                 and all(re.fullmatch(r"(?:tls_)?http_(?:404|410)", str(a.get("reason") or ""))
                         or a.get("tier") != "direct" for a in attempts)):
+            static_not_found = True
+        # Plain HTTP got a static 404 and TLS got no answer at all (timed out
+        # or could not connect): nothing contradicts the 404, so the renderer
+        # is not asked either (1.11; httpbin's TLS timed out and the read went
+        # on to the browser for 12 s, the case behind "plain 404s still burn
+        # 9.2 s").
+        if (NOT_FOUND_RULE and name == "tls" and direct_static_404 and not payload
+                and re.fullmatch(r"tls_(?:Timeout|ConnectTimeout|ReadTimeout|"
+                                 r"ConnectionError|tls_timeout|timeout)", str(reason or ""))):
             static_not_found = True
         attempt = {"tier": name, "reason": reason, "outcome": "response" if payload else "failed",
                    "elapsed_ms": round((time.monotonic() - attempt_started) * 1000, 2)}
@@ -1514,7 +1572,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
                            observed_at=datetime.now(timezone.utc).isoformat())
         attempts.append(attempt)
         if (reason.startswith('adblock_blocked:')
-                or reason in {"public_target_required", "redirect_target_not_public"}):
+                or reason in {"public_target_required", "redirect_target_not_public",
+                              "metadata_target_refused"}):
             attempt['outcome'] = 'policy_blocked'
             return {"ok": False, "text": "", "url": final, "tier": name, "extractor": None,
                     "title": "", "published": "", "chars": 0, "cached": False,
@@ -2003,11 +2062,17 @@ def fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAULT
                    source_sink=source_sink, admission_key=admission_key)
     token = _READ_OPTIONS.set(options)
     try:
+        from .research import metadata_target
+        if metadata_target(url):
+            return {"ok": False, "text": "", "reason": "metadata_target_refused",
+                    "cached": False, "tier": None}
         if options.get("public_only"):
-            from .research import public_url
+            from .research import public_url, unresolvable
             if not public_url(url):
-                return {"ok": False, "text": "", "reason": "public_target_required",
-                        "cached": False, "tier": None}
+                # A dead domain fails the public check too; say which it is.
+                return {"ok": False, "text": "", "cached": False, "tier": None,
+                        "reason": ("name_not_resolved" if unresolvable(url)
+                                   else "public_target_required")}
         result = _fetch_and_extract(url, max_chars=max_chars, timeout=timeout, cache=cache,
                                     allow_render=allow_render, render_first=render_first,
                                     allow_ocr=allow_ocr, page_budget=page_budget,

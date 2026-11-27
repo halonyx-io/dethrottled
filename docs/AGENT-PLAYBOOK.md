@@ -28,7 +28,7 @@ token has its own, so a page read on the raw API is `unknown` to MCP's
 | URL already known | `fetch`, usually with `focus` | Inspect quality, retained document and recovery actions |
 | Need source choices | `search` | Read the promising candidates; refine around missing facts |
 | Need sources read immediately | `search_and_fetch` | Inspect each read independently |
-| Multi-source question | `research` | Inspect coverage/facets, clean/partial sources and unread candidates; `max_ms` bounds the call (`summary.stopped: time_budget`, the rest under `unread`) |
+| Multi-source question | `research` | Inspect coverage/facets, clean/partial sources and unread candidates; the call is bounded by the server's default budget (20 s) or your `max_ms` (`0`: none), with `summary.stopped: time_budget` and the rest under `unread` |
 | One site's bounded collection | `crawl_site` | Inspect frontier/failures; continue deliberately within scope |
 | Long or previously read document | `read_document`, `inspect_document` | Request offsets, page/row ranges or source images |
 | Interaction, export, application data | `drive` | Reuse session; snapshot/read state before acting |
@@ -117,8 +117,11 @@ Search rows also carry `source_type` (`docs`, `paper`, `repo`, `forum`,
 `reference`, `news`, `blog`, `other`), `fetch_relevance` (`high`, `medium`,
 `low`), `snippet_tokens`, `date_source` (`structured`, `snippet`, `none`) and
 `published_age_days`. A relative snippet date carries `date_hint.resolved`,
-`precision` and `observed_at`; an impossible or contradicted date appears under
-`date_hint_rejected`. A row merged from copies of the same page at other
+`precision` and `observed_at`; an impossible, unreadable or contradicted date
+appears under `date_hint_rejected`, and the row's `date_source` is then `none`.
+`date_agreement` says how many of the engines that returned the row dated it
+and how many of those agree with the date shown (`engines_with_date`,
+`agreeing`); cite a `1 of 1` date as one engine's. A row merged from copies of the same page at other
 addresses lists them under `duplicates`. They also expose `engines_consensus` and
 `consensus_score`; `DETHROTTLED_SEARCH_FANOUT=1` adds `fanout_queries`.
 The first row and `/v2/search` carry `dated_results`, `date_coverage`,
@@ -213,12 +216,15 @@ not a request to fill every budget. See [limits](LIMITS.md).
 - `quality=ok` means extraction succeeded. It does not mean the answer is true,
   complete, current or relevant. `thin` retains short HTML evidence; `suspect`
   retains possible mixed-content pollution; `failed` records an unsuccessful read,
-  with `failure_kind` (`not_found`, `blocked`, `timeout`, `renderer_unavailable`,
-  `policy_blocked`, `unreadable`, `internal_error`) and a first `warnings` entry
-  explaining it. Reads climb direct, TLS, the renderer and the headed browser; a
+  with `failure_kind` (`not_found`, `blocked`, `timeout`, `unreachable`,
+  `renderer_unavailable`, `policy_blocked`, `unreadable`, `internal_error`) and a
+  first `warnings` entry explaining it. `unreachable` is a host that never
+  answered (name not resolved, connection refused); `policy_blocked` with no
+  attempts is a target refused before any request (not public on a public-only
+  read, or link-local and metadata addresses, which are never read). Reads climb direct, TLS, the renderer and the headed browser; a
   401/403 or challenge goes on to the next step. A 404/410 ends the read: after
-  direct and TLS when the error page is a plain "not found", after the renderer
-  when it looks like a JavaScript app, and a headed browser's 404 is a failure,
+  direct and TLS when the error page is a plain "not found" or is titled as one,
+  after the renderer when it looks like a JavaScript app, and a headed browser's 404 is a failure,
   never content. Search for the page's current address instead.
   A `gate_page:login|paywall|access_denied|maintenance` warning means the page is
   a wall rather than the requested content, even when it contains long prose.
@@ -321,7 +327,10 @@ A minimal observation request:
 ## Endpoint and tool map
 
 These are core routes. `/extract` and `/search-and-extract` were removed in 1.10
-and answer 410 with the route to use. Public REST has its own allowlist; the generated references
+and answer 410 with the route to use and `Deprecation`, `Sunset` and `Link`
+headers. `GET /v2/changelog` with `since` set to a version (MCP resource
+`dethrottled://changelog`) lists what changed after the version a client was
+written against, with a `breaking` flag per change. Public REST has its own allowlist; the generated references
 and connected server control which fields are supported. Framework `/docs` and
 `/openapi.json` are separate from the application route table.
 
@@ -354,6 +363,7 @@ and connected server control which fields are supported. Framework `/docs` and
 | `GET /ready` | `ready` |
 | `GET /v2/capabilities` | `capabilities` |
 | `GET /skill` | MCP resource `dethrottled://skill`: the skill this build ships (sha256 in `X-Dethrottled-Skill-Sha256` and `skill_sha256`) |
+| `GET /v2/changelog` | MCP resource `dethrottled://changelog`: what changed in each release, `since` a version, with `breaking` per change |
 | `GET /v2/status` | `status` |
 | `GET /stats` | `stats` |
 | `GET /health` | HTTP identity/liveness; MCP initialization and local adapter health expose separate identity |
@@ -408,7 +418,10 @@ acquisition while retaining existing public-target security.
 ## Avoid parameter guessing and false empty results
 
 Use `capabilities.request_contracts` for HTTP methods and required fields, then
-OpenAPI for constraints. Research uses `question`, search `query`, corpus GET `q`,
+OpenAPI for constraints. Record the routes a client uses once (`dethrottled routes
+record --file routes.json --only "POST /fetch"`) and run `dethrottled routes
+check --file routes.json` at start-up: it exits 1 and names the change when a
+recorded route is gone, lost a field or now requires one. Research uses `question`, search `query`, corpus GET `q`,
 fetch/crawl/job submission `urls`, document reads `document_id` and job polling
 `job_id`. MCP tool schemas can use different names. Do not invent aliases.
 

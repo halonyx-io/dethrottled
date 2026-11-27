@@ -206,3 +206,73 @@ def test_error_page_shell_detection():
             + "</p><script>track()</script></body></html>")
     assert not f._error_page_is_shell(page)
     assert not f._error_page_is_shell("")
+
+
+@pytest.mark.parametrize("direct_shell,tls_reason,expected", [
+    # 1.11: plain HTTP's static 404 stands when TLS gets no answer at all.
+    (False, "tls_Timeout", ["direct", "tls"]),
+    (False, "tls_ConnectionError", ["direct", "tls"]),
+    # A shell-like 404, or TLS answering something else, still asks the browser.
+    (True, "tls_Timeout", ["direct", "tls", "render"]),
+    (False, "tls_http_403", ["direct", "tls", "render"]),
+    (False, "tls_challenge_detected", ["direct", "tls", "render"]),
+])
+def test_a_static_plain_404_stands_when_tls_cannot_answer(monkeypatch, direct_shell,
+                                                         tls_reason, expected):
+    """httpbin's TLS read timed out on 27 Nov and the read went on to the browser
+    for 12 s to learn the same 404."""
+    monkeypatch.setattr(f, "NOT_FOUND_RULE", True)
+    order = []
+
+    def step(name, out):
+        def run(url, *a, **k):
+            order.append(name)
+            return out(url)
+        return run
+    monkeypatch.setattr(f, "_tier_direct", step("direct", lambda u: (
+        {"_diagnostics": {"error_page_shell": direct_shell}}, "http_404", u)))
+    monkeypatch.setattr(f, "_tier_tls", step("tls", lambda u: ({}, tls_reason, u)))
+    monkeypatch.setattr(f, "_tier_render",
+                        step("render", lambda u: ({}, "render_target_http_404", u)))
+    result = f.fetch_and_extract("https://gone-%s.example.com/x" % len(order), max_chars=5000)
+    assert order == expected and not result["ok"]
+
+
+def test_a_tls_404_does_not_win_the_race_against_silent_plain_http(monkeypatch):
+    """A 404's diagnostics-only payload is not an answer: before 1.11 it won,
+    marking plain HTTP "silent" and keeping the 404 rule from applying."""
+    import threading
+    release = threading.Event()
+
+    def direct():
+        release.wait(5)
+        return {"_diagnostics": {"error_page_shell": False}}, "http_404", "https://x.example/"
+
+    def tls():
+        return {"_diagnostics": {"error_page_shell": False}}, "tls_http_404", "https://x.example/"
+
+    monkeypatch.setattr(f, "TLS_HEDGE_SECONDS", 0.05)
+    timer = threading.Timer(0.3, release.set)
+    timer.start()
+    direct_result, tls_future, tls_won, _ = f._race_direct(direct, tls)
+    timer.join()
+    assert tls_won is None and direct_result[1] == "http_404"
+    assert tls_future is not None and tls_future.result()[1] == "tls_http_404"
+
+
+def test_the_plain_read_reports_whether_its_404_page_is_static():
+    class Response:
+        status_code, encoding, url = 404, "utf-8", "https://x.example/gone"
+
+        def __init__(self):
+            self.headers = {"Content-Type": "text/html"}
+
+        def iter_content(self, size):
+            yield b"<title>Page not found</title><script src=/a.js></script>"
+
+        def close(self):
+            pass
+
+    payload, reason, _ = f._tier_direct_once("https://x.example/gone", 5,
+                                             get=lambda *a, **k: Response())
+    assert reason == "http_404" and payload == {"_diagnostics": {"error_page_shell": False}}

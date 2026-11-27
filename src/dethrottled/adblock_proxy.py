@@ -47,6 +47,17 @@ async def _public_connect(host, port):
     raise error or OSError("network_policy:no_address")
 
 
+def _connect_failure(exc) -> str:
+    """The reason a destination could not be reached, for the gate's events."""
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+        return "target_timeout"  # a timeout, not proof the host is gone
+    if isinstance(exc, socket.gaierror) or "no_address" in str(exc):
+        return "target_unreachable:dns"
+    if isinstance(exc, ConnectionRefusedError):
+        return "target_unreachable:refused"
+    return "target_unreachable:" + type(exc).__name__
+
+
 class Gate:
     def __init__(self, upstream=None, *, connector=None):
         self.connector = connector
@@ -161,6 +172,23 @@ class Gate:
                         }
                     )
                     await self.reply(writer, "403 Forbidden", str(exc))
+                    return
+                except (OSError, asyncio.TimeoutError) as exc:
+                    # The destination itself failed: no such name, refused,
+                    # unreachable or silent. Recorded so the renderer can say
+                    # so; before 1.11 a dead host's render reported whatever
+                    # unrelated connection the gate had refused last.
+                    if self.connector is None:
+                        raise
+                    self.events.append(
+                        {
+                            "kind": "connect_error",
+                            "domain": host,
+                            "reason": _connect_failure(exc),
+                            "at": time.monotonic(),
+                        }
+                    )
+                    await self.reply(writer, "502 Bad Gateway", "target_unreachable")
                     return
                 self.writers.add(remote)
                 if connect:

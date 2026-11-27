@@ -55,8 +55,12 @@ then conditional reuse of the headed browser. Rendering restrictions override
 automatic escalation. Requested URLs are not forwarded to a hosted-reader service.
 Challenges and nearly empty script/iframe shells can reach the headed tier
 without a caller knowing its expert flag. A 404/410 from both direct and TLS ends
-the read there when the error page is a static "not found"; only one that looks
-like a JavaScript app shell goes on to rendering (`DETHROTTLED_404_SHELL_RULE`).
+the read there when the error page is a static "not found", or (1.11) is titled
+as one however scripted it is (a static plain 404 is enough when TLS gets no
+answer at all); only one that looks like a JavaScript app shell
+goes on to rendering (`DETHROTTLED_404_SHELL_RULE`, `DETHROTTLED_404_TITLE_RULE`).
+A link-local or cloud-metadata destination is refused before any tier, and at
+every redirect hop, on every read (`metadata_target_refused`).
 A one-slot fair queue preserves competing reads; caller/exact-host/policy-scoped
 sessions retain clearance.
 
@@ -68,9 +72,14 @@ content: a headed navigation that answers 404/410 is a failed read
 (`headed_target_http_404`), not the site's "page not found" text. That holds after
 a challenge clears too: the vendor reloads the page, so the check uses the status
 of the document actually read, not the first navigation's. When a site's own API
-reader (Stack Exchange) says the question or answer does not exist, the read ends
-there as `not_found` (`not_found_by_site_api` on the skipped tiers): the API returns
-migrated and closed questions, so "not found" means deleted or never existed. Cookies are not promoted into the TLS tier or shared between callers.
+reader (Stack Exchange, or since 1.11 GitHub's repository API) says the question,
+answer or repository does not exist, the read ends there as `not_found`
+(`not_found_by_site_api` on the skipped tiers): the Stack Exchange API returns
+migrated and closed questions, so "not found" means deleted or never existed, and
+GitHub's answers 404 exactly when the public repository page does. A Stack
+Exchange id over 2^31-1 cannot exist and is not asked about. A render that
+fails because the host never answered reports why (`target_unreachable:dns`,
+`:refused`), not an unrelated connection the browser's gate refused. Cookies are not promoted into the TLS tier or shared between callers.
 
 Reliable byte signatures precede MIME/URL hints for documents. HTML uses the
 trafilatura/resiliparse/selectolax cascade. Structured readers preserve page/row

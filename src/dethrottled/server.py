@@ -58,7 +58,7 @@ from concurrent.futures import FIRST_COMPLETED, wait
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 
 # Read from the package, never restated here.
@@ -290,6 +290,9 @@ def _attempts(meta: dict) -> list:
 
 
 def _search_row(row: dict, meta: dict, index: int) -> dict:
+    dates = signals.search_date_fields(row)
+    shown = dates.get("published_at") or (dates.get("date_hint") or {}).get(
+        "resolved") or (dates.get("date_hint") or {}).get("value") or ""
     return {
         "url": row.get("url", ""),
         "title": row.get("title", ""),
@@ -298,8 +301,9 @@ def _search_row(row: dict, meta: dict, index: int) -> dict:
             (row.get("title", "") + " " + row.get("snippet", "")).strip()
         ),
         "publishedDate": row.get("publishedDate") or None,
-        **signals.search_date_fields(row),
+        **dates,
         "date_source": row.get("date_source", "none"),
+        "date_agreement": signals.date_agreement(row, shown),
         # The caller's retained document that dated this row (1.10).
         **({"date_from_document": row["date_from_document"]}
            if row.get("date_from_document") else {}),
@@ -700,12 +704,17 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
     if result.get("policy_blocked"):
         return "policy_blocked", ("policy_blocked: this read was stopped by dethrottled's own "
                                   "%s policy, not by the site." % result["policy_blocked"])
+    # Refused before any request left (1.11; these were "unreadable: the page
+    # answered", though nothing was asked).
+    refusal = str(result.get("reason") or "")
+    if refusal in _TARGET_REFUSALS:
+        return "policy_blocked", _TARGET_REFUSALS[refusal]
     if result.get("waymark_wall"):
         return "blocked", ("blocked: this site has refused every recent read (known wall); "
                            "the read was skipped and is retried automatically later.")
     if any(a.get("reason") == "not_found_by_site_api" for a in attempts):
         return "not_found", ("not_found: the site's own API says this page does not exist "
-                             "(deleted, or never existed); the other tiers were skipped. "
+                             "(deleted, private, or never existed); the other tiers were skipped. "
                              "Search for its current address.")
     if statuses and statuses <= {404, 410}:
         # "Including a real browser" only when a browser actually got the 404,
@@ -737,10 +746,45 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
     if result.get("renderer_unavailable") or "render_busy" in reasons:
         return "renderer_unavailable", ("renderer_unavailable: this read needed the JavaScript "
                                         "renderer, which was busy or down. Retry shortly.")
+    # No tier got an HTTP answer, and at least one says why: the name does not
+    # resolve or the host refused the connection (1.11; a dead domain was
+    # "unreadable: the page answered", Bert's 1.10.1 review).
+    if refusal == "name_not_resolved":
+        return "unreachable", ("unreachable: the site never answered (its name does not "
+                               "resolve); nothing was requested. Check the address; the "
+                               "site may be gone.")
+    if not statuses and _UNREACHABLE.search(reasons):
+        dns = bool(re.search(r"dns|name_not_resolved|unreachable:dns|no_address", reasons))
+        return "unreachable", ("unreachable: the site never answered (%s) on any tier tried. "
+                               "Check the address; the site may be down or gone."
+                               % ("its name does not resolve" if dns
+                                  else "the connection was refused or failed"))
     if "timeout" in reasons or "timed out" in reasons:
         return "timeout", "timeout: the page did not answer in time on the tiers tried."
     return "unreadable", ("unreadable: the page answered but no readable text was extracted "
                           "on any tier tried.")
+
+
+# Reads refused by target policy before any request was made (fetch.py).
+_TARGET_REFUSALS = {
+    "public_target_required": (
+        "policy_blocked: this address is not a public internet address (private, loopback, "
+        "link-local or an internal name), and this read is limited to public targets. "
+        "Nothing was requested."),
+    "redirect_target_not_public": (
+        "policy_blocked: the page redirected to an address that is not a public internet "
+        "address, and this read is limited to public targets. The redirect was not followed."),
+    "metadata_target_refused": (
+        "policy_blocked: this address is link-local or a cloud metadata service, which "
+        "dethrottled never reads (DETHROTTLED_ALLOW_LINK_LOCAL=1 allows it on a trusted "
+        "server). Nothing was requested."),
+}
+# Connection failures that mean the host never answered at all. Timeouts are
+# their own kind; a policy refusal is never one of these.
+_UNREACHABLE = re.compile(
+    r"\bconnectionerror\b|tls_connectionerror|dnserror|connecterror|newconnectionerror"
+    r"|name_not_resolved|err_name|err_connection_refused|err_address_unreachable"
+    r"|err_connection_failed|target_unreachable|network_policy:no_address")
 
 
 def _health_word(report: dict) -> str:
@@ -838,6 +882,16 @@ def skill_document() -> tuple[str, str]:
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     _SKILL_CACHE.update(text=text, sha256=digest)
     return text, digest
+
+
+@app.get("/v2/changelog")
+def v2_changelog(since: str = Query(default="", max_length=20, pattern=r"^(\d+\.\d+\.\d+)?$")):
+    """What changed in each release, newest first; `since` keeps the later ones (1.11)."""
+    from . import changelog
+    releases = changelog.since(since)
+    return {"version": VERSION, "since": since or None, "releases": releases,
+            "breaking": [dict(change, version=release["version"]) for release in releases
+                         for change in release["changes"] if change["breaking"]]}
 
 
 @app.get("/skill")
@@ -1297,10 +1351,21 @@ def _queue_corpus(rows, background=None, *, namespace="local"):
 _REMOVED_ROUTES = {"/extract": "/fetch", "/search-and-extract": "/search-and-fetch"}
 
 
+# RFC 9745 Deprecation (deprecated in 1.9.5, 18 Nov 2026) and RFC 8594 Sunset
+# (removed in 1.10.0, 26 Nov 2026), so a client can detect the change from the
+# headers alone (1.11, Nyx's 1.10.1 review).
+REMOVED_ROUTE_HEADERS = {"Deprecation": "@1794960000",
+                         "Sunset": "Thu, 26 Nov 2026 00:00:00 GMT"}
+
+
 def _removed(path: str):
     def gone():
-        return JSONResponse({"error": "route_removed", "removed_in": "1.10.0",
-                             "use": _REMOVED_ROUTES[path]}, status_code=410)
+        return JSONResponse({"error": "route_removed", "deprecated_in": "1.9.5",
+                             "removed_in": "1.10.0", "use": _REMOVED_ROUTES[path],
+                             "changelog": "/v2/changelog"}, status_code=410,
+                            headers={**REMOVED_ROUTE_HEADERS, "Link": (
+                                '<%s>; rel="successor-version", '
+                                '</v2/changelog>; rel="deprecation"' % _REMOVED_ROUTES[path])})
     app.add_api_route(path, gone, methods=["POST"], include_in_schema=False)
 
 
@@ -1957,6 +2022,9 @@ def search_and_fetch(body: SearchFetchBody, background: BackgroundTasks):
 
 
 _RESEARCH_REQUESTS = threading.BoundedSemaphore(2)
+# The research budget a call gets when it sets no max_ms (1.11). 0 turns the
+# default off (no overall limit, as before 1.11).
+RESEARCH_DEFAULT_MAX_MS = max(0, int(os.environ.get("DETHROTTLED_RESEARCH_MAX_MS", "20000")))
 
 
 RESEARCH_SPARE_READS = max(0, int(os.environ.get("DETHROTTLED_RESEARCH_SPARE_READS", "1")))
@@ -1995,7 +2063,10 @@ def research(body: ResearchBody, background: BackgroundTasks):
                             "outcome": "indeterminate", "degraded": True,
                             "error": type(exc).__name__}
 
-        deadline = started + body.max_ms / 1000 if body.max_ms else None
+        # Unset means the default budget (1.11; it was no limit, and an
+        # uncapped call measured 48 s); 0 asks for no overall limit.
+        budget = RESEARCH_DEFAULT_MAX_MS if body.max_ms is None else body.max_ms
+        deadline = started + budget / 1000 if budget else None
 
         def left():
             return None if deadline is None else max(0.0, deadline - time.monotonic())
@@ -2202,7 +2273,8 @@ def research(body: ResearchBody, background: BackgroundTasks):
                             "attempted": len(sources) + len(skipped),
                             "deduplication": dedupe_counts,
                             "elapsed_ms": int((time.monotonic() - started) * 1000),
-                            "max_ms": body.max_ms,
+                            "max_ms": budget or None,
+                            "max_ms_source": "default" if body.max_ms is None else "caller",
                             "stopped": stopped or ("time_budget" if any(
                                 t.get("outcome") == "deadline" for t in telemetry) else None),
                             "model_used": False}}

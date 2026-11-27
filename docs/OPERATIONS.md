@@ -215,6 +215,17 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
+For 1.11.0, rebuild the API, adapter and browser-worker (`dnb`) images; keep all
+volumes. Two defaults change what callers see. A research call with no `max_ms`
+now stops after 20 s (`DETHROTTLED_RESEARCH_MAX_MS`; `0` restores no limit), and
+a read of a link-local or cloud-metadata address is refused on every route,
+loopback included (`DETHROTTLED_ALLOW_LINK_LOCAL=1` lifts it). Failed reads gain
+`failure_kind: unreachable`: scripts that treated `unreadable` as "host down"
+should look for it. `dnb` must be rebuilt for renders of a dead host to report
+the host's own failure. `GET /v2/changelog` lists every change by release, and
+`dethrottled routes check` lets a client fail at start-up when a route it uses
+changed. Run `scripts/live_smoke.py` on a throwaway stack before deploying.
+
 For 1.10.1, rebuild the API, adapter and browser-worker (`dnb`) images; keep all
 volumes. It fixes what the first live run of 1.10.0 found: a 404 page behind a
 Cloudflare check read as content (the worker now reports the status of the

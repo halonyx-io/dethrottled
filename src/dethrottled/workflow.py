@@ -161,7 +161,8 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
                                'cannot override it.'}
     if (row.get('policy_blocked') == 'network'
             or row.get('failure_reason') in {
-                'invalid_url', 'public_target_required', 'redirect_target_not_public'}):
+                'invalid_url', 'public_target_required', 'redirect_target_not_public',
+                'metadata_target_refused'}):
         return {'state': 'target_refused', 'answer_verified': False, 'source_complete': False,
                 'response_truncated': False, 'source_bytes_retained': False,
                 'source_bytes_reacquirable': False, 'next_actions': [],

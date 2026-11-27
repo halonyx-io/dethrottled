@@ -156,6 +156,22 @@ def _merge_dates(survivor: dict, duplicate: dict) -> None:
                 survivor[key] = duplicate[key]
 
 
+def date_votes(row: dict) -> list:
+    """The dates engines gave for this row: [{"engine", "date"}] (1.11).
+
+    Only dates an engine supplied (its own date field or its snippet), never
+    one read from the URL or the Archive: those are the same for every engine
+    and would count one fact several times.
+    """
+    if "date_votes" in row:
+        return [dict(vote) for vote in row["date_votes"]]
+    value, source = signals.date_provenance(row)
+    when = signals.parse_date(value) if source in {"structured", "snippet"} else None
+    if when is None:
+        return []
+    return [{"engine": _provider(row) or "unknown", "date": when.date().isoformat()}]
+
+
 def _provider(row: dict) -> str:
     for entry in row.get("discovery") or []:
         if entry.get("provider"):
@@ -172,6 +188,11 @@ def merge_into(survivor: dict, duplicate: dict, reason: str = "same_url", *,
     duplicate at a different address is listed under `duplicates` (bounded).
     `provenance=False` skips the `discovery` union for compact row shapes.
     """
+    if "date_votes" not in survivor:
+        survivor["date_votes"] = date_votes(survivor)
+    for vote in date_votes(duplicate):
+        if vote not in survivor["date_votes"]:
+            survivor["date_votes"].append(vote)
     _merge_dates(survivor, duplicate)
     if not (survivor.get("snippet") or "").strip() and (duplicate.get("snippet") or "").strip():
         survivor["snippet"] = duplicate["snippet"]

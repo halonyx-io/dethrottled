@@ -37,6 +37,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `POST /v1/dpr/jobs/retry` | BatchRetryBody | — |
 | `POST /v1/dpr/resolve` | ResolveQueryBody | — |
 | `GET /v2/capabilities` | — | — |
+| `GET /v2/changelog` | — | since |
 | `POST /v2/search` | SearchBody | — |
 | `GET /v2/status` | — | — |
 
@@ -50,6 +51,12 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `mode` | "auto", "semantic", "lexical", "hybrid" | "auto" |  |
 | `domains` | string | "" |  |
 | `support` | "standard", "broad" | "standard" |  |
+
+## GET /v2/changelog
+
+| Query field | Type/choices | Required/default | Bounds |
+|---|---|---|---|
+| `since` | string | "" | maxLength=20; pattern=^(\d+\.\d+\.\d+)?$ |
 
 ## BatchBody
 
@@ -257,7 +264,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `categories` | string | "" |  |
 | `response_format` | "detailed", "concise" | "detailed" |  |
 | `evidence_namespace` | string | "local" | maxLength=100 |
-| `max_ms` | integer or null | factory/default; see runtime schema | minimum=1000.0; maximum=600000.0 |
+| `max_ms` | integer or null | factory/default; see runtime schema | minimum=0.0; maximum=600000.0 |
 
 ## ResolveQueryBody
 

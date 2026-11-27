@@ -104,12 +104,17 @@ logged; a mismatch does not itself shut down the bridge.
 Matching version strings alone do not prove matching source or usable reads.
 Verify backend capabilities, then perform an authenticated MCP initialization,
 `tools/list` and a small search/read through the public proxy. Also confirm that
-missing/revoked bearers and private-target requests are rejected. The REST
+missing/revoked bearers and private-target requests are rejected (REST: 400
+`public HTTP(S) URLs required`; MCP: a tool error saying the same). Since 1.11 a
+URL whose name does not resolve is told apart: REST answers 400 `host does not
+resolve` with the `urls`, and MCP's error says `host does not resolve`. The REST
 adapter's own `/health` is a liveness response, not a backend-version check.
 `GET /skill` through the REST gateway (bearer required) and the MCP resource
 `dethrottled://skill` return the skill the running API ships, with its sha256.
 `/extract` and `/search-and-extract` were removed in 1.10; the gateway answers
-them with 410 and the route to use.
+them with 410, the route to use and the same `Deprecation`, `Sunset` and `Link`
+headers as the API. `GET /v2/changelog` (bearer required) and the MCP resource
+`dethrottled://changelog` list what changed in each release.
 Every response from either adapter, its own ones included (MCP traffic, `/health`,
 refusals), carries `X-Dethrottled-Version` (the API build behind it, rechecked at
 most every ten seconds; the adapter's own build if the API has not answered) and

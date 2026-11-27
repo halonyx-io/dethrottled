@@ -56,6 +56,7 @@ GET_PATHS = {
     '/skill',
     '/stats',
     '/v2/capabilities',
+    '/v2/changelog',
     '/v2/status',
 }
 FETCH_PATHS = {'/jobs/fetch', '/fetch', '/extract-with-links'}
@@ -124,6 +125,26 @@ def public_url(value: str) -> bool:
             type=socket.SOCK_STREAM)
         return bool(addresses) and all(
             ipaddress.ip_address(row[4][0]).is_global for row in addresses)
+    except (ValueError, OSError, UnicodeError):
+        return False
+
+
+def unresolvable(value: str) -> bool:
+    """A public-looking URL whose name does not resolve: a dead domain (1.11)."""
+    try:
+        parsed = urlsplit(value)
+        hostname = (parsed.hostname or '').rstrip('.').lower()
+        if parsed.scheme not in {'http', 'https'} or not hostname:
+            return False
+        try:
+            ipaddress.ip_address(hostname)
+            return False
+        except ValueError:
+            pass
+        socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+        return False
+    except socket.gaierror:
+        return True
     except (ValueError, OSError, UnicodeError):
         return False
 
@@ -251,8 +272,15 @@ async def dispatch(path: str, request: Request):
                 return JSONResponse({'error': 'invalid query'}, status_code=400)
         return await upstream('GET', route, params=list(request.query_params.multi_items()))
     if route in REMOVED_PATHS:
-        return JSONResponse({'error': 'route_removed', 'removed_in': '1.10.0',
-                             'use': REMOVED_PATHS[route]}, status_code=410)
+        # The same body and RFC 9745/8594 headers as the API (1.11).
+        return JSONResponse({'error': 'route_removed', 'deprecated_in': '1.9.5',
+                             'removed_in': '1.10.0', 'use': REMOVED_PATHS[route],
+                             'changelog': '/v2/changelog'}, status_code=410,
+                            headers={'Deprecation': '@1794960000',
+                                     'Sunset': 'Thu, 26 Nov 2026 00:00:00 GMT',
+                                     'Link': ('<%s>; rel="successor-version", '
+                                              '</v2/changelog>; rel="deprecation"'
+                                              % REMOVED_PATHS[route])})
     if route not in POST_PATHS:
         return JSONResponse({'error': 'not found'}, status_code=404)
     body = await request.body()
@@ -287,7 +315,8 @@ async def dispatch(path: str, request: Request):
             if (type(sources) is not int or not 1 <= sources <= 20 or
                     type(chars) is not int or not 500 <= chars <= 120000 or
                     (budget is not None and (type(budget) is not int
-                                             or not 1000 <= budget <= 600000))):
+                                             or not (budget == 0
+                                                     or 1000 <= budget <= 600000)))):
                 return JSONResponse({'error': 'invalid research limits'}, status_code=400)
     elif route in FETCH_PATHS | {'/site/crawl'}:
         if 'urls' not in payload and isinstance(payload.get('url'), str):
@@ -297,7 +326,13 @@ async def dispatch(path: str, request: Request):
         urls = payload.get('urls')
         if not isinstance(urls, list) or not 1 <= len(urls) <= MAX_URLS:
             return JSONResponse({'error': 'invalid URLs'}, status_code=400)
-        if any(not isinstance(url, str) or len(url) > 2048 or not public_url(url) for url in urls):
+        refused = [url for url in urls
+                   if not isinstance(url, str) or len(url) > 2048 or not public_url(url)]
+        if refused:
+            # A dead domain is not a private address: say which (1.11).
+            if all(isinstance(url, str) and unresolvable(url) for url in refused):
+                return JSONResponse({'error': 'host does not resolve',
+                                     'urls': refused[:MAX_URLS]}, status_code=400)
             return JSONResponse({'error': 'public HTTP(S) URLs required'}, status_code=400)
     elif route == '/drive':
         payload = dict(payload, public_only=True, evidence_namespace=namespace)

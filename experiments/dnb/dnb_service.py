@@ -634,8 +634,7 @@ async def _crawl(body: CrawlRequest, request: Request = None):
             if navigation["access"]["status"] in {"challenge", "login_required"}:
                 result.update(success=False, error_message=navigation["access"]["reason"])
             if status and status >= 400:
-                events = state.get("network_events") or ()
-                reason = events[-1].get("reason") if events else None
+                reason = _event_reason(state, (url, final_url), started, fallback=False)
                 result.update(success=False, error_message=reason or f"http_{status}")
             if not result["success"] and "error_message" not in result:
                 result["error_message"] = "empty_extracted_content"
@@ -664,11 +663,8 @@ async def _crawl(body: CrawlRequest, request: Request = None):
                     "success": False,
                     "url": url,
                     "error_message": (
-                        str(state["network_events"][-1]["reason"])
-                        if state
-                        and state.get("network_events")
-                        and "reason" in state["network_events"][-1]
-                        else str(exc)[:500] or type(exc).__name__
+                        _event_reason(state, (url,), started, fallback=True)
+                        or str(exc)[:500] or type(exc).__name__
                     ),
                     "dnb": {"elapsed_ms": round((time.monotonic() - started) * 1000, 2)},
                 }
@@ -678,6 +674,27 @@ async def _crawl(body: CrawlRequest, request: Request = None):
         LAST_CRAWL_USE = time.monotonic()
         CURRENT_POLICY.reset(policy_token)
         RENDER_SLOTS.release()
+
+
+def _event_reason(state, urls, since, *, fallback):
+    """The network event that explains a failed render, or None.
+
+    An event about the page's own host wins: a dead host's render used to
+    report the last refusal of any connection (Chrome's own probe to another
+    host, "network_policy:allowed_host") instead of the name not resolving.
+    `fallback` keeps the last event otherwise, which is how a redirect to a
+    host outside the scope is reported (security_check.py).
+    """
+    # A reused context keeps earlier renders' events; only this render's count.
+    events = [e for e in ((state or {}).get("network_events") or ())
+              if "reason" in e and e.get("at", since) >= since]
+    if not events:
+        return None
+    hosts = {(urlparse(u).hostname or "").lower().rstrip(".") for u in urls if u} - {""}
+    for event in reversed(events):
+        if str(event.get("domain") or "").lower().rstrip(".") in hosts:
+            return str(event["reason"])
+    return str(events[-1]["reason"]) if fallback else None
 
 
 async def reclaim_for_render() -> bool:

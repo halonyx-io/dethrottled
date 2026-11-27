@@ -11,11 +11,11 @@ must be classified; unknown paths fail generation/checking.
 |---|---:|
 | current-guide | 29 |
 | dependency-input | 4 |
-| generated | 4 |
+| generated | 5 |
 | harness-guide | 20 |
-| historical-evidence | 217 |
-| planned-work | 2 |
-| source-contract | 178 |
+| historical-evidence | 220 |
+| planned-work | 3 |
+| source-contract | 180 |
 | third-party-notice | 4 |
 | visual | 6 |
 
@@ -72,6 +72,7 @@ Change author: regenerate from source; do not hand-edit generated tables.
 
 | File |
 |---|
+| [docs/CHANGELOG.md](CHANGELOG.md) |
 | [docs/DOCUMENTATION-INVENTORY.md](DOCUMENTATION-INVENTORY.md) |
 | [docs/HTTP-REFERENCE.md](HTTP-REFERENCE.md) |
 | [docs/MCP-REFERENCE.md](MCP-REFERENCE.md) |
@@ -142,6 +143,7 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/module-refactor/README.md](../evaluations/module-refactor/README.md) |
 | [evaluations/news-profile/results/2026-11-14/REPORT.md](../evaluations/news-profile/results/2026-11-14/REPORT.md) |
 | [evaluations/not-found-rule/results/2026-11-26/REPORT.md](../evaluations/not-found-rule/results/2026-11-26/REPORT.md) |
+| [evaluations/not-found-rule/results/2026-11-27/REPORT.md](../evaluations/not-found-rule/results/2026-11-27/REPORT.md) |
 | [evaluations/post160-review/results/2026-11-06/REPORT.md](../evaluations/post160-review/results/2026-11-06/REPORT.md) |
 | [evaluations/post160-review/results/2026-11-06/combined-tests.txt](../evaluations/post160-review/results/2026-11-06/combined-tests.txt) |
 | [evaluations/post160-review/results/2026-11-06/final-affected-tests.txt](../evaluations/post160-review/results/2026-11-06/final-affected-tests.txt) |
@@ -156,8 +158,10 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/scoped-retrieval/results/2026-11-06/REPORT.md](../evaluations/scoped-retrieval/results/2026-11-06/REPORT.md) |
 | [evaluations/scoped-retrieval/results/2026-11-06/initial-focused.txt](../evaluations/scoped-retrieval/results/2026-11-06/initial-focused.txt) |
 | [evaluations/search-breadth/results/2026-11-02/REPORT.md](../evaluations/search-breadth/results/2026-11-02/REPORT.md) |
+| [evaluations/search-latency/results/2026-11-27/REPORT.md](../evaluations/search-latency/results/2026-11-27/REPORT.md) |
 | [evaluations/search-policy/results/2026-11-03/ATTRIBUTION.md](../evaluations/search-policy/results/2026-11-03/ATTRIBUTION.md) |
 | [evaluations/search-policy/results/2026-11-03/REPORT.md](../evaluations/search-policy/results/2026-11-03/REPORT.md) |
+| [evaluations/wayback-rate/results/2026-11-27/REPORT.md](../evaluations/wayback-rate/results/2026-11-27/REPORT.md) |
 | [evaluations/worker-audit/2026-11-01/REPORT.md](../evaluations/worker-audit/2026-11-01/REPORT.md) |
 | [experiments/dnb/results/2026-11-06/REPORT.md](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/results/2026-11-06/REPORT.md) |
 | [experiments/dnb/results/2026-11-06/dependency-inventory.txt](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/results/2026-11-06/dependency-inventory.txt) |
@@ -335,6 +339,7 @@ Planning maintainer: verify proposals against current contracts; not implemented
 | File |
 |---|
 | [docs/plans/1.10.md](plans/1.10.md) |
+| [docs/plans/1.11.md](plans/1.11.md) |
 | [docs/plans/1.8.2-DPR.md](plans/1.8.2-DPR.md) |
 
 ## source-contract
@@ -458,6 +463,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/browser_guard.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/browser_guard.py) |
 | [src/dethrottled/cache.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/cache.py) |
 | [src/dethrottled/challenges.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/challenges.py) |
+| [src/dethrottled/changelog.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/changelog.py) |
 | [src/dethrottled/cli.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/cli.py) |
 | [src/dethrottled/concurrency.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/concurrency.py) |
 | [src/dethrottled/consensus.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/consensus.py) |
@@ -502,6 +508,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/readplan.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/readplan.py) |
 | [src/dethrottled/rerank.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/rerank.py) |
 | [src/dethrottled/research.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/research.py) |
+| [src/dethrottled/routes_cli.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/routes_cli.py) |
 | [src/dethrottled/search.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/search.py) |
 | [src/dethrottled/search_constraints.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/search_constraints.py) |
 | [src/dethrottled/search_diagnostics.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/search_diagnostics.py) |

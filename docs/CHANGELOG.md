@@ -1,0 +1,88 @@
+# Changelog
+
+<!-- Generated from src/dethrottled/changelog.py by scripts/docs_reference.py; do not edit by hand. -->
+
+What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
+
+## 1.11.0 (2026-11-27)
+
+- **Added, breaking** `failure_kind`: `unreachable`: no tier got an HTTP answer because the name does not resolve or the connection was refused. These reads were `unreadable`, whose sentence claimed the page had answered.
+- **Fixed** `failure_kind`: A read refused before any request (not a public address, a redirect to one, or a metadata address) is `policy_blocked` with a sentence saying so, not `unreadable`. On a public-only read a name that does not resolve is `unreachable` (`name_not_resolved`), not "not a public address".
+- **Changed** `REST gateway, MCP`: A URL whose name does not resolve is refused as `host does not resolve`, not `public HTTP(S) URLs required`.
+- **Security, breaking** `/fetch`: Link-local (169.254.0.0/16, fe80::/10) and cloud metadata addresses are refused on every read, every redirect hop included, even on the loopback API that may read private hosts. `DETHROTTLED_ALLOW_LINK_LOCAL=1` lifts it.
+- **Changed, breaking** `/research`: A call without `max_ms` gets the server's default budget, 20 s (`DETHROTTLED_RESEARCH_MAX_MS`); it had no overall limit. `max_ms: 0` asks for none. `summary.max_ms_source` says which applied.
+- **Fixed** `date_source`: `page` (or any source) is only claimed with a readable date behind it. Date text that names no day is reported under `date_hint_rejected` with reason `unparseable`; it kept the label with an empty `published_at`.
+- **Added** `search rows`: `date_agreement`: how many of the engines that returned the row gave a date, and how many of those agree with the one shown.
+- **Changed** `fetch ladder`: A 404/410 page whose title or heading says it is a not-found page ends the read before the browser, even when it is script-heavy (MDN, kubernetes.io, GitHub). A static 404 from the plain read stands when the TLS read times out or cannot connect, and a TLS 404 no longer counts as TLS answering first. GitHub's repository API saying a repository does not exist ends the read too, and a Stack Exchange id over 2^31-1, which cannot exist, is not asked about.
+- **Fixed** `render`: A render that fails because the host never answered reports that (name not resolved, refused), not the last unrelated connection the browser's gate refused. A real 404 is no longer reported as an asset-policy refusal.
+- **Added** `/v2/changelog`: This changelog, as data, with `since` and a `breaking` flag per change.
+- **Added** `410 responses`: Removed routes answer with `Deprecation`, `Sunset` and `Link` (`successor-version`, `deprecation`) headers, and `deprecated_in` in the body.
+- **Changed** `dates`: Internet Archive first-capture dates stay off by default: measured at the capped rate, the Archive refused this address after 20 lookups.
+- **Added** `/v2/capabilities`: `request_contracts.sha256`, a digest of the route list, and `dethrottled routes record|check` to fail a client's start-up when routes it uses have changed.
+
+## 1.10.1 (2026-11-26)
+
+- **Fixed** `focus`: A focus miss no longer adopts a browser copy that matched none of the terms; the plain read is kept.
+- **Changed** `fetch ladder`: Stack Exchange's API saying a question or answer does not exist ends the read (`not_found`), instead of up to 15 s behind Cloudflare.
+- **Fixed** `headed read`: A 404 behind a cleared challenge is a failed read with `not_found`, not ok.
+- **Fixed** `if_changed_from`: Says which route's hash it compared (`change_check` warning).
+
+## 1.10.0 (2026-11-26)
+
+- **Changed** `focus`: Passages come back in document order, with `[…]` between them and the relevance rank kept as `evidence`.
+- **Added** `/research`: `max_ms` bounds the whole call; what was not read is listed under `unread`.
+- **Added** `/fetch`: `if_changed_from`: an unchanged page answers with no body.
+- **Added** `/skill`: The agent skill the build ships, with its sha256 in a header, over the API, the REST gateway and an MCP resource.
+- **Removed, breaking** `/extract, /search-and-extract`: Removed after being deprecated aliases since 1.9.5; they answer 410 naming `/fetch` and `/search-and-fetch`.
+- **Changed** `fetch ladder`: Static 404s end before the renderer (measured).
+- **Added** `/fetch`: `stale` and a `stale_cache` warning on old cached reads; product pages cache for 6 hours.
+- **Added** `search`: `degraded_by` names the engine; a page the caller already read dates its search row (`date_source: page`).
+- **Added** `/v2/status`: `components.direct_doors`.
+
+## 1.9.9 (2026-11-26)
+
+- **Added** `MCP`: The version header over MCP.
+- **Fixed** `search`: `degraded` is honest; `date_engines` on every search.
+- **Added** `/fetch`: Failed reads carry `failure_kind` and a sentence on what it means.
+
+## 1.9.8 (2026-11-25)
+
+- **Added** `search`: DuckDuckGo's and Brave's onion services over Tor when every direct door refuses this address.
+- **Changed** `search`: Yandex capped; Mwmbl waits.
+- **Added** `search`: Dates from Bing within the same search, and from a result's own URL (1.9.7, released in 1.9.8).
+
+## 1.9.6 (2026-11-25)
+
+- **Fixed** `/health`: Readiness is honest; version provenance on reads.
+- **Added** `content_assessment`: `assessment_scope`.
+- **Changed** `render`: The render browser is reused.
+
+## 1.9.5 (2026-11-18)
+
+- **Added** `every surface`: `url` accepted everywhere a URL is.
+- **Added** `search`: Provider dates from Yahoo; a short date grace on fast.
+- **Deprecated** `/extract, /search-and-extract`: Aliases of `/fetch` and `/search-and-fetch`; removed in 1.10.0.
+
+## 1.9.4 (2026-11-18)
+
+- **Added** `/fetch`: Accepts `url` as well as `urls`.
+- **Changed** `search`: One name per engine; Yahoo before Bing.
+
+## 1.9.3 (2026-11-18)
+
+- **Fixed** `search`: A capped supplement no longer marks a search degraded.
+
+## 1.9.2 (2026-11-18)
+
+- **Added** `search`: Yahoo beside DuckDuckGo for dates; visible supplements; bounded waits.
+- **Changed** `fetch ladder`: Short pages with no sign of JavaScript-built content are accepted.
+
+## 1.9.1 (2026-11-18)
+
+- **Added** `search`: Bing's and Yahoo's pages read directly after DuckDuckGo Lite; Google last.
+- **Changed** `/research`: Candidate DNS resolved concurrently; one spare read.
+
+## 1.9.0 (2026-11-17)
+
+- **Changed, breaking** `render`: Chrome replaces Crawl4AI; the render step is `render` (was `crawl4ai`).
+- **Security** `browser`: A kernel-firewalled native browser lane.

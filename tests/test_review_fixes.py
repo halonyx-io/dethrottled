@@ -57,6 +57,9 @@ def test_no_module_hardcodes_a_version_number():
     for path in sorted(pkg.glob("*.py")):
         if path.name == "__init__.py":
             continue          # the one legitimate home for the number
+        if path.name == "changelog.py":
+            continue          # past releases by number; tests/test_changelog.py ties
+                              # its newest entry to __init__.py
         for number, line in enumerate(
                 path.read_text(encoding="utf-8").splitlines(), 1):
             code = line.split("#", 1)[0]

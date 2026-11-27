@@ -163,9 +163,33 @@ def _bounded_urls(urls: list[str]) -> list[str]:
         raise ValueError("at least one URL is required")
     if len(clean) > MAX_URLS:
         raise ValueError(f"at most {MAX_URLS} URLs are supported")
-    if any(not _public_url(url) for url in clean):
+    refused = [url for url in clean if not _public_url(url)]
+    if refused:
+        # A dead domain is not a private address: say which (1.11).
+        if all(_unresolvable(url) for url in refused):
+            raise ValueError("host does not resolve: %s (check the address)"
+                             % ", ".join(refused[:3]))
         raise ValueError("public HTTP(S) URLs are required")
     return clean
+
+
+def _unresolvable(value: str) -> bool:
+    try:
+        parsed = urlsplit(value)
+        hostname = (parsed.hostname or "").rstrip(".").lower()
+        if parsed.scheme not in {"http", "https"} or not hostname:
+            return False
+        try:
+            ipaddress.ip_address(hostname)
+            return False
+        except ValueError:
+            pass
+        socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+        return False
+    except socket.gaierror:
+        return True
+    except (ValueError, OSError, UnicodeError):
+        return False
 
 
 def _public_url(value: str) -> bool:
@@ -401,6 +425,18 @@ async def skill_resource() -> str:
         return response.text
 
 
+@mcp.resource("dethrottled://changelog", name="changelog", mime_type="application/json",
+              description="What changed in each dethrottled release, newest first, with a "
+                          "breaking flag per change (GET /v2/changelog).")
+async def changelog_resource() -> str:
+    """The running build's changelog, so a client sees what changed, not just a hash."""
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
+        response = await client.get(f"{MCP_BACKEND_URL}/v2/changelog",
+                                    headers={"X-Request-ID": REQUEST_ID.get()})
+        response.raise_for_status()
+        return response.text
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def fetch(
     urls: list[str] | None = None,
@@ -552,7 +588,7 @@ async def research(
     response_format: Literal["detailed", "concise"] = "concise",
     domains: list[str] | None = None,
     exclude_domains: list[str] | None = None,
-    max_ms: Annotated[int, Field(ge=1000, le=600000)] | None = None,
+    max_ms: Annotated[int, Field(ge=0, le=600000)] | None = None,
 ) -> dict[str, Any]:
     """Gather cited sources and relevant excerpts across multiple searches.
 
@@ -560,7 +596,9 @@ async def research(
     model writes a report. Optional queries are additional research facets.
     coverage distinguishes readable evidence, unread candidates and failures.
     max_ms bounds the whole call: when it runs out, what was read is returned
-    and the rest is listed under unread. It never verifies answers.
+    and the rest is listed under unread. Unset, the server's default budget
+    applies (20 s unless the operator changed it); 0 means no overall limit.
+    It never verifies answers.
     """
     if len(queries or []) > 10:
         raise ValueError("at most ten research facets are supported")
@@ -572,7 +610,8 @@ async def research(
         "fresh": fresh, "follow_assets": follow_assets, "engines": engines, "profile": profile,
         "categories": categories, "response_format": response_format,
         "domains": domains or [], "exclude_domains": exclude_domains or [],
-        **({"max_ms": _bounded_int(max_ms, 1000, 600000)} if max_ms is not None else {}),
+        **({"max_ms": 0 if max_ms == 0 and not isinstance(max_ms, bool)
+            else _bounded_int(max_ms, 1000, 600000)} if max_ms is not None else {}),
     }, timeout=600)
 
 

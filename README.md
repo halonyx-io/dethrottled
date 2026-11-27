@@ -197,8 +197,9 @@ available, and your machine's timezone and language.
 sources in parallel and returns an evidence bundle: excerpts matched to your
 question, with the gaps it could not cover. Mirrors and duplicate copies are
 collapsed so the bundle contains distinct sources. No model writes an answer;
-your agent does that with the evidence in hand. Give it `max_ms` and it returns
-what it has read by then, listing the rest as unread.
+your agent does that with the evidence in hand. It stops after 20 s by default
+(set `max_ms` for your own budget, `0` for none) and returns what it has read by
+then, listing the rest as unread.
 
 ```sh
 curl -sS http://127.0.0.1:8787/research \
@@ -339,7 +340,7 @@ working in a browser would. It is not a bulk crawler.
 Read [AGENTS.md](https://github.com/halonyx-io/dethrottled/blob/main/AGENTS.md) before changing code. It sets out the rules
 contributors (human or AI) follow here, and the checks a change must pass.
 
-This checkout is **1.10.1**. A running service reports its own version at `/health`.
+This checkout is **1.11.0**. A running service reports its own version at `/health`.
 
 ## License
 

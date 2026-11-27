@@ -163,6 +163,12 @@ def read_stackexchange(url):
     if not site or not match:
         return None
     number = match.group(1)
+    if int(number) > 2**31 - 1:
+        # Post ids are 32-bit: the API rejects a larger one as bad_parameter
+        # and the public page is a 404 (1.11, the 404 measurement's
+        # questions/99999999999 spent 8 to 15 s in the browser to learn that).
+        raise Unavailable("stackexchange_%s_not_found"
+                          % ("answer" if parsed.path.startswith("/a/") else "question"))
     if parsed.path.startswith("/a/"):
         answer = _se_call("/answers/%s" % number, site).get("items") or []
         if not answer:

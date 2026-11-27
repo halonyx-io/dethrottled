@@ -89,7 +89,8 @@ def evidence(url, row):
     origin = row.get("origin_response", {})
     observed = next((a for a in reversed(attempts) if a.get("http_status")), {})
     status = origin.get("status") or (observed.get("http_status") if not text else None)
-    blocked = reason in {"public_target_required", "redirect_target_not_public"}
+    blocked = reason in {"public_target_required", "redirect_target_not_public",
+                         "metadata_target_refused"}
     if row.get("policy_blocked") or blocked:
         outcome = "blocked"
     elif not text and (challenged or status in {401, 403}):

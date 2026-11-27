@@ -142,8 +142,9 @@ instead of HTML browser inspection. A remaining gap is reported as
 alter browser recovery for HTML challenge pages served at document-looking URLs.
 See [long PDF limits](LIMITS.md#long-pdf-reads).
 
-Malformed URLs and explicit public-network-policy refusals are terminal for the
-current request. They do not enter browser recovery, and guidance does not suggest
+Malformed URLs, explicit public-network-policy refusals and link-local or
+metadata targets (`metadata_target_refused`) are terminal for the current
+request. They do not enter browser recovery, and guidance does not suggest
 retrying them through another transport. Redirect policy refusals retain their
 specific reason and stop the acquisition ladder as `policy_blocked=network`.
 Ordinary DNS/connect/TLS failures keep bounded recovery: a worker or another

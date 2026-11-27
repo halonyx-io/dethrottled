@@ -308,3 +308,34 @@ def test_disabled_features_are_merged_into_one_switch(monkeypatch):
     assert all(name in merged for name in defaults)
     monkeypatch.setattr(service, "DISABLE_FEATURES", [])
     assert service.feature_options() == {}
+
+
+def test_a_failed_render_names_the_page_hosts_own_failure():
+    """1.11: a dead host's render reported the last connection the gate had
+    refused for any host (Chrome's own probe), "network_policy:allowed_host"."""
+    started = time.monotonic()
+    state = {"network_events": [
+        {"kind": "network_policy", "domain": "old.example", "reason": "stale",
+         "at": started - 5},
+        {"kind": "connect_error", "domain": "dead.example",
+         "reason": "target_unreachable:dns", "at": started + 0.1},
+        {"kind": "network_policy", "domain": "clients.example",
+         "reason": "network_policy:allowed_host", "at": started + 0.2},
+    ]}
+    assert dnb._event_reason(state, ("https://dead.example/",), started,
+                             fallback=True) == "target_unreachable:dns"
+
+
+def test_a_redirect_refusal_is_still_reported():
+    """No event about the page's host: the last one explains a refused redirect."""
+    started = time.monotonic()
+    state = {"network_events": [{"kind": "network_policy", "domain": "elsewhere.example",
+                                 "reason": "network_policy:allowed_host",
+                                 "at": started + 0.1}]}
+    assert dnb._event_reason(state, ("https://start.example/",), started,
+                             fallback=True) == "network_policy:allowed_host"
+    # A real HTTP status is never replaced by another host's refusal.
+    assert dnb._event_reason(state, ("https://start.example/",), started,
+                             fallback=False) is None
+    assert dnb._event_reason({"network_events": []}, ("https://x.example/",), started,
+                             fallback=True) is None

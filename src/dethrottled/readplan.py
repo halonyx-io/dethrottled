@@ -69,7 +69,8 @@ def run(url, initial, *, read, drive, options, browser_available, allow_assets=T
     # network-policy refusal. DNS/connect timeouts are deliberately excluded:
     # a worker may have a different resolver or a working acquisition path.
     if initial.get("failure_reason") in {
-            "invalid_url", "public_target_required", "redirect_target_not_public"}:
+            "invalid_url", "public_target_required", "redirect_target_not_public",
+            "metadata_target_refused"}:
         initial["read_plan"] = dict(
             revision=1, decisions=[], initial_gap=gap(initial), final_gap=gap(initial),
             answer_verified=False, stop_reason="terminal_target_refusal",

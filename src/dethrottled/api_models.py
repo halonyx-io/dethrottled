@@ -259,8 +259,17 @@ class ResearchBody(BaseModel):
     evidence_namespace: str = Field(default="local", max_length=100)
     # A time budget for the whole call: when it runs out, research stops
     # starting searches and reads and returns what it has read, with the rest
-    # under `unread` (1.10). Unset: no overall limit (each read is still bounded).
-    max_ms: int | None = Field(default=None, ge=1000, le=600000)
+    # under `unread` (1.10). Unset: the server's default budget, 20 s unless the
+    # operator changed it (1.11; before, no limit). 0: no overall limit (each
+    # read is still bounded).
+    max_ms: int | None = Field(default=None, ge=0, le=600000)
+
+    @field_validator("max_ms")
+    @classmethod
+    def validate_max_ms(cls, value):
+        if value is not None and 0 < value < 1000:
+            raise ValueError("max_ms is 0 (no limit) or 1000 to 600000")
+        return value
 
     @field_validator("engines")
     @classmethod

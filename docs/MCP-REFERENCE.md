@@ -116,7 +116,7 @@ Gather cited sources and relevant excerpts across multiple searches.
 | `response_format` | Literal['detailed', 'concise'] | 'concise' |
 | `domains` | list[str] \| None | None |
 | `exclude_domains` | list[str] \| None | None |
-| `max_ms` | Annotated[int, Field(ge=1000, le=600000)] \| None | None |
+| `max_ms` | Annotated[int, Field(ge=0, le=600000)] \| None | None |
 ## drive
 
 Operate a stateful browser using bounded steps and structured evidence.

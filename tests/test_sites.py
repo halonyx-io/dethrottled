@@ -112,6 +112,34 @@ def test_a_question_the_api_does_not_know_ends_the_read(monkeypatch):
     assert kind == "not_found" and "site's own API" in sentence
 
 
+def test_an_impossible_question_id_ends_the_read_without_a_request(monkeypatch):
+    def no_request(*a, **k):
+        raise AssertionError("an id over 2^31-1 cannot exist")
+    monkeypatch.setattr(sites.requests, "get", no_request)
+    name, run = sites.reader_for("https://stackoverflow.com/questions/99999999999/zz")
+    assert run()[1].endswith("stackexchange_question_not_found")
+    assert sites.reader_for("https://stackoverflow.com/a/99999999999")[1]()[1].endswith(
+        "stackexchange_answer_not_found")
+
+
+def test_a_repository_the_github_api_does_not_know_ends_the_read(monkeypatch):
+    """1.11: GitHub's repository API answers 404 exactly when the public page
+    does (missing or private); the renderer then spent 1.7 s for the same 404."""
+    from dethrottled import server as srv
+    monkeypatch.setattr(sites, "_gh_api_until", 0.0)
+    monkeypatch.setattr(sites.requests, "get", lambda url, params=None, **k: reply(404))
+    def forbidden(*a, **k):
+        raise AssertionError("no other tier may run")
+    for name in ("_tier_direct", "_tier_tls", "_tier_render", "_tier_headed"):
+        monkeypatch.setattr(f, name, forbidden)
+    result = f.fetch_and_extract("https://github.com/zz-no-owner/zz-no-repo")
+    attempts = result["acquisition_attempts"]
+    assert not result["ok"] and attempts[0]["reason"].endswith("github_repo_not_found")
+    assert {a["reason"] for a in attempts[1:]} == {"not_found_by_site_api"}
+    kind, sentence = srv._failure_kind(result, attempts)
+    assert kind == "not_found" and "private" in sentence
+
+
 def test_unix_stackexchange_and_answer_links_are_recognised():
     unix = sites.reader_for("https://unix.stackexchange.com/questions/635016/x")
     assert unix[0] == "stackexchange"

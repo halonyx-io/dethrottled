@@ -50,13 +50,19 @@ def post(url, **kwargs):
     return request("POST", url, **kwargs)
 
 
-def get_using(getter, url, **kwargs):
-    """curl_cffi owns TLS; this layer checks before every redirect hop."""
-    if not adblock.enabled():
+def get_using(getter, url, *, hop_check=None, **kwargs):
+    """curl_cffi owns TLS; this layer checks before every redirect hop.
+
+    `hop_check(url)` runs before each hop too, and raises to refuse it.
+    """
+    if not adblock.enabled() and hop_check is None:
         return getter(url, **kwargs)
     follow = kwargs.pop("allow_redirects", True)
     for _ in range(21):
-        adblock.check(url, "tls")
+        if hop_check is not None:
+            hop_check(url)
+        if adblock.enabled():
+            adblock.check(url, "tls")
         response = getter(url, **dict(kwargs, allow_redirects=False))
         if not follow or response.status_code not in {301, 302, 303, 307, 308}:
             return response

@@ -12,7 +12,7 @@ request fields receive 422; cross-field validators impose additional constraints
 ## Discover sources
 
 <!-- wire-fields search-envelope: results version outcome degraded degraded_by date_engines date_coverage -->
-<!-- wire-fields search-row: url title engines date_source published_at date_hint -->
+<!-- wire-fields search-row: url title engines date_source published_at date_hint date_agreement -->
 <!-- wire-headers api: X-Dethrottled-Version -->
 
 ```sh
@@ -111,9 +111,15 @@ separately labels provider or snippet text. A relative snippet date ("3 days
 ago") is resolved when the result is captured: the hint keeps the original text
 as `value` and adds `resolved`, `precision` and `observed_at`. Both are
 unverified. Fetch the source when the publication date is material.
-A date more than a day in the future, or a snippet date that contradicts a
-provider date for the same page, is reported under `date_hint_rejected` instead
-of being used.
+A date more than a day in the future, date text that names no calendar day
+(`reason: unparseable`), or a snippet date that contradicts a provider date for
+the same page, is reported under `date_hint_rejected` instead of being used; a
+row never claims a `date_source` without a readable date behind it.
+`date_agreement` counts the engines that returned the row (`engines_returned`),
+those that gave it a date (`engines_with_date`) and how many of those agree with
+the date shown, within a day (`agreeing`, `engines`). Dates read from the URL or
+the Archive are not engine votes. `1 of 1` means a single engine's word; it is
+`null` when the row shows no date.
 `/v2/search`, and the first row of `/search`, also expose `dated_results`,
 `date_coverage` (`provider`, `page`, `snippet`, `none`, `rejected` counts for the
 returned rows), `deduplication`, `freshness_note` and `decoy_buckets`. A snippet
@@ -173,7 +179,10 @@ curl -sS http://127.0.0.1:8787/fetch \
 ```
 
 `/fetch` reads one to ten URLs. (`/extract` and `/search-and-extract`, deprecated
-since 1.9.5, were removed in 1.10: they answer 410 with the route to use.)
+since 1.9.5, were removed in 1.10: they answer 410 with the route to use, and,
+since 1.11, `Deprecation: @1794960000`, `Sunset: Thu, 26 Nov 2026 00:00:00 GMT`
+and `Link: </fetch>; rel="successor-version", </v2/changelog>; rel="deprecation"`
+headers, so a client can detect the removal from headers alone.)
 `format` is `text`, `links` or `html`; `/extract-with-links` retains links. REST
 accepts legacy `raw`/`links` booleans; MCP uses canonical `format`. `focus`
 requires text format. With `focus`, up to four matching passages are chosen by
@@ -195,10 +204,18 @@ always and false to auto. `always` prioritizes browser rendering; `never` and re
 requests headed fallback. Challenges and script-only shells can trigger headed
 recovery automatically. `headed_fallback=true` additionally requests it for other
 failures. A 404/410 from both the plain and the TLS read ends the read there when
-the error page is a static "not found"; one that looks like a JavaScript app shell
-(scripts, almost no text) still goes to the renderer
-(`DETHROTTLED_404_SHELL_RULE=0` restores the old ladder; measured in
+the error page is a static "not found", or (1.11) when its title or first heading
+says it is a not-found page, however many scripts it carries; a static 404 from
+the plain read stands on its own when the TLS read gets no answer at all (timed
+out or could not connect); one that looks like
+a JavaScript app shell (scripts, almost no text, the app's own title) still goes
+to the renderer (`DETHROTTLED_404_SHELL_RULE=0` restores the old ladder,
+`DETHROTTLED_404_TITLE_RULE=0` the 1.10 rule; measured in
 `evaluations/not-found-rule`). `render=never` is the fast path for link checking.
+Link-local addresses (169.254.0.0/16, fe80::/10) and cloud metadata services are
+never read, on any tier or redirect hop, even by the loopback API, which may read
+private hosts (`failure_kind: policy_blocked`, `failure_reason:
+metadata_target_refused`; `DETHROTTLED_ALLOW_LINK_LOCAL=1` lifts it).
 A 404/410 seen by the headed browser is a failed read, never content. `wait_for` is a CSS readiness selector; `render_delay` configures the
 renderer delay and is not a guarantee of complete dynamic content.
 
@@ -224,7 +241,7 @@ not verify an answer. Retain `acquisition_url` and publisher-alternative provena
 | `quality` | `ok`: extracted; `thin`: short HTML with uncertain coverage; `suspect`: possible error-banner pollution retained after recovery; `failed`: no useful read |
 | `tier` | Acquisition/extractor path, such as `headed/trafilatura` |
 | `failure_reason`, `acquisition_attempts` | Actual failures and attempted tiers; a cache hit is not an invented acquisition |
-| `failure_kind` (failed reads) | `not_found` (HTTP 404/410 on every tier asked, a real browser included when the renderer ran; or a real browser got past the site's check and then got 404/410, or the site's own API says the page does not exist), `blocked` (the site refused automated access), `timeout`, `renderer_unavailable` (our renderer was busy or down), `policy_blocked` (our own filter or network policy) or `unreadable` (pages answered, no readable text). The first `warnings` entry says the same in a sentence. A failed read carries `acquisition`, `browser_recovery`, `render_browser` (the last render's, or `null`) and `content_assessment.assessment_scope: no_content`, like a successful one |
+| `failure_kind` (failed reads) | `not_found` (HTTP 404/410 on every tier asked, a real browser included when the renderer ran; or a real browser got past the site's check and then got 404/410, or the site's own API says the page does not exist), `blocked` (the site refused automated access), `timeout`, `unreachable` (1.11: no tier got an HTTP answer because the name does not resolve or the connection was refused), `renderer_unavailable` (our renderer was busy or down), `policy_blocked` (our own filter or network policy, including a target refused before any request: not a public address on a public-only read, a redirect to one, or a link-local or metadata address) or `unreadable` (pages answered, no readable text). The first `warnings` entry says the same in a sentence. A failed read carries `acquisition`, `browser_recovery`, `render_browser` (the last render's, or `null`) and `content_assessment.assessment_scope: no_content`, like a successful one |
 | `warnings`, `extraction`, `source_partial` | Parser/OCR/layout limits and incomplete source coverage |
 | `truncated`, `content_chars`, continuation | Response/source bounds; inspect alongside extraction metadata |
 | `document_id`, `document_sha256` | Scoped retained version for continuation and citations |
@@ -232,7 +249,7 @@ not verify an answer. Retain `acquisition_url` and publisher-alternative provena
 | `browser_recovery` | Queue/poll timing, ready state, checkpoint restoration and initial navigation |
 | `content_assessment` | Non-destructive error-banner and gate-page signals, exact full-extraction spans and text hash; not an answer verifier |
 | `source_type`, `page_type` | URL-shape source class and extraction shape (article/list/document/unreadable) |
-| `date_source`, `published_age_days` | `page` when the page declares a date (meta, JSON-LD, microdata or the extractor's reading), otherwise `none`; and its age. A future date, or an extractor's guess whose year appears nowhere in the page, is reported under `date_hint_rejected` |
+| `date_source`, `published_age_days` | `page` when the page declares a readable date (meta, JSON-LD, microdata or the extractor's reading), otherwise `none`; and its age. A future date, date text that names no day (`unparseable`), or an extractor's guess whose year appears nowhere in the page, is reported under `date_hint_rejected` |
 | `page_metadata.published`, `page_metadata.modified` | Publisher-declared publication and modification dates, as written |
 | `tokens_estimated` | Character-based approximate LLM token cost, not a tokenizer count |
 | `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long |
@@ -308,7 +325,7 @@ are not silently indexed into the corpus or counted as clean evidence.
 ## Combine discovery and evidence
 
 <!-- wire-fields research: version question queries sources summary -->
-<!-- wire-fields research-summary: elapsed_ms max_ms stopped -->
+<!-- wire-fields research-summary: elapsed_ms max_ms max_ms_source stopped -->
 
 `POST /search-and-fetch` ranks/selects before
 reading and returns search metadata with each extraction outcome. OCR controls
@@ -332,8 +349,12 @@ verification; no model writes the answer. Two research requests can run at once;
 excess work returns a typed 429 with a retry hint. `max_ms` (1,000 to 600,000)
 bounds the whole call: when it runs out, research starts no new searches or reads,
 returns what it has read, lists the rest under `unread` (`reason: time_budget`),
-and sets `summary.stopped` to `time_budget` (and `summary.max_ms`). Without it
-there is no overall limit; each read is still bounded.
+and sets `summary.stopped` to `time_budget`. Without it the server's default
+budget applies, 20 s unless the operator set `DETHROTTLED_RESEARCH_MAX_MS` (1.11;
+before, there was no overall limit and an uncapped call was measured at 48 s);
+`max_ms: 0` asks for no overall limit, each read still bounded.
+`summary.max_ms` is the budget that applied (`null` for none) and
+`summary.max_ms_source` is `default` or `caller`.
 
 ## Continue, inspect or operate
 
@@ -428,7 +449,15 @@ See [corpus semantics](CORPUS.md#candidates-are-not-answer-coverage).
 ## Request discovery, crawl outcomes and progressive jobs
 
 `/v2/capabilities.request_contracts` is generated from OpenAPI and describes
-methods, required/accepted body fields and query names. It complements the
+methods, required/accepted body fields and query names; its `sha256` changes
+whenever any of that does. `dethrottled routes record --file routes.json` saves
+the routes a client uses (`--only "POST /fetch"`, repeatable) and `dethrottled
+routes check --file routes.json` exits 1, naming each change, when one is gone,
+lost a field or now requires one: run it at start-up to fail loudly instead of
+mid-task. `GET /v2/changelog` lists what changed in each release, newest first,
+with `kind`, `area`, `text` and `breaking` per change; `?since=1.10.1` keeps the
+later releases and `breaking` collects the breaking changes among them. The
+generated [changelog](CHANGELOG.md) has the same entries. It complements the
 corpus-specific example without duplicating a hand-maintained parameter list.
 REST names differ deliberately: `question` for research, `query` for search, `q`
 for corpus lookup, `urls` for fetch/crawl/job submission, `document_id` for retained
@@ -473,7 +502,7 @@ request. Use the diagnostic envelope to inspect empty responses.
 
 ## Extract named HTML fields
 
-`/fetch` (and its deprecated `/extract` alias) accepts `selectors`, a dictionary of named CSS
+`/fetch` accepts `selectors`, a dictionary of named CSS
 field specifications. This is deterministic text/attribute extraction, not JSON
 Schema inference or an LLM. It works for non-agent applications too.
 

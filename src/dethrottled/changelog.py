@@ -1,0 +1,183 @@
+"""What changed in each release, as data: served at GET /v2/changelog (1.11).
+
+The one source for release notes. docs/CHANGELOG.md is generated from it by
+scripts/docs_reference.py, and tests/test_changelog.py fails when the package
+version has no entry. A client that recorded a version can ask for everything
+since (`?since=1.10.1`) and see which changes break it (`breaking: true`)
+instead of diffing hashes (Nyx's 1.10.1 review).
+
+Each change: `kind` (added, changed, fixed, removed, deprecated, security),
+`area` (the route, field or component), `text`, and `breaking` when a caller
+written against the previous release may need to change.
+"""
+
+from __future__ import annotations
+
+import re
+
+
+def _c(kind, area, text, breaking=False):
+    return {"kind": kind, "area": area, "text": text, "breaking": breaking}
+
+
+RELEASES = [
+    {"version": "1.11.0", "date": "2026-11-27", "changes": [
+        _c("added", "failure_kind",
+           "`unreachable`: no tier got an HTTP answer because the name does not resolve or "
+           "the connection was refused. These reads were `unreadable`, whose sentence claimed "
+           "the page had answered.", breaking=True),
+        _c("fixed", "failure_kind",
+           "A read refused before any request (not a public address, a redirect to one, or "
+           "a metadata address) is `policy_blocked` with a sentence saying so, not "
+           "`unreadable`. On a public-only read a name that does not resolve is "
+           "`unreachable` (`name_not_resolved`), not \"not a public address\"."),
+        _c("changed", "REST gateway, MCP",
+           "A URL whose name does not resolve is refused as `host does not resolve`, not "
+           "`public HTTP(S) URLs required`."),
+        _c("security", "/fetch",
+           "Link-local (169.254.0.0/16, fe80::/10) and cloud metadata addresses are refused "
+           "on every read, every redirect hop included, even on the loopback API that may "
+           "read private hosts. `DETHROTTLED_ALLOW_LINK_LOCAL=1` lifts it.", breaking=True),
+        _c("changed", "/research",
+           "A call without `max_ms` gets the server's default budget, 20 s "
+           "(`DETHROTTLED_RESEARCH_MAX_MS`); it had no overall limit. `max_ms: 0` asks for "
+           "none. `summary.max_ms_source` says which applied.", breaking=True),
+        _c("fixed", "date_source",
+           "`page` (or any source) is only claimed with a readable date behind it. Date text "
+           "that names no day is reported under `date_hint_rejected` with reason "
+           "`unparseable`; it kept the label with an empty `published_at`."),
+        _c("added", "search rows",
+           "`date_agreement`: how many of the engines that returned the row gave a date, and "
+           "how many of those agree with the one shown."),
+        _c("changed", "fetch ladder",
+           "A 404/410 page whose title or heading says it is a not-found page ends the read "
+           "before the browser, even when it is script-heavy (MDN, kubernetes.io, GitHub). "
+           "A static 404 from the plain read stands when the TLS read times out or cannot "
+           "connect, and a TLS 404 no longer counts as TLS answering first. "
+           "GitHub's repository API saying a repository does not exist ends the read too, "
+           "and a Stack Exchange id over 2^31-1, which cannot exist, is not asked about."),
+        _c("fixed", "render",
+           "A render that fails because the host never answered reports that (name not "
+           "resolved, refused), not the last unrelated connection the browser's gate "
+           "refused. A real 404 is no longer reported as an asset-policy refusal."),
+        _c("added", "/v2/changelog",
+           "This changelog, as data, with `since` and a `breaking` flag per change."),
+        _c("added", "410 responses",
+           "Removed routes answer with `Deprecation`, `Sunset` and `Link` "
+           "(`successor-version`, `deprecation`) headers, and `deprecated_in` in the body."),
+        _c("changed", "dates",
+           "Internet Archive first-capture dates stay off by default: measured at the "
+           "capped rate, the Archive refused this address after 20 lookups."),
+        _c("added", "/v2/capabilities",
+           "`request_contracts.sha256`, a digest of the route list, and `dethrottled routes "
+           "record|check` to fail a client's start-up when routes it uses have changed."),
+    ]},
+    {"version": "1.10.1", "date": "2026-11-26", "changes": [
+        _c("fixed", "focus",
+           "A focus miss no longer adopts a browser copy that matched none of the terms; the "
+           "plain read is kept."),
+        _c("changed", "fetch ladder",
+           "Stack Exchange's API saying a question or answer does not exist ends the read "
+           "(`not_found`), instead of up to 15 s behind Cloudflare."),
+        _c("fixed", "headed read",
+           "A 404 behind a cleared challenge is a failed read with `not_found`, not ok."),
+        _c("fixed", "if_changed_from",
+           "Says which route's hash it compared (`change_check` warning)."),
+    ]},
+    {"version": "1.10.0", "date": "2026-11-26", "changes": [
+        _c("changed", "focus",
+           "Passages come back in document order, with `[…]` between them and the relevance "
+           "rank kept as `evidence`."),
+        _c("added", "/research", "`max_ms` bounds the whole call; what was not read is "
+           "listed under `unread`."),
+        _c("added", "/fetch", "`if_changed_from`: an unchanged page answers with no body."),
+        _c("added", "/skill", "The agent skill the build ships, with its sha256 in a header, "
+           "over the API, the REST gateway and an MCP resource."),
+        _c("removed", "/extract, /search-and-extract",
+           "Removed after being deprecated aliases since 1.9.5; they answer 410 naming "
+           "`/fetch` and `/search-and-fetch`.", breaking=True),
+        _c("changed", "fetch ladder", "Static 404s end before the renderer (measured)."),
+        _c("added", "/fetch", "`stale` and a `stale_cache` warning on old cached reads; "
+                              "product pages cache for 6 hours."),
+        _c("added", "search", "`degraded_by` names the engine; a page the caller already "
+                              "read dates its search row (`date_source: page`)."),
+        _c("added", "/v2/status", "`components.direct_doors`."),
+    ]},
+    {"version": "1.9.9", "date": "2026-11-26", "changes": [
+        _c("added", "MCP", "The version header over MCP."),
+        _c("fixed", "search", "`degraded` is honest; `date_engines` on every search."),
+        _c("added", "/fetch", "Failed reads carry `failure_kind` and a sentence on what "
+                              "it means."),
+    ]},
+    {"version": "1.9.8", "date": "2026-11-25", "changes": [
+        _c("added", "search", "DuckDuckGo's and Brave's onion services over Tor when every "
+                              "direct door refuses this address."),
+        _c("changed", "search", "Yandex capped; Mwmbl waits."),
+        _c("added", "search", "Dates from Bing within the same search, and from a result's "
+                              "own URL (1.9.7, released in 1.9.8)."),
+    ]},
+    {"version": "1.9.6", "date": "2026-11-25", "changes": [
+        _c("fixed", "/health", "Readiness is honest; version provenance on reads."),
+        _c("added", "content_assessment", "`assessment_scope`."),
+        _c("changed", "render", "The render browser is reused."),
+    ]},
+    {"version": "1.9.5", "date": "2026-11-18", "changes": [
+        _c("added", "every surface", "`url` accepted everywhere a URL is."),
+        _c("added", "search", "Provider dates from Yahoo; a short date grace on fast."),
+        _c("deprecated", "/extract, /search-and-extract",
+           "Aliases of `/fetch` and `/search-and-fetch`; removed in 1.10.0."),
+    ]},
+    {"version": "1.9.4", "date": "2026-11-18", "changes": [
+        _c("added", "/fetch", "Accepts `url` as well as `urls`."),
+        _c("changed", "search", "One name per engine; Yahoo before Bing."),
+    ]},
+    {"version": "1.9.3", "date": "2026-11-18", "changes": [
+        _c("fixed", "search", "A capped supplement no longer marks a search degraded."),
+    ]},
+    {"version": "1.9.2", "date": "2026-11-18", "changes": [
+        _c("added", "search", "Yahoo beside DuckDuckGo for dates; visible supplements; "
+                              "bounded waits."),
+        _c("changed", "fetch ladder", "Short pages with no sign of JavaScript-built content "
+                                      "are accepted."),
+    ]},
+    {"version": "1.9.1", "date": "2026-11-18", "changes": [
+        _c("added", "search", "Bing's and Yahoo's pages read directly after DuckDuckGo Lite; "
+                              "Google last."),
+        _c("changed", "/research", "Candidate DNS resolved concurrently; one spare read."),
+    ]},
+    {"version": "1.9.0", "date": "2026-11-17", "changes": [
+        _c("changed", "render", "Chrome replaces Crawl4AI; the render step is `render` "
+                                "(was `crawl4ai`).", breaking=True),
+        _c("security", "browser", "A kernel-firewalled native browser lane."),
+    ]},
+]
+
+
+def _key(version: str) -> tuple:
+    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+
+
+def since(version: str = "") -> list[dict]:
+    """Releases newer than `version` (all of them when it is empty), newest first."""
+    if not version:
+        return list(RELEASES)
+    floor = _key(version)
+    return [release for release in RELEASES if _key(release["version"]) > floor]
+
+
+def markdown() -> str:
+    """docs/CHANGELOG.md, generated by scripts/docs_reference.py."""
+    lines = ["# Changelog", "",
+             "<!-- Generated from src/dethrottled/changelog.py by scripts/docs_reference.py;"
+             " do not edit by hand. -->", "",
+             "What changed in each release. The same data is served at `GET /v2/changelog`"
+             " (`?since=VERSION` for what changed after a version). **Breaking** marks a"
+             " change a caller written against the previous release may need to handle.", ""]
+    for release in RELEASES:
+        lines += ["## %s (%s)" % (release["version"], release["date"]), ""]
+        for change in release["changes"]:
+            lines.append("- **%s%s** `%s`: %s" % (
+                change["kind"].capitalize(), ", breaking" if change["breaking"] else "",
+                change["area"], change["text"]))
+        lines.append("")
+    return "\n".join(lines)

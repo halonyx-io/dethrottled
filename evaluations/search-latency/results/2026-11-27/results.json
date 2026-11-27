@@ -1,0 +1,294 @@
+{
+ "a": "1.9.9",
+ "b": "1.11.0",
+ "rows": [
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "kestrel nesting habits urban",
+   "ms": 945,
+   "status": 200,
+   "rows": 9,
+   "engine_ms": 903
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "sourdough hydration ratio rye",
+   "ms": 947,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 896
+  },
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "penang laksa history",
+   "ms": 640,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 623
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "zigbee vs thread smart home",
+   "ms": 702,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 676
+  },
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "tardigrade survival vacuum",
+   "ms": 711,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 699
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "ferrofluid speaker cooling",
+   "ms": 661,
+   "status": 200,
+   "rows": 9,
+   "engine_ms": 648
+  },
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "basalt fiber rebar strength",
+   "ms": 710,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 700
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "otter tool use rocks",
+   "ms": 802,
+   "status": 200,
+   "rows": 8,
+   "engine_ms": 793
+  },
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "sundial equation of time",
+   "ms": 686,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 677
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "durian ripeness signs",
+   "ms": 583,
+   "status": 200,
+   "rows": 9,
+   "engine_ms": 575
+  },
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "nftables set timeout syntax",
+   "ms": 615,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 603
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "lichen air quality indicator",
+   "ms": 738,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 725
+  },
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "bamboo scaffolding hong kong",
+   "ms": 594,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 583
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "cuttlefish camouflage cells",
+   "ms": 593,
+   "status": 200,
+   "rows": 8,
+   "engine_ms": 583
+  },
+  {
+   "version": "1.9.9",
+   "profile": "fast",
+   "query": "vinyl record warping fix",
+   "ms": 640,
+   "status": 200,
+   "rows": 10,
+   "engine_ms": 632
+  },
+  {
+   "version": "1.11.0",
+   "profile": "fast",
+   "query": "rambutan tree pruning",
+   "ms": 648,
+   "status": 200,
+   "rows": 9,
+   "engine_ms": 636
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "how do heat pumps work in cold climates",
+   "ms": 2979,
+   "status": 200,
+   "rows": 13,
+   "engine_ms": 1435
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "rust borrow checker lifetimes explained",
+   "ms": 2378,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 1453
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "history of the strait of malacca trade",
+   "ms": 1554,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 1480
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "best way to store coffee beans",
+   "ms": 2570,
+   "status": 200,
+   "rows": 13,
+   "engine_ms": 2501
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "why is the dead sea so salty",
+   "ms": 2631,
+   "status": 200,
+   "rows": 8,
+   "engine_ms": 2501
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "postgres vacuum full vs autovacuum",
+   "ms": 874,
+   "status": 200,
+   "rows": 14,
+   "engine_ms": 762
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "how monsoon winds form",
+   "ms": 756,
+   "status": 200,
+   "rows": 13,
+   "engine_ms": 684
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "what is a bloom filter used for",
+   "ms": 2411,
+   "status": 200,
+   "rows": 14,
+   "engine_ms": 2330
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "origin of batik textile",
+   "ms": 814,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 715
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "how do solar inverters sync to grid",
+   "ms": 1459,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 1384
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "symptoms of dengue fever stages",
+   "ms": 1143,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 1049
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "how does tcp congestion control work",
+   "ms": 1592,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 1475
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "cameron highlands tea plantation history",
+   "ms": 811,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 728
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "what causes aurora colors",
+   "ms": 784,
+   "status": 200,
+   "rows": 13,
+   "engine_ms": 720
+  },
+  {
+   "version": "1.9.9",
+   "profile": "web",
+   "query": "linux cgroups v2 memory limits",
+   "ms": 821,
+   "status": 200,
+   "rows": 15,
+   "engine_ms": 756
+  },
+  {
+   "version": "1.11.0",
+   "profile": "web",
+   "query": "how are pearls cultured",
+   "ms": 805,
+   "status": 200,
+   "rows": 13,
+   "engine_ms": 741
+  }
+ ]
+}

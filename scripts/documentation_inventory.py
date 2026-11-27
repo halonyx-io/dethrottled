@@ -49,6 +49,7 @@ CURRENT = {
     ),
 }
 GENERATED = {
+    "docs/CHANGELOG.md",
     "docs/HTTP-REFERENCE.md",
     "docs/MCP-REFERENCE.md",
     "docs/DOCUMENTATION-INVENTORY.md",

@@ -24,7 +24,7 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 | Sources for a question | `search` | `POST /v2/search` | Start with `limit` 5–10; at most 15 come back. Profiles: `web` (default), `fast` for one quick round, `thorough` to wait for every engine, `news`, `academic` |
 | The contents of a known URL | `fetch` | `POST /fetch` | Takes `urls`, a list (up to 10); `url` works for one page. Add `focus` to get only the relevant passages. `render: "never"` is the fast path for checking links |
 | Whether a page changed | `fetch` with `if_changed_from` | `POST /fetch` | Pass the `document_sha256` of an earlier plain read (no `focus`, `selectors` or `render`: those can hash differently): an unchanged page comes back `unchanged: true` with no text |
-| Several angles, with citations | `research` | `POST /research` | Returns an evidence bundle and its gaps, not an answer; typically 5–20 s, occasionally ~50. `max_ms` caps it and lists what it did not read under `unread` |
+| Several angles, with citations | `research` | `POST /research` | Returns an evidence bundle and its gaps, not an answer; typically 5–20 s. Capped at 20 s by default (the server's budget); `max_ms` sets your own, `0` none. What it did not read is under `unread` |
 | Search and read in one step | `search_and_fetch` | `POST /search-and-fetch` | A quick look; `research` is better for real questions |
 | A page's text plus its outbound links | `extract_with_links` | `POST /extract-with-links` | |
 | Exact values from HTML | `fetch` with `selectors` | `POST /fetch` | CSS `selector`, optional `attribute` and `all` |
@@ -59,7 +59,12 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
   raw API is unknown to `document_status` over MCP, and the other way round. Read
   and look things up through the same door.
 - `/extract` and `/search-and-extract` were removed in 1.10 (they answer 410 with
-  the route to use): use `/fetch` and `/search-and-fetch`.
+  the route to use, and `Deprecation`/`Sunset` headers): use `/fetch` and
+  `/search-and-fetch`.
+- What changed between releases: `GET /v2/changelog?since=<the version you know>`
+  (MCP resource `dethrottled://changelog`); changes marked `breaking` may need
+  you to adapt. `dethrottled routes check` fails at start-up when a route you
+  recorded has changed.
 
 ## The default loop
 
@@ -80,12 +85,16 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 - `quality`: `ok` means extraction worked, not that the page answers the question
   or is true. `thin` is a short read, `suspect` may contain an error banner mixed
   with content, and `failed` is a failed read with its reason: `failure_kind`
-  (`not_found`, `blocked`, `timeout`, `renderer_unavailable`, `policy_blocked`,
-  `unreadable`, `internal_error`), a first `warnings` entry saying what it means,
-  and each tier's reason in `acquisition_attempts`. `not_found` means the page is
-  gone: search for its new address rather than retrying. A plain "not found"
-  page ends the read quickly; only a 404 that looks like a JavaScript app goes on
-  to the browser.
+  (`not_found`, `blocked`, `timeout`, `unreachable`, `renderer_unavailable`,
+  `policy_blocked`, `unreadable`, `internal_error`), a first `warnings` entry
+  saying what it means, and each tier's reason in `acquisition_attempts`.
+  `not_found` means the page is gone: search for its new address rather than
+  retrying. `unreachable` means the host never answered (no such name, or the
+  connection was refused): check the address. `policy_blocked` with nothing
+  tried means the address was refused before any request (not public on a
+  public-only read, or link-local/metadata, which is never read). A "not found"
+  page ends the read quickly; only a 404 that looks like a JavaScript app, with
+  no "not found" title, goes on to the browser.
 - A `gate_page:…` warning (login, paywall, access denied, maintenance) means you
   read a wall, not the content, even if the text is long.
 - A `renderer_unavailable:…` warning means the server's renderer was busy, so
@@ -129,8 +138,10 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
   saw the page: it existed by then, which bounds the date but is not it.
 - Fetched pages: `published` with `date_source` `page` is the date the page itself
   declares.
-- `date_hint_rejected` means a date was impossible or contradicted and was not
-  used. When timing decides the answer, read the primary source.
+- `date_hint_rejected` means a date was impossible, unreadable or contradicted
+  and was not used. `date_agreement` on a search row says how many of the
+  engines that returned it gave a date and how many agree: `1 of 1` is one
+  engine's word. When timing decides the answer, read the primary source.
 
 ## Search details
 
