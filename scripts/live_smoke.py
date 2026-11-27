@@ -124,7 +124,10 @@ def run(api, version, mcp=None, rest=None):
           "%.1fs %s %s" % (seconds, row.get("quality"), row.get("failure_kind")))
 
     page = "https://docs.python.org/3/whatsnew/3.12.html"
-    plain, _ = fetch(api, urls=[page])
+    # A fresh read, not a cached one: a page rebuilt since it was cached is
+    # rightly "changed" (docs.python.org rebuilt this page minutes before the
+    # 1.11.0 live run, whose cached baseline then failed the unchanged checks).
+    plain, _ = fetch(api, urls=[page], cache_mode="refresh")
     missed, _ = fetch(api, urls=[page], focus="zebra-smoke-term", max_chars=3000)
     check("focus miss keeps plain read", plain.get("quality") == "ok"
           and missed.get("tier") == plain.get("tier")
