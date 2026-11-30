@@ -340,7 +340,7 @@ working in a browser would. It is not a bulk crawler.
 Read [AGENTS.md](https://github.com/halonyx-io/dethrottled/blob/main/AGENTS.md) before changing code. It sets out the rules
 contributors (human or AI) follow here, and the checks a change must pass.
 
-This checkout is **1.11.0**. A running service reports its own version at `/health`.
+This checkout is **1.11.1**. A running service reports its own version at `/health`.
 
 ## License
 

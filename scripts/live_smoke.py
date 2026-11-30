@@ -8,7 +8,7 @@ if_changed_from), so each one is pinned here, with what the 1.10.1 reviews
 found on the wire (a dead domain called "the page answered", scripted 404s
 titled "not found" sent to the browser).
 
-    python scripts/live_smoke.py --api http://127.0.0.1:8787 --version 1.11.0 \
+    python scripts/live_smoke.py --api http://127.0.0.1:8787 --version 1.11.1 \
         [--mcp http://127.0.0.1:18184] [--rest http://127.0.0.1:18186]
 
 Exits 1 when any check fails. Reads public pages only; sends no credentials.
@@ -79,6 +79,14 @@ def run(api, version, mcp=None, rest=None):
     contracts = json.loads(raw).get("request_contracts", {}) if status == 200 else {}
     check("route contract digest", len(contracts.get("sha256") or "") == 64,
           len(contracts.get("routes") or []))
+
+    # What a site sees (1.11.1): no organisation or project URL on the wire.
+    row, _ = fetch(api, urls=["https://httpbin.org/headers?smoke=%s" % secrets.token_hex(3)],
+                   render="never", cache_mode="refresh")
+    echoed = row.get("content") or ""
+    check("user agent names no organisation", "User-Agent" in echoed
+          and "halonyx" not in echoed.lower() and "github.com" not in echoed,
+          echoed[echoed.find("User-Agent"):][:80])
 
     token = secrets.token_hex(4)
     row, seconds = fetch(api, urls=["https://dethrottled-smoke-%s.com/" % token])

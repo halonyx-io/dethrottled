@@ -21,6 +21,18 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.11.1", "date": "2026-12-01", "changes": [
+        _c("changed", "User-Agent",
+           "The default is `dethrottled/<version> (automated fetcher)`: no project URL, "
+           "organisation or contact. A contact is the operator's to add with "
+           "`DETHROTTLED_USER_AGENT`."),
+        _c("fixed", "site APIs",
+           "Stack Exchange, GitHub, PubMed, npm, Crossref and OpenAlex reads send "
+           "`DETHROTTLED_USER_AGENT` like page reads; they had a fixed identity naming the "
+           "project's GitHub organisation that the setting never replaced."),
+        _c("changed", "REST gateway",
+           "`/health` reports `service: dethrottled-rest-gateway`.", breaking=True),
+    ]},
     {"version": "1.11.0", "date": "2026-11-27", "changes": [
         _c("added", "failure_kind",
            "`unreachable`: no tier got an HTTP answer because the name does not resolve or "

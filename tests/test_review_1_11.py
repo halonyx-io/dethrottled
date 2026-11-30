@@ -221,7 +221,8 @@ def test_changelog_route_and_since():
     body = client.get("/v2/changelog").json()
     assert body["version"] == srv.VERSION
     assert body["releases"][0]["version"] == srv.VERSION
-    later = client.get("/v2/changelog", params={"since": "1.10.1"}).json()
+    previous = changelog.RELEASES[1]["version"]
+    later = client.get("/v2/changelog", params={"since": previous}).json()
     assert [r["version"] for r in later["releases"]] == [srv.VERSION]
     assert all(change["version"] == srv.VERSION for change in later["breaking"])
     assert client.get("/v2/changelog", params={"since": "latest"}).status_code == 422

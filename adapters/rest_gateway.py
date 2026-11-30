@@ -10,7 +10,6 @@ import os
 import secrets
 import socket
 import time
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
@@ -27,7 +26,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 BACKEND = os.getenv('MCP_BACKEND_URL', 'http://127.0.0.1:8787')
-TOKEN_FILE = Path('/etc/halonyx-api-gateway/token-hashes.json')
 MAX_BODY = 262_144
 MAX_URLS = 10
 MAX_QUERY = 500
@@ -253,7 +251,7 @@ async def upstream(
 
 @app.get('/health')
 def health():
-    return {'status': 'ok', 'service': 'halonyx-api-gateway'}
+    return {'status': 'ok', 'service': 'dethrottled-rest-gateway'}
 
 
 @app.api_route('/{path:path}', methods=['GET', 'POST'])

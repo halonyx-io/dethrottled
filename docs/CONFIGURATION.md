@@ -104,7 +104,7 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_EGRESS_DENY` | empty | DNB native lane: extra CIDRs the public browser may never reach (comma separated), on top of private, reserved, link-local, multicast, CGNAT, documentation and translation ranges and every network the container has a route to. Add the host's public addresses or internal ranges that are routed via the default route |
 | `DETHROTTLED_GATE_PORTS` | `20000-20999` | DNB native lane: the loopback ports CONNECT gates listen on; the only destination the scoped browser's UID may reach |
 | `DETHROTTLED_READ_PLAN_SECONDS` | `30` | Additional recovery admission budget, clamped to 0–120; in-flight operations retain their transport timeout |
-| `DETHROTTLED_USER_AGENT` | `dethrottled/<version> (+project URL; automated fetcher)` | Article-fetch identity; empty or unset uses the default |
+| `DETHROTTLED_USER_AGENT` | `dethrottled/<version> (automated fetcher)` | The identity dethrottled sends wherever it names itself: page reads, the official site APIs (Stack Exchange, GitHub, PubMed, npm, Crossref, OpenAlex) and the local SearXNG call. Empty or unset uses the default, which names no project, organisation or contact (1.11.1); put your own contact here if you want sites to be able to reach you. Browser-like and real-browser reads use a browser's identity instead |
 
 The base file maps internal worker URLs and optional worker/key variables.
 The complete interpolation map is in `docker-compose.yml` and the agents overlay;

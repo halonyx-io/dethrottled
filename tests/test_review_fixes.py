@@ -71,13 +71,28 @@ def test_no_module_hardcodes_a_version_number():
         "version restated instead of imported:\n" + "\n".join(offenders))
 
 
-def test_the_user_agent_is_actually_contactable():
-    """It shipped with the templating placeholder still in it, so every request
-    we made announced a URL that 404s. An unreachable contact address is not a
-    contact address, and this is the string that asks to be told to stop."""
-    assert "DETHROTTLED_GITHUB_USER" not in f.PROJECT_URL
-    assert f.PROJECT_URL.startswith("https://github.com/")
+def test_the_default_user_agent_names_no_organisation():
+    """1.11.1: the default named the project's GitHub organisation, so anyone's
+    deployment announced the maintainer's business on every request. It names
+    the software and version only; a contact is the operator's to add."""
+    from dethrottled import sites
     assert __version__ in f.USER_AGENT
+    assert "automated" in f.USER_AGENT
+    for agent in (f.USER_AGENT, sites.USER_AGENT):
+        assert "http" not in agent and "halonyx" not in agent.lower()
+
+
+def test_one_setting_names_every_request(monkeypatch):
+    """Site APIs used a fixed string the operator's setting never replaced."""
+    import os
+    import subprocess
+    import sys
+    env = {**os.environ, "DETHROTTLED_USER_AGENT": "example-bot/1 (ops@example.org)"}
+    agents = subprocess.run(
+        [sys.executable, "-c", "from dethrottled import fetch, sites, search; "
+         "print(fetch.USER_AGENT); print(sites.USER_AGENT); print(search.USER_AGENT)"],
+        env=env, capture_output=True, text=True, check=True).stdout.split("\n")
+    assert agents[:3] == ["example-bot/1 (ops@example.org)"] * 3
 
 
 def test_an_empty_user_agent_setting_uses_the_default():
@@ -91,4 +106,4 @@ def test_an_empty_user_agent_setting_uses_the_default():
     agent = subprocess.run(
         [sys.executable, "-c", "from dethrottled import fetch; print(fetch.USER_AGENT)"],
         env=env, capture_output=True, text=True, check=True).stdout.strip()
-    assert agent.startswith(f"dethrottled/{__version__} (+https://")
+    assert agent == f"dethrottled/{__version__} (automated fetcher)"

@@ -4,6 +4,12 @@
 
 What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
 
+## 1.11.1 (2026-12-01)
+
+- **Changed** `User-Agent`: The default is `dethrottled/<version> (automated fetcher)`: no project URL, organisation or contact. A contact is the operator's to add with `DETHROTTLED_USER_AGENT`.
+- **Fixed** `site APIs`: Stack Exchange, GitHub, PubMed, npm, Crossref and OpenAlex reads send `DETHROTTLED_USER_AGENT` like page reads; they had a fixed identity naming the project's GitHub organisation that the setting never replaced.
+- **Changed, breaking** `REST gateway`: `/health` reports `service: dethrottled-rest-gateway`.
+
 ## 1.11.0 (2026-11-27)
 
 - **Added, breaking** `failure_kind`: `unreachable`: no tier got an HTTP answer because the name does not resolve or the connection was refused. These reads were `unreadable`, whose sentence claimed the page had answered.

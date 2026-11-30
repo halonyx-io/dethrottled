@@ -31,8 +31,12 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import quote, unquote, urlparse
 
-from . import __version__
 from . import netfilter as requests
+
+# The same identity as page reads, so DETHROTTLED_USER_AGENT covers the
+# official APIs too (1.11.1: this was a fixed string naming the project's
+# GitHub organisation, which the operator's setting never replaced).
+from .fetch import USER_AGENT
 
 PINS = {
     # TLS first: plain HTTP was challenged or silent for 3 s first.
@@ -48,7 +52,6 @@ PINS = {
     "booking.com": "headed",
 }
 
-USER_AGENT = "dethrottled/%s (+https://github.com/halonyx-io/dethrottled)" % __version__
 TIMEOUT = 8
 
 

@@ -171,8 +171,8 @@ existing Compose project and enabled profiles, and update any operator override
 that pins an adapter image tag. Keep all volumes. The rewritten agent skill and
 [third-party notices](../THIRD-PARTY-NOTICES.md) ship in the package and image.
 Compose no longer pins an old version in the default user agent: leave
-`DETHROTTLED_USER_AGENT` unset or empty to send the current version and project
-URL.
+`DETHROTTLED_USER_AGENT` unset or empty to send the current version (since
+1.11.1, without a project URL).
 
 For 1.8.7, rebuild the API, DNB, layout (Docling) and authenticated adapter
 images with the existing Compose project and enabled profiles, update any
@@ -214,6 +214,12 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.11.1, rebuild the API and adapter images; keep all volumes. The default
+user agent no longer names the project's GitHub organisation, and the official
+site-API readers now send `DETHROTTLED_USER_AGENT` like page reads do (they had
+a fixed identity naming the organisation). The REST gateway's `/health` reports
+`service: dethrottled-rest-gateway`.
 
 For 1.11.0, rebuild the API, adapter and browser-worker (`dnb`) images; keep all
 volumes. Two defaults change what callers see. A research call with no `max_ms`

@@ -74,21 +74,21 @@ def _get_with_policy(get, url, **kwargs):
         url = urljoin(url, location)
     raise ValueError("too_many_redirects")
 
-PROJECT_URL = "https://github.com/halonyx-io/dethrottled"
-
-# Identify this fetcher and keep a contact URL. Operators can override it for
-# their own deployment. The fetch ladder does not consult robots.txt.
+# Identify this fetcher: the software, its version, and that it is automated.
+# The fetch ladder does not consult robots.txt.
 #
-# Two things here were wrong and both undercut that claim. The URL was still
-# the templating placeholder, so every request we made announced an address
-# that 404s -- an unreachable contact is not a contact. And the version was
-# frozen at "0.1" by hand, which is how server.py ended up two releases stale.
+# The default carries no project URL, organisation or contact address (1.11.1).
+# It used to name the project's GitHub organisation, so every deployment, by
+# anyone and for any purpose, announced the maintainer's business on every
+# request. A contact belongs to whoever runs the server: an operator who wants
+# sites to reach them sets DETHROTTLED_USER_AGENT with their own address. That
+# one setting covers every request dethrottled identifies itself in (pages,
+# site APIs, the local SearXNG call).
 # The version is stated in exactly one place, __init__.py, and read from there.
 # Compose passes an empty value when the operator sets nothing, so empty means
 # "use the default" rather than "send no identity".
 USER_AGENT = (os.environ.get("DETHROTTLED_USER_AGENT", "").strip()
-              or "dethrottled/%s (+%s; automated fetcher)"
-              % (__version__, PROJECT_URL))
+              or "dethrottled/%s (automated fetcher)" % __version__)
 # 10MB, not 3. A truncated HTML download is worse than a failed one: the parser
 # still succeeds, on a document missing its tail, and reports a short article
 # rather than an error. Real pages are already close to the old ceiling --
