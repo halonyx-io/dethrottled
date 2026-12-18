@@ -807,7 +807,6 @@ def reputable_sweep(query: str, domains: list, *, max_per_domain: int = 3,
 # 1.8.11 traffic; web-bench browser-settings-ab DESIGN-1.8.12), along with
 # DETHROTTLED_WEB_ENGINES, which selected its other scrapers.
 
-WEB_TIMEOUT = int(os.environ.get("DETHROTTLED_WEB_TIMEOUT", "20"))
 BROWSER_SEARCH_URL = os.environ.get("DETHROTTLED_BROWSER_SEARCH_URL", "").rstrip("/")
 DRIVE_SESSION_TTL = int(os.environ.get("DETHROTTLED_DRIVE_SESSION_TTL", "1800"))
 DRIVE_MAX_SESSIONS = int(os.environ.get("DETHROTTLED_DRIVE_MAX_SESSIONS", "8"))

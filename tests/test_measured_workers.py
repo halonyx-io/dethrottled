@@ -182,7 +182,7 @@ def test_multilingual_model_never_reuses_minilm_vectors(tmp_path):
 
 def test_readiness_exposes_unreachable_and_unconfigured(monkeypatch):
     workers._CACHED.clear()
-    for name in ["BROWSER_SEARCH", "RENDER", "CRAWL4AI", "LAYOUT_WORKER", "MEDIA_WORKER",
+    for name in ["BROWSER_SEARCH", "RENDER", "LAYOUT_WORKER", "MEDIA_WORKER",
                  "FORMAT_WORKER"]:
         monkeypatch.delenv("DETHROTTLED_" + name + "_URL", raising=False)
     monkeypatch.setenv("DETHROTTLED_LAYOUT_WORKER_URL", "http://missing")

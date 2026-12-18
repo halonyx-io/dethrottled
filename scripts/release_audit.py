@@ -1,0 +1,593 @@
+"""Release audit: what the docs and the tree claim, checked against the code and the wire.
+
+    python scripts/release_audit.py                    # offline checks (CI runs these)
+    python scripts/release_audit.py --candidate 1.2.3  # before a release: start the built
+                                                      # API and adapter images beside a
+                                                      # running stack, record every shape
+                                                      # (API, MCP, REST, rare states), check
+    python scripts/release_audit.py --api http://127.0.0.1:8787
+                                                      # after a deploy: check the service
+
+Every check fails; none warns. A finding is fixed in the code or the docs, not
+listed somewhere as known. The checks exist because each class of mistake below
+reached a published release once:
+
+- versions: every place the version is restated says the package version, the
+  changelog has the release, and OPERATIONS.md says how to upgrade to it.
+- settings: every DETHROTTLED_* name the product code reads has a row in
+  docs/CONFIGURATION.md, and every row there names a setting the code still
+  reads. (1.11.2 shipped with 95 undocumented settings and one that did nothing.)
+- worker fields: /v2/status passes on every metric the workers report, except
+  those deliberately private. (1.11.2 dropped the layout worker's new
+  warm-window counters, and the browser worker's network lane, at the API.)
+- documented fields: every response field a current guide names in backticks,
+  such as `discovery.providers.web.status`, exists in a recorded response.
+  (1.11.2 documented `per_source.web` and `browser_search.status`, which are
+  not in any response.) The shapes come from the built candidate, recorded
+  with --candidate into tests/fixtures/wire-shapes.json: field names only,
+  never values.
+
+Exit status 1 when anything fails, with every finding listed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SHAPES = ROOT / "tests/fixtures/wire-shapes.json"
+
+# Product code: what ships and runs. The dated experiment harnesses under
+# experiments/dnb (phase*_check.py and the like) set variables for their own
+# test runs and are not product settings.
+PRODUCT = re.compile(
+    r"^(src/dethrottled|workers|docling-worker|media-worker|format-worker|adapters"
+    r"|browser-search|docker)/.*\.(py|sh)$"
+    r"|^experiments/dnb/(?!phase)[^/]*\.(py|sh)$"
+    r"|^docker-compose[^/]*\.yml$|^(.*/)?Dockerfile[^/]*$")
+SETTING = re.compile(r"\bDETHROTTLED_[A-Z0-9]+(?:_[A-Z0-9]+)*\b")
+# Release notes name settings, including removed ones; they read none.
+NOT_CODE = {"src/dethrottled/changelog.py"}
+
+# Current guides: what a reader takes as present behaviour. Generated references
+# are checked by docs_reference.py; dated reports and plans keep what was true.
+GUIDES = ["README.md", "SKILL-dethrottled.md", "AGENTS.md"]
+NOT_GUIDES = {"docs/CHANGELOG.md", "docs/HTTP-REFERENCE.md", "docs/MCP-REFERENCE.md",
+              "docs/DOCUMENTATION-INVENTORY.md"}
+FIELD = re.compile(r"`([a-z_][a-z0-9_]*(?:\[\])?(?:\.[a-z_][a-z0-9_]*(?:\[\])?)+)(?:[:=][^`]*)?`")
+# A dotted name that is a file, a host or a Python name is not a response field.
+NOT_A_FIELD_SUFFIX = {
+    "md", "py", "yml", "yaml", "json", "jsonl", "txt", "sh", "toml", "html", "pdf",
+    "svg", "png", "onnx", "key", "pem", "pub", "sqlite", "whl", "gz", "csv", "env", "lan",
+    "io", "com", "org", "net", "dev", "example", "local", "internal", "invalid",
+}
+
+
+def tracked() -> list[str]:
+    out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
+                         check=True).stdout
+    return [line for line in out.splitlines() if line]
+
+
+def _strip_comments(path: str, text: str) -> str:
+    if path.endswith((".py", ".sh", ".yml")) or "Dockerfile" in path:
+        return "\n".join(re.sub(r"(^|\s)#.*$", "", line) for line in text.splitlines())
+    return text
+
+
+# ── versions ─────────────────────────────────────────────────────────────────
+def check_versions() -> list[str]:
+    sys.path.insert(0, str(ROOT / "src"))
+    from dethrottled import __version__ as version
+    from dethrottled.changelog import RELEASES
+    problems = []
+    pyproject = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(),
+                          re.M)
+    if not pyproject or pyproject[1] != version:
+        problems.append(f"pyproject.toml version is not {version}")
+    if f"This checkout is **{version}**" not in (ROOT / "README.md").read_text():
+        problems.append(f"README.md does not say 'This checkout is **{version}**'")
+    for path in sorted(ROOT.glob("docker-compose*.yml")):
+        for found in re.findall(r"\$\{DETHROTTLED_VERSION:-([^}]+)\}", path.read_text()):
+            if found != version:
+                problems.append(f"{path.name}: image default {found}, not {version}")
+    if not RELEASES or RELEASES[0]["version"] != version:
+        problems.append(f"src/dethrottled/changelog.py: newest release is not {version}")
+    if f"## {version} (" not in (ROOT / "docs/CHANGELOG.md").read_text():
+        problems.append(f"docs/CHANGELOG.md has no {version} section "
+                        "(run python scripts/docs_reference.py)")
+    if f"For {version}," not in (ROOT / "docs/OPERATIONS.md").read_text():
+        problems.append(f"docs/OPERATIONS.md has no 'For {version},' upgrade note")
+    return problems
+
+
+# ── settings ─────────────────────────────────────────────────────────────────
+def code_settings(files: list[str]) -> dict[str, str]:
+    found = {}
+    for path in files:
+        if not PRODUCT.search(path) or path in NOT_CODE:
+            continue
+        try:
+            text = _strip_comments(path, (ROOT / path).read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, FileNotFoundError):
+            continue
+        for name in SETTING.findall(text):
+            found.setdefault(name, path)
+    return found
+
+
+def documented_settings() -> set[str]:
+    rows = set()
+    for line in (ROOT / "docs/CONFIGURATION.md").read_text().splitlines():
+        if line.startswith("| `DETHROTTLED_"):
+            first = line.split("|")[1]
+            rows.update(SETTING.findall(first))
+    return rows
+
+
+def check_settings(files: list[str]) -> list[str]:
+    in_code = code_settings(files)
+    configuration = (ROOT / "docs/CONFIGURATION.md").read_text()
+    rows = documented_settings()
+    problems = [f"{name} is read by {path} but has no row in docs/CONFIGURATION.md"
+                for name, path in sorted(in_code.items())
+                if name not in rows and f"`{name}`" not in configuration]
+    problems += [f"docs/CONFIGURATION.md documents {name}, which no product code reads"
+                 for name in sorted(rows - set(in_code))
+                 # A pattern row such as DETHROTTLED_<PROVIDER>_API_KEYS names
+                 # settings built at run time; its concrete names are checked.
+                 if "<" not in name]
+    return problems
+
+
+# ── worker fields ────────────────────────────────────────────────────────────
+def check_worker_fields() -> list[str]:
+    sys.path.insert(0, str(ROOT / "src"))
+    sys.path.insert(0, str(ROOT))
+    from dethrottled.workers import PRIVATE_METRICS, WORKER_METRICS
+    from workers.runtime import Runner
+    reported = set()
+    for prewarm in (False, True):
+        runner = Runner(str(ROOT / "workers/runtime.py"), timeout=1, prewarm=prewarm,
+                        warm_seconds=1 if prewarm else 0)
+        reported |= set(runner.metrics())
+    problems = [f"workers report metric {name!r}, which /v2/status drops "
+                "(add it to WORKER_METRICS, or PRIVATE_METRICS if it must not leave)"
+                for name in sorted(reported - WORKER_METRICS - PRIVATE_METRICS)]
+    problems += [f"WORKER_METRICS lists {name!r}, which no worker reports"
+                 for name in sorted(WORKER_METRICS - reported)]
+    return problems
+
+
+# ── documented fields ────────────────────────────────────────────────────────
+def guides(files: list[str]) -> list[str]:
+    return GUIDES + [f for f in files if f.startswith("docs/") and f.count("/") == 1
+                     and f.endswith(".md") and f not in NOT_GUIDES]
+
+
+def _python_name(path: str) -> bool:
+    """`dethrottled.urls` or `extract.rendered_text`: a module and a name it defines."""
+    parts = path.replace("[]", "").split(".")
+    if parts[0] == "dethrottled":
+        return True
+    if not (ROOT / "src/dethrottled" / f"{parts[0]}.py").exists():
+        return False
+    sys.path.insert(0, str(ROOT / "src"))
+    import importlib
+    try:
+        module = importlib.import_module("dethrottled." + parts[0])
+    except Exception:
+        return False
+    return hasattr(module, parts[1])
+
+
+def documented_fields(files: list[str]) -> dict[str, str]:
+    found = {}
+    for guide in guides(files):
+        for path in FIELD.findall((ROOT / guide).read_text(encoding="utf-8")):
+            if path.rsplit(".", 1)[-1].replace("[]", "") in NOT_A_FIELD_SUFFIX:
+                continue
+            if _python_name(path):
+                continue
+            found.setdefault(path, guide)
+    return found
+
+
+def _norm(path: str) -> str:
+    return path.replace("[]", "")
+
+
+def known_paths(shapes: dict) -> set[str]:
+    """Every recorded path, and every tail of it, so a guide may name a field
+    from any level it is talking about (`providers.web` inside `discovery`)."""
+    known = set()
+    for name, paths in shapes.get("responses", {}).items():
+        # A guide may also name a field through its response
+        # (`capabilities.request_contracts`, `initialize.instructions`).
+        label = name.split("__")[0]
+        for path in paths:
+            for parts in (_norm(path).split("."), [label, *_norm(path).split(".")]):
+                for start in range(len(parts)):
+                    for end in range(start + 1, len(parts) + 1):
+                        known.add(".".join(parts[start:end]))
+    return known
+
+
+def check_documented_fields(files: list[str], shapes: dict) -> list[str]:
+    known = known_paths(shapes)
+    return [f"{guide} names `{path}`, which is in no recorded response "
+            f"({SHAPES.relative_to(ROOT)})"
+            for path, guide in sorted(documented_fields(files).items())
+            if _norm(path) not in known]
+
+
+# ── live recording ───────────────────────────────────────────────────────────
+def shape(value, prefix="") -> set[str]:
+    paths = set()
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", key):
+                continue
+            path = f"{prefix}.{key}" if prefix else key
+            paths.add(path)
+            paths |= shape(item, path)
+    elif isinstance(value, list):
+        for item in value[:50]:
+            paths |= shape(item, prefix + "[]")
+    return paths
+
+
+def _call(api: str, method: str, path: str, body=None, timeout=180):
+    request = urllib.request.Request(
+        api.rstrip("/") + path, method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return json.loads(error.read() or b"{}")
+
+
+# Each call names the response it shapes. Reads use public, durable pages.
+CALLS = [
+    ("health", "GET", "/health", None),
+    ("ready", "GET", "/ready", None),
+    ("status", "GET", "/v2/status", None),
+    ("capabilities", "GET", "/v2/capabilities", None),
+    ("changelog", "GET", "/v2/changelog?since=1.9.8", None),
+    ("corpus_stats", "GET", "/corpus/stats", None),
+    ("search", "POST", "/v2/search", {"query": "python dataclasses tutorial", "limit": 10}),
+    ("search_news", "POST", "/v2/search", {"query": "technology", "profile": "news",
+                                           "limit": 5}),
+    ("search_academic", "POST", "/v2/search", {"query": "transformer attention",
+                                               "profile": "academic", "limit": 5}),
+    ("fetch", "POST", "/fetch", {"url": "https://docs.python.org/3/library/dataclasses.html",
+                                 "max_chars": 2000}),
+    ("fetch_focus", "POST", "/fetch", {"url": "https://sqlite.org/wal.html",
+                                       "focus": "checkpoint", "max_chars": 600}),
+    ("fetch_rendered", "POST", "/fetch", {"url": "https://quotes.toscrape.com/js/",
+                                          "render": "always", "max_chars": 600}),
+    ("fetch_tuned", "POST", "/fetch", {"url": "https://example.com/", "render": "never",
+                                       "render_delay": 2}),
+    ("fetch_pdf", "POST", "/fetch", {"url": "https://arxiv.org/pdf/1706.03762v7",
+                                     "max_chars": 2000}),
+    ("fetch_missing", "POST", "/fetch", {"url": "https://example.com/no-such-page-zz9",
+                                         "max_chars": 200}),
+    ("fetch_unreachable", "POST", "/fetch", {"url": "https://no-such-host.invalid/",
+                                             "max_chars": 200}),
+    ("research", "POST", "/research", {"question": "How does SQLite write-ahead logging work?",
+                                       "max_sources": 3, "max_ms": 20000}),
+    ("fetch_fields", "POST", "/fetch", {"url": "https://example.com/", "selectors": {
+        "heading": {"selector": "h1"}, "absent": {"selector": "#no-such-element"}}}),
+    ("site_map", "POST", "/site/crawl", {"urls": ["https://docs.python.org/3/library/"],
+                                         "mode": "map", "max_pages": 5,
+                                         "max_discovery_requests": 2, "render": "never"}),
+    ("site_crawl", "POST", "/site/crawl", {"urls": ["https://example.com/"], "max_pages": 2,
+                                           "render": "never"}),
+    ("drive", "POST", "/drive", {"url": "https://example.com/", "allowed_hosts": ["example.com"],
+                                 "steps": [{"action": "snapshot", "limit": 5}]}),
+    # Last, so the reads above have been admitted to the corpus.
+    ("corpus_search", "GET", "/corpus/search?q=dataclass&mode=lexical", None),
+]
+
+
+def record(api: str) -> dict:
+    responses = {}
+    for name, method, path, body in CALLS:
+        result = _call(api, method, path, body)
+        responses[name] = sorted(shape(result))
+        print(f"recorded {name}: {len(responses[name])} paths", file=sys.stderr)
+    fetched = _call(api, "POST", "/fetch", {"url": "https://arxiv.org/pdf/1706.03762v7",
+                                            "max_chars": 500})
+    document = (fetched[0] if isinstance(fetched, list) and fetched else {}).get("document_id")
+    if document:
+        result = _call(api, "GET", f"/documents/{document}?offset=0&limit=500")
+        responses["document"] = sorted(shape(result))
+    health = _call(api, "GET", "/health")
+    return {"recorded_from_version": health.get("version"), "responses": responses}
+
+
+# ── states a live server shows rarely: the real routes, with only the network stubbed ──
+# Brave's onion as served on 25 Nov 2026 (tests/test_tor_door.py): links hidden
+# behind /go/v1/, the address shown in the result, a relative date in the snippet.
+_BRAVE_ONION = "<html>" + "".join(
+    f'<div class="snippet" data-type="web"><a href="/go/v1/AUimC7xZ">'
+    f'<cite class="snippet-url"><!--[0-->https://<!--]-->{host}</cite>'
+    f'<div class="title search-snippet-title">PostgreSQL autovacuum tuning {i}</div></a>'
+    f'<div class="generic-snippet"><div class="content"><span>3 days ago -</span>'
+    f' How to tune autovacuum in PostgreSQL.</div></div></div>'
+    for i, host in enumerate(["example.org", "example.com"])) + "</html>"
+
+
+def record_scenarios() -> dict:
+    import os
+    import tempfile
+    import threading
+    os.environ.update(DETHROTTLED_DATA_DIR=tempfile.mkdtemp(prefix="release-audit-"),
+                      DETHROTTLED_TOR="1", DETHROTTLED_TOR_SOCKS="tor:9050")
+    os.environ.pop("DETHROTTLED_TOR_CONTROL", None)
+    sys.path.insert(0, str(ROOT / "src"))
+    from fastapi.testclient import TestClient
+
+    from dethrottled import discovery, search, server, tor
+
+    class Page:
+        def __init__(self, text):
+            self.text, self.status_code, self.headers = text, 200, {}
+
+    saved = {(m, n): getattr(m, n) for m, n in [
+        (search, "web_search"), (search, "searxng"), (search, "CHAIN_PATIENCE_SECONDS"),
+        (discovery, "mwmbl_search"), (discovery, "door_search"), (tor, "_get"),
+        (server, "_queue_corpus")]}
+    responses = {}
+    try:
+        server._queue_corpus = lambda *a, **k: None
+        discovery.mwmbl_search = lambda *a, **k: []
+        discovery.door_search = lambda *a, **k: []
+        client = TestClient(server.app)
+
+        # Every door refused but Brave's onion: inferred addresses, relative dates.
+        pages = {"ddg-onion": Page("<html><table></table></html>"),
+                 "brave-onion": Page(_BRAVE_ONION)}
+        tor._get = lambda name, query, timeout, *, enough=10, circuit="": pages[name]
+        search.web_search = lambda query, *a, **k: tor.search(query, attempts=[])
+        search.searxng = lambda *a, **k: []
+        result = client.post("/v2/search", json={"query": "postgresql autovacuum tuning",
+                                                 "limit": 5}).json()
+        responses["search__brave_onion"] = sorted(shape(result))
+
+        # A web chain still out when another engine has answered: capped.
+        release = threading.Event()
+        search.web_search = lambda *a, **k: release.wait(10) and []
+        search.searxng = lambda *a, **k: [{"url": "https://example.net/s", "engine": "yandex",
+                                           "title": "PostgreSQL autovacuum from Yandex"}]
+        search.CHAIN_PATIENCE_SECONDS = 0.3
+        result = client.post("/v2/search", json={"query": "postgresql vacuum capped",
+                                                 "limit": 5}).json()
+        release.set()
+        responses["search__capped_chain"] = sorted(shape(result))
+    finally:
+        for (module, name), value in saved.items():
+            setattr(module, name, value)
+    for name, paths in responses.items():
+        print(f"recorded {name}: {len(paths)} paths", file=sys.stderr)
+    return responses
+
+
+# ── MCP and REST, through the adapters ───────────────────────────────────────
+def _mcp(url, token, payload, session=None):
+    headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream"}
+    if session:
+        headers["mcp-session-id"] = session
+    request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            body, session = response.read().decode(), response.headers.get("mcp-session-id")
+    except urllib.error.HTTPError as error:
+        body, session = error.read().decode(), session
+    messages = [json.loads(line[5:]) for line in body.splitlines() if line.startswith("data:")]
+    if not messages and body.strip().startswith("{"):
+        messages = [json.loads(body)]
+    return (messages[-1] if messages else {}), session
+
+
+def record_adapters(mcp: str, rest: str, token: str) -> dict:
+    responses = {}
+    init, session = _mcp(mcp, token, {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                   "clientInfo": {"name": "release-audit", "version": "1"}}})
+    responses["initialize"] = sorted(shape(init.get("result", {})))
+    _mcp(mcp, token, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+    called, _ = _mcp(mcp, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+        "name": "fetch", "arguments": {"url": "https://example.com/"}}}, session)
+    responses["mcp_tool_call"] = sorted(shape(called.get("result", {})))
+    # The candidate adapter allows few calls a minute, so admission refuses one.
+    for number in range(3, 15):
+        refused, _ = _mcp(mcp, token, {"jsonrpc": "2.0", "id": number, "method": "tools/call",
+                                       "params": {"name": "capabilities", "arguments": {}}},
+                          session)
+        if "error" in refused:
+            responses["mcp_error"] = sorted(shape(refused))
+            break
+    headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+    # A substantial page: one as short as example.com is never admitted to the corpus.
+    for name, path, body in [("rest_fetch", "/fetch",
+                              {"url": "https://docs.python.org/3/library/dataclasses.html"}),
+                             ("rest_refused", "/fetch", {"url": "http://127.0.0.1/"})]:
+        request = urllib.request.Request(rest.rstrip("/") + path, headers=headers,
+                                         data=json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                value = json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            value = json.loads(error.read() or b"{}")
+        responses[name] = sorted(shape(value))
+    for name, paths in responses.items():
+        print(f"recorded {name}: {len(paths)} paths", file=sys.stderr)
+    return responses
+
+
+def run_candidate(version: str, network: str, env_from: str, project: str) -> dict:
+    """Start the built candidate beside a running stack's workers, record every
+    shape through the API, MCP and REST, and remove everything it started."""
+    import hashlib
+    import secrets
+    import tempfile
+    names = ["dethrottled-audit-api", "dethrottled-audit-mcp", "dethrottled-audit-rest"]
+    volume = "dethrottled-audit-data"
+    docker = ["docker"]
+    work = Path(tempfile.mkdtemp(prefix="release-audit-"))
+    token = secrets.token_urlsafe(32)
+    registry = work / "tokens.json"
+    registry.write_text(json.dumps({"tokens": [{
+        "sha256": hashlib.sha256(token.encode()).hexdigest(),
+        "scopes": ["web", "drive", "corpus"]}]}))
+    registry.chmod(0o644)
+    env = subprocess.run([*docker, "inspect", env_from, "--format",
+                          "{{range .Config.Env}}{{println .}}{{end}}"],
+                         capture_output=True, text=True, check=True).stdout.splitlines()
+    env_file = work / "api.env"
+    env_file.write_text("\n".join(line for line in env if line and not line.startswith(
+        ("PATH=", "HOME=", "HOSTNAME=", "PYTHON", "LANG=", "GPG"))) + "\n")
+
+    def run(*args, check=True):
+        return subprocess.run([*docker, *args], capture_output=True, text=True, check=check)
+
+    try:
+        run("volume", "create", volume)
+        # The browser worker trusts the stack's signing key: the candidate signs with it.
+        run("run", "--rm", "-u", "0", "-v", f"{project}_dethrottled-data:/src:ro",
+            "-v", f"{volume}:/dst", "--entrypoint", "sh", f"dethrottled-api:{version}", "-c",
+            "mkdir -p /dst/dnb && cp -a /src/dnb/. /dst/dnb/"
+            " && chown -R $(stat -c %u:%g /src) /dst")
+        read_only = [f"{project}_adblock-state:/filters:ro", f"{project}_dnb-trust:/trust:ro",
+                     f"{project}_rerank-models:/models/rerank-ettin-68m:ro",
+                     f"{project}_tor-control:/run/tor-control:ro"]
+        run("run", "-d", "--name", names[0], "--network", network, "-p", "127.0.0.1:18799:8787",
+            "--env-file", str(env_file), "--group-add", "10001",
+            "-v", f"{volume}:/data", "-v", f"{registry}:/run/secrets/tokens.json:ro",
+            *[a for mount in read_only for a in ("-v", mount)], f"dethrottled-api:{version}")
+        adapter_env = ["-e", f"MCP_BACKEND_URL=http://{names[0]}:8787",
+                       "-e", "MCP_ALLOWED_HOSTS=localhost:*,127.0.0.1:*",
+                       "-e", "DETHROTTLED_TOKEN_REGISTRY=/run/secrets/tokens.json",
+                       "-e", "DETHROTTLED_ADMISSION_DB=/tmp/admission.sqlite",
+                       "-e", "DETHROTTLED_REQUESTS_PER_MINUTE=3",
+                       "-v", f"{registry}:/run/secrets/tokens.json:ro"]
+        run("run", "-d", "--name", names[1], "--network", network,
+            "-p", "127.0.0.1:18798:18184", *adapter_env, f"dethrottled-adapters:{version}")
+        run("run", "-d", "--name", names[2], "--network", network,
+            "-p", "127.0.0.1:18797:18186", *adapter_env, f"dethrottled-adapters:{version}",
+            "uvicorn", "public_gateway:app", "--host", "0.0.0.0", "--port", "18186")
+        import time
+        api = "http://127.0.0.1:18799"
+        for _ in range(120):
+            try:
+                if _call(api, "GET", "/health").get("version") == version:
+                    break
+            except OSError:
+                pass
+            time.sleep(2)
+        else:
+            raise SystemExit("the candidate never answered /health")
+        time.sleep(5)
+        responses = record(api)["responses"]
+        responses.update(record_adapters("http://127.0.0.1:18798/mcp",
+                                         "http://127.0.0.1:18797", token))
+        # The REST read above is admitted to the corpus in the background: wait for it.
+        for _ in range(30):
+            found = _call(api, "GET", "/corpus/search?q=dataclass%20decorator&mode=lexical")
+            if found.get("results"):
+                break
+            time.sleep(4)
+        responses["corpus_search"] = sorted(shape(found))
+        print(f"recorded corpus_search: {len(responses['corpus_search'])} paths",
+              file=sys.stderr)
+        return {"api": api, "responses": responses, "problems": check_live(api)}
+    finally:
+        for name in names:
+            run("rm", "-f", name, check=False)
+        run("volume", "rm", "-f", volume, check=False)
+        for item in work.iterdir():
+            item.unlink()
+        work.rmdir()
+
+
+def check_live(api: str) -> list[str]:
+    sys.path.insert(0, str(ROOT / "src"))
+    from dethrottled import __version__ as version
+    problems = []
+    health = _call(api, "GET", "/health")
+    if health.get("version") != version:
+        problems.append(f"{api} reports version {health.get('version')}, "
+                        f"this checkout is {version}")
+    status = _call(api, "GET", "/v2/status")
+    for name, worker in (status.get("workers") or {}).items():
+        if worker.get("status") not in {"ready", "not_configured"}:
+            problems.append(f"/v2/status: worker {name} is {worker.get('status')}")
+    browser = (status.get("workers") or {}).get("browser") or {}
+    if browser.get("status") == "ready" and "network_lane" not in browser:
+        problems.append("/v2/status: workers.browser has no network_lane")
+    layout = (status.get("workers") or {}).get("layout") or {}
+    if layout.get("status") == "ready" and "spare" not in (layout.get("metrics") or {}):
+        problems.append("/v2/status: workers.layout.metrics has no warm-window fields")
+    return problems
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--api", help="a running candidate server, for the live checks")
+    parser.add_argument("--record", action="store_true",
+                        help=f"with --api: record response shapes into {SHAPES.name}")
+    parser.add_argument("--candidate", metavar="VERSION",
+                        help="run the built dethrottled-api and dethrottled-adapters images of "
+                             "VERSION beside a running stack's workers, check them, record "
+                             "every shape (API, MCP, REST and rare states) and remove them")
+    parser.add_argument("--network", default="dethrottled_default",
+                        help="with --candidate: the running stack's network")
+    parser.add_argument("--env-from", default="dethrottled-dethrottled-1",
+                        help="with --candidate: the running API container to copy settings from")
+    parser.add_argument("--project", default="dethrottled",
+                        help="with --candidate: the running stack's Compose project")
+    args = parser.parse_args(argv)
+    files = tracked()
+    problems = []
+    if args.candidate:
+        recorded = run_candidate(args.candidate, args.network, args.env_from, args.project)
+        recorded["responses"].update(record_scenarios())
+        SHAPES.parent.mkdir(parents=True, exist_ok=True)
+        SHAPES.write_text(json.dumps({"recorded_from_version": args.candidate,
+                                      "responses": recorded["responses"]},
+                                     indent=1, sort_keys=True) + "\n")
+        problems += recorded.get("problems", [])
+    elif args.api:
+        problems += check_live(args.api)
+        if args.record:
+            recorded = record(args.api)
+            recorded["responses"].update(record_scenarios())
+            SHAPES.parent.mkdir(parents=True, exist_ok=True)
+            SHAPES.write_text(json.dumps(recorded, indent=1, sort_keys=True) + "\n")
+    shapes = json.loads(SHAPES.read_text()) if SHAPES.exists() else {}
+    problems += check_versions()
+    problems += check_settings(files)
+    problems += check_worker_fields()
+    if shapes:
+        problems += check_documented_fields(files, shapes)
+    else:
+        problems.append(f"{SHAPES.relative_to(ROOT)} is missing: record it with "
+                        "--candidate VERSION beside a running stack")
+    for problem in problems:
+        print("FAIL", problem)
+    print(f"release audit: {len(problems)} finding(s)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -36,7 +36,7 @@ can continue the returned scoped browser session for native interactions.
 |---|---|
 | Failed, thin, suspect, navigation-only or partial source; no focus term matches | Consider publisher-declared alternatives and browser inspection |
 | Same-origin declared Markdown at the same path | Read the representation and preserve requested/acquisition URLs |
-| Same-origin declared JSON | Accept a primary `content.rendered` body only when `link` identifies the requested document |
+| Same-origin declared JSON | Accept the body WordPress's JSON gives as its rendered content only when its `link` identifies the requested document |
 | Navigation-only source not already rendered | Try the configured renderer |
 | Important information in image/document assets | Try up to two supported assets with the original OCR policy |
 | Browser still loading or `aria-busy=true` | Bounded loading wait and another observation |

@@ -25,7 +25,6 @@ def request(method, url, **kwargs):
             "BROWSER_SEARCH",
             "SEARXNG",
             "RENDER",
-            "CRAWL4AI",
             "FORMAT_WORKER",
             "LAYOUT_WORKER",
             "MEDIA_WORKER",

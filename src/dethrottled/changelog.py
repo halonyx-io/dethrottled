@@ -21,6 +21,36 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.11.3", "date": "2026-12-18", "changes": [
+        _c("fixed", "/v2/status",
+           "`workers.layout.metrics` carries the layout worker's warm window: `spare` "
+           "(`standby` or `none`), `warm_starts`, `cold_starts`, `spares_expired` and "
+           "`warm_seconds`. 1.11.2 added them to the worker, and the API dropped them."),
+        _c("fixed", "/v2/status",
+           "`workers.browser` names the Compose service (`service: dnb`) and its network "
+           "lane (`network_lane: native` or `gate`). The lane was dropped at the API, so "
+           "1.11.2's naming fix never reached the status page."),
+        _c("fixed", "documentation",
+           "1.11.2 documented the capped search chain as `per_source.web` and "
+           "`browser_search.status`, which no response has. A capped chain is the `web` "
+           "entry in `attempts` (`status: capped`, `capped_after_seconds`) and "
+           "`discovery.providers.web.status`."),
+        _c("fixed", "documentation",
+           "Every setting the code reads is in CONFIGURATION.md: 95 were missing. The "
+           "API's own description (OpenAPI) is the current tagline."),
+        _c("removed", "settings",
+           "`DETHROTTLED_WEB_TIMEOUT`, which nothing used, and the last readers of the "
+           "1.8 `DETHROTTLED_CRAWL4AI_*` names (`/v2/status`, the health probe, the "
+           "request filter and the Compose budget default). The fetcher has not read "
+           "them since 1.9.0, though the guides said it did. Use `DETHROTTLED_RENDER_*` "
+           "and `DETHROTTLED_PROBE_RENDER`."),
+        _c("added", "release tooling",
+           "`scripts/release_audit.py`, run by the tests on every change: versions agree "
+           "everywhere; every setting the code reads is documented and every documented "
+           "setting is read; `/v2/status` passes on every field the workers report; every "
+           "response field the guides name exists in a response recorded from a live "
+           "server (`tests/fixtures/wire-shapes.json`, field names only)."),
+    ]},
     {"version": "1.11.2", "date": "2026-12-18", "changes": [
         _c("fixed", "/fetch",
            "`wait_for` or a `render_delay` other than the 0.5 s default asks for a rendered "
@@ -31,8 +61,9 @@ RELEASES = [
            "`fast`, a renderer that failed) is named in `warnings` as `render_options_unused`."),
         _c("fixed", "/v2/search",
            "Once another engine has rows, a search waits at most `DETHROTTLED_CHAIN_PATIENCE` "
-           "(20 s) for the web chain; past it the rows are returned with `per_source.web: "
-           "capped` and the chain finishes in the background. With DuckDuckGo, Yahoo and Bing "
+           "(20 s) for the web chain; past it the rows are returned, the `web` entry in "
+           "`attempts` and `discovery.providers.web` say `capped`, and the chain finishes "
+           "in the background. With DuckDuckGo, Yahoo and Bing "
            "refusing, a search sat for the onion doors' whole 45 s deadline (47 s, Bert's "
            "review). Profile `thorough`, and a search nothing else answered, still wait."),
         _c("changed", "layout worker",

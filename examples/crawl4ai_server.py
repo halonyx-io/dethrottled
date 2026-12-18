@@ -15,7 +15,7 @@ pointing at it is the same as pointing at the real thing:
     python examples/crawl4ai_server.py --port 11235
 
     # then
-    DETHROTTLED_CRAWL4AI_URL=http://127.0.0.1:11235 dethrottled
+    DETHROTTLED_RENDER_URL=http://127.0.0.1:11235 dethrottled
 
 Keep it in its own environment. dethrottled talks to the renderer over HTTP and
 never imports it, which is deliberate: a browser is a heavy, stateful thing with

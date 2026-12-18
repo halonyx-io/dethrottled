@@ -34,8 +34,7 @@ PROBES = {
     "tls": os.environ.get(
         "DETHROTTLED_PROBE_TLS", "https://www.indeed.com/"),
     "render": os.environ.get(
-        "DETHROTTLED_PROBE_RENDER", os.environ.get(
-            "DETHROTTLED_PROBE_CRAWL4AI", "https://quotes.toscrape.com/js/")),
+        "DETHROTTLED_PROBE_RENDER", "https://quotes.toscrape.com/js/"),
 }
 
 

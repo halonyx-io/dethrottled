@@ -104,6 +104,7 @@ python scripts/check_agent_docs.py
 python scripts/check_docs.py
 python evaluations/corpus-v2/verify.py
 python evaluations/search-policy/verify.py
+python scripts/release_audit.py
 ```
 
 The adapter verifier runs inside the adapters image, with no network (use IP
@@ -134,6 +135,14 @@ python3 evaluations/release/compose-check.py --out /tmp/release-gates
 
 Things that catch people out:
 
+- `scripts/release_audit.py` fails when a version disagrees, when the code reads
+  a `DETHROTTLED_*` setting that `docs/CONFIGURATION.md` lacks (or documents one
+  nothing reads), when `/v2/status` drops a field a worker reports, or when a
+  guide names a response field that no recorded response has. Fix the code or
+  the doc; there is no list of exceptions. Before a release, rerun it with
+  `--candidate <version>` beside a running stack: it starts the built API and
+  adapter images, records every response shape (API, MCP, REST, rare states)
+  and removes them again.
 - `check_docs.py` validates every `curl` body in the guides against the real
   request models, and requires the README's `This checkout is **X**` line to match
   the package version.

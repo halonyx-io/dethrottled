@@ -49,9 +49,9 @@ application settings need an `environment` entry in a local override. Inspect
 |---|---|---|
 | `DETHROTTLED_AUTO_WORKERS` | `1` in Compose | Discover started local speech/layout/format workers; explicit URLs or `off` take precedence |
 | `DETHROTTLED_BIND`, `DETHROTTLED_PORT` | `127.0.0.1`, `8787` | Host API publication |
-| `DETHROTTLED_CHAIN_PATIENCE` | `20` | Seconds a search waits on the web chain (DDG Lite, the index doors, the browser, the onion doors, Google) once another engine has rows. Past it the search returns what it has, with `per_source.web: capped` and `browser_search.status: capped`; the chain finishes in the background and caches what it finds. With nothing else answered, and always for profile `thorough`, the chain is waited for in full. `0` always waits |
+| `DETHROTTLED_CHAIN_PATIENCE` | `20` | Seconds a search waits on the web chain (DDG Lite, the index doors, the browser, the onion doors, Google) once another engine has rows. Past it the search returns what it has, and says so: the `web` entry in `attempts` has `status: capped` with `capped_after_seconds`, and `discovery.providers.web.status` is `capped`; the chain finishes in the background and caches what it finds. With nothing else answered, and always for profile `thorough`, the chain is waited for in full. `0` always waits |
 | `DETHROTTLED_CHEAP_DISCOVERY` | `1` in Compose | Static DDG Lite probe before browser fallback; standalone default 0 |
-| `DETHROTTLED_LAYOUT_WARM_SECONDS` | `600` | Layout worker: seconds a loaded docling child waits for the next PDF after a conversion. It holds about 620 MB of process memory while it waits and saves about 6 s of imports and model loading on each conversion it serves; the first PDF after a quiet spell starts cold. Each child still converts one document and exits. `0` starts every conversion cold ([measured](../evaluations/layout-prewarm/README.md)) |
+| `DETHROTTLED_LAYOUT_WARM_SECONDS` | `600` | Layout worker: seconds a loaded docling child waits for the next PDF after a conversion. It holds about 620 MB of process memory while it waits and saves about 6 s of imports and model loading on each conversion it serves; the first PDF after a quiet spell starts cold. Each child still converts one document and exits. `0` starts every conversion cold ([measured](../evaluations/layout-prewarm/README.md)). `/v2/status` shows it working: `workers.layout.metrics.spare` is `standby` while a child waits (`none` otherwise), with `warm_starts`, `cold_starts`, `spares_expired` and `warm_seconds` beside it |
 | `DETHROTTLED_INDEX_DOORS` | `yahoo,bing` | Result pages read directly, in order, when DDG Lite refuses or answers thinly; each is paced and rested on its own for half an hour after a refusal or decoy page. Empty turns them off |
 | `DETHROTTLED_TOR` | `1` | Search over Tor: DuckDuckGo's onion service, then Brave's, asked only when every door from this server's address has refused. `0` switches it off in the API and stops the `tor` container from connecting to Tor at all. Also honoured by `dethrottled stack up` |
 | `DETHROTTLED_TOR_SOCKS`, `DETHROTTLED_TOR_CONTROL` | `tor:9050`, `/run/tor-control/control` in Compose | Where the API reaches the `tor` service; unset outside Compose, which leaves the door `not_configured` |
@@ -72,7 +72,7 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_RESEARCH_SPARE_READS` | `1` | Extra page reads research queues beyond `max_sources`, so a failing read is already covered; finished spares warm the cache |
 | `DETHROTTLED_MULTILINGUAL_CORPUS` | `1` in Compose | Enable E5 alongside MiniLM; standalone opt-in |
 | `DETHROTTLED_EXTRACT_CACHE_CHARS` | `4000000` | Retained extraction budget. It exceeds the 1,000,000-character response limit so a long source (a whole book, a large specification) stays retained: continue with `read_document` at `next_offset`. Text clipped at this budget is reported as partial (`partial_reason: extraction_cache_limit`). |
-| `DETHROTTLED_RENDER_BUDGET` | `-1` | No hourly renderer quota; 0 disables; positive values cap/window. 1.8 name `DETHROTTLED_CRAWL4AI_BUDGET` still accepted |
+| `DETHROTTLED_RENDER_BUDGET` | `-1` | No hourly renderer quota; 0 disables; positive values cap/window |
 | `DETHROTTLED_RENDER_CONCURRENCY` | `2` | Active render work at the API and DNB. Base Compose passes the same setting to both. |
 | `DETHROTTLED_HEADED_SETTLE` | `1` | API: after a headed read's first capture, take a second, settled look (network quiet, scroll until stable) and keep it only when it reads more; `0` disables it |
 | `DNB_NETWORK_SETTLE_SECONDS` | `3` | DNB render: wait at most this long for the page to settle (network idle, or stable visible text) before capture, within the render budget. `0` disables it. Set on the DNB service. |
@@ -203,7 +203,7 @@ mapped. Change them against recorded coverage and failure cases, not just latenc
 | `DETHROTTLED_PAGE_BUDGET`, `DETHROTTLED_PAGE_BUDGET_BULK` | `60`, `25` seconds | Soft ladder budgets; a known recovery case can receive a bounded headed attempt afterward |
 | `DETHROTTLED_CONNECT_TIMEOUT` | `2` seconds | Direct/TLS connection establishment per attempt/address; does not shorten direct response reads. Resolver time and multiple addresses can exceed this; workers retain their own deadlines. |
 | `DETHROTTLED_TLS_TIMEOUT` | `8` seconds | TLS streaming low-speed allowance; its connect allowance is bounded by `DETHROTTLED_CONNECT_TIMEOUT`. |
-| `DETHROTTLED_RENDER_TIMEOUT`, `DETHROTTLED_RENDER_PAGE_MS` | `25` seconds, `20000` ms | Renderer transport/browser timing. 1.8 names `DETHROTTLED_CRAWL4AI_TIMEOUT`, `DETHROTTLED_CRAWL4AI_RENDER_MS` still accepted |
+| `DETHROTTLED_RENDER_TIMEOUT`, `DETHROTTLED_RENDER_PAGE_MS` | `25` seconds, `20000` ms | Renderer transport/browser timing |
 | `DETHROTTLED_RENDER_MAX_WAITING`, `DETHROTTLED_RENDER_PER_CLIENT` | `32`, `8` | Renderer waiting bounds |
 | `DETHROTTLED_RENDER_QUEUE_SECONDS` | `60` | Renderer admission wait |
 | `DETHROTTLED_HEADED_QUEUE_SECONDS` | `60` | Headed admission wait; one active, 32 total/eight per caller waiting |
@@ -235,6 +235,97 @@ pacing, deadlines and storage limits.
 
 [Corpus v2](CORPUS.md) documents separate harvest, lexical,
 semantic, database and matrix budgets, public eligibility, migration and rollback.
+
+## Every other setting
+
+Settings that need no change in an ordinary deployment. Each is listed so that
+nothing the code reads is undocumented; `scripts/release_audit.py` fails a
+change that adds a setting without a row here.
+
+### Service wiring (set by Compose)
+
+| Name | Default | Meaning |
+|---|---|---|
+| `DETHROTTLED_HOST` | `127.0.0.1` | Address `dethrottled serve` binds (`--host` overrides); read [network and diagnostics](OPERATIONS.md#network-and-diagnostics) before changing it |
+| `DETHROTTLED_SEARXNG_URL` | empty; `http://searxng:8080` in Compose | The bundled SearXNG, used for the Yandex supplement. Empty: no SearXNG supplement |
+| `DETHROTTLED_RENDER_URL`, `DETHROTTLED_BROWSER_SEARCH_URL` | empty; `http://dnb:19888` in Compose | The browser worker, for rendered reads and for browser search and `/drive`. Empty: those tiers are off |
+| `DETHROTTLED_DNB` | `0`; `1` in Compose | API: sign each browser request with the caller's scope for the DNB browser worker |
+| `DETHROTTLED_LAYOUT_WORKER_URL`, `DETHROTTLED_MEDIA_WORKER_URL`, `DETHROTTLED_FORMAT_WORKER_URL` | empty | An explicit worker address. Empty: `DETHROTTLED_AUTO_WORKERS` finds `docling-worker:19891`, `media-worker:19889` and `format-worker:19892` when they run |
+| `DETHROTTLED_DATA_DIR` | the platform data directory; `/data` in the image | Caches, corpus, jobs and learned records |
+| `DETHROTTLED_CACHE` | `<data dir>/cache.sqlite` | The search and extraction cache database |
+| `DETHROTTLED_ADBLOCK` | `1` | `0`: no ad/tracker filtering and no list updates ([filtering](ADBLOCK.md)) |
+| `DETHROTTLED_DNB_PRIVATE_KEY`, `DETHROTTLED_DNB_PUBLIC_KEY` | `<data dir>/dnb/issuer.pem`, `issuer.pub`; the public key at `/trust/issuer.pub` for the browser worker | The API's key for signing browser requests, and the public half the browser worker checks them with. Keep the private key with the data volume |
+| `DETHROTTLED_MODEL_DIR` | the platform cache directory; `/opt/dethrottled/models` in the image | Local models (embeddings, reranker) |
+| `DETHROTTLED_ENGINE_HEALTH` | `<data dir>/engine-health.json` | Where search-engine rest and health records are kept |
+| `DETHROTTLED_ADBLOCK_DIR` | `<data dir>`; `/filters` in Compose | The shared filter-list directory |
+| `DETHROTTLED_ADBLOCK_COMPONENT` | `api`; `browser` and `searxng` on those services | Which component a filter-state report describes |
+| `DETHROTTLED_ADBLOCK_READER` | unset; `1` on the browser worker and SearXNG | `1`: use the filter list the API downloads, never download it |
+| `DETHROTTLED_BROWSER_STATE_DIR`, `DETHROTTLED_DNB_STATE_DIR` | `/tmp/...`; `/state` in Compose | Browser worker: checkpoints, sessions and its signing state |
+| `DETHROTTLED_CRAWL_SEPARATE` | `0` | Browser worker: `1` starts a separate Chrome for site crawls |
+| `DETHROTTLED_BROWSER_SERVER_PUBLIC`, `DETHROTTLED_BROWSER_SERVER_SCOPED`, `DETHROTTLED_DNS_UPSTREAM_FILE`, `DETHROTTLED_EGRESS_FIREWALL` | set by the browser worker's start script | The two Chrome servers (public and scoped UIDs), the real resolver behind the DNS filter, and `verified` once the egress firewall is loaded. Never set them by hand: the native lane requires the verified firewall |
+| `DETHROTTLED_WORKER_UID`, `DETHROTTLED_WORKER_GROUPS`, `DETHROTTLED_DNS_FILTER_UID`, `DETHROTTLED_PUBLIC_BROWSER_UID`, `DETHROTTLED_SCOPED_BROWSER_UID`, `DETHROTTLED_BROWSER_SHARED_GID` | `10002`, `10001`, `10003`, `10005`, `10006`, `10010` | Browser worker: the users its parts run as (the worker, the DNS filter, the public and scoped Chrome) and the group they share downloads through. The egress firewall rules are keyed to these users |
+| `DETHROTTLED_XVFB_STARTED` | unset | Browser worker: set by its start script once the virtual display runs; never set by hand |
+
+### Deployment
+
+| Name | Default | Meaning |
+|---|---|---|
+| `DETHROTTLED_VERSION` | the package version | Image tag for every dethrottled image in Compose; raise it when you deploy a new build |
+| `DETHROTTLED_GPU_RENDER_GID`, `DETHROTTLED_GPU_VIDEO_GID` | required by `docker-compose.gpu.yml` | Host groups of the GPU render and card nodes; `scripts/compose-auto.sh` sets them |
+| `DETHROTTLED_GPU` | `auto` | Guided Setup: `off` never plans the GPU overlay |
+| `DETHROTTLED_WORKER_THREADS` | `4` | Layout and speech workers: math library threads |
+| `DETHROTTLED_STACK_HOME` | the platform data directory | `dethrottled stack`: where installed stacks live ([Python](PYTHON.md)) |
+| `DETHROTTLED_QUIET` | unset | `1` silences the reranker's start-up messages |
+
+### Remote access and the DPR client
+
+| Name | Default | Meaning |
+|---|---|---|
+| `DETHROTTLED_TOKEN_REGISTRY`, `DETHROTTLED_CALLER_REGISTRY` | `/etc/dethrottled-access/tokens.json`; `/run/secrets/tokens.json` in the adapters overlay | The adapters' token registry, and the copy the API reads to check signed caller claims ([public access](PUBLIC-ACCESS.md)) |
+| `DETHROTTLED_TOKEN_REGISTRY_FILE`, `DETHROTTLED_REGISTRY_GID` | `./secrets/tokens.json`, `10001` | Adapters overlay: the host registry file and its group |
+| `DETHROTTLED_ADAPTER_CIDRS` | `127.0.0.1/32,::1/128`; plus `172.16.0.0/12` in the adapters overlay | Networks whose signed caller claims the API accepts |
+| `DETHROTTLED_ADMISSION_DB` | `/var/lib/dethrottled-access/admission.sqlite` | Adapters: the shared admission state |
+| `DETHROTTLED_CLIENT_CONCURRENCY`, `DETHROTTLED_GLOBAL_CONCURRENCY`, `DETHROTTLED_REQUESTS_PER_MINUTE` | `3`, `8`, `120` | Adapters: calls at once per client and in total, and calls a minute per client |
+| `DETHROTTLED_MCP_PORT`, `DETHROTTLED_REST_PORT` | `18184`, `18186` | Adapters overlay: loopback host ports |
+| `DETHROTTLED_URL`, `DETHROTTLED_TOKEN` | `http://127.0.0.1:8787`, unset | DPR command line: the server and an optional bearer token |
+
+### Reading
+
+| Name | Default | Meaning |
+|---|---|---|
+| `DETHROTTLED_ENABLE_TLS` | `1` | `0` skips the browser-compatible TLS tier |
+| `DETHROTTLED_TLS_IMPERSONATE` | `chrome` | The browser whose TLS handshake that tier presents |
+| `DETHROTTLED_SHELL_RENDER_TEXT` | `1200` | A rendered page with less text than this is still a shell and goes on to the headed browser |
+| `DETHROTTLED_RESTABLE_TIERS` | `render` | Shared tiers that may be rested when the service behind them is busy or down (never for one site's refusal) |
+| `DETHROTTLED_TIER_BUDGET_WINDOW`, `DETHROTTLED_TIER_COOLDOWN_MAX` | `3600`, `3600` seconds | The rolling window for tier budgets, and the longest a tier is rested |
+| `DETHROTTLED_OCR_DPI`, `DETHROTTLED_OCR_LANGS` | `150`, `eng+fra+ara+msa+chi_sim+chi_tra` | OCR resolution, and the Tesseract languages used when installed |
+| `DETHROTTLED_LAYOUT_PAGE_BUDGET` | `10` | Pages a layout read may send the layout worker beyond the requested window |
+| `DETHROTTLED_ENABLE_TRANSCRIPTS`, `DETHROTTLED_TRANSCRIPT_LANGS` | `1`, `en,en-GB,en-US` | Published captions for video pages, and the languages preferred |
+| `DETHROTTLED_DOMAIN_HEALTH` | `1` | Learn which domains yield text; `0` turns it off |
+| `DETHROTTLED_DOMAIN_MIN_ATTEMPTS`, `DETHROTTLED_DOMAIN_FLOOR`, `DETHROTTLED_DOMAIN_HALF_LIFE`, `DETHROTTLED_DOMAIN_SAVE_SECONDS` | `5`, `0.2`, `14` days, `60` seconds | Domain health: attempts before it counts, the success rate below which a domain's results are fetched last, how fast old evidence fades, and how often it is saved |
+| `DETHROTTLED_WAYMARK_FRESH_HOURS`, `DETHROTTLED_WAYMARK_MAX_ENTRIES` | `24`, `20000` | How long a learned site skip is trusted, and how many are kept |
+| `DETHROTTLED_PROBE_DIRECT`, `DETHROTTLED_PROBE_TLS`, `DETHROTTLED_PROBE_RENDER` | Wikipedia, Indeed, quotes.toscrape.com/js | Pages the explicit tier health check reads |
+
+### Search and research
+
+| Name | Default | Meaning |
+|---|---|---|
+| `DETHROTTLED_ENGINE_REST_SECONDS` | `1800` | How long an engine that refused is rested |
+| `DETHROTTLED_SEARCH_PROXY` | empty | Older single-proxy form of `DETHROTTLED_SEARCH_PROXIES` |
+| `DETHROTTLED_GNEWS_RESOLVE`, `DETHROTTLED_GNEWS_LOOKUPS` | `3`, `4` | News profile: Google News headlines resolved to their publisher, and lookups tried |
+| `DETHROTTLED_SWEEP_DOMAINS`, `DETHROTTLED_SWEEP_THRESHOLD` | `4`, `0.35` | With `prefer_domains`: preferred domains searched directly when less than this share of results comes from them |
+| `DETHROTTLED_PROBE_QUERY` | `technology` | The query the explicit search health check runs |
+| `DETHROTTLED_RESEARCH_DEFER_HOSTS` | empty | Comma-separated hosts `/research` reads only after the others |
+
+### Corpus
+
+| Name | Default | Meaning |
+|---|---|---|
+| `DETHROTTLED_CORPUS_SCHEMA` | `2` | `1` returns to the version 1 corpus (rollback only) |
+| `DETHROTTLED_CORPUS_AUTOINDEX` | `1` | `0` stops admitting reads to the corpus |
+| `DETHROTTLED_CORPUS_DB_MIB`, `DETHROTTLED_CORPUS_VECTOR_MIB`, `DETHROTTLED_CORPUS_HARVEST_CHARS`, `DETHROTTLED_CORPUS_LEXICAL_CHARS`, `DETHROTTLED_CORPUS_PAGE_PASSAGES`, `DETHROTTLED_CORPUS_LONG_PASSAGES`, `DETHROTTLED_CORPUS_QUEUE` | `512`, `256`, `8000000`, `2000000`, `32`, `96`, `256` | Corpus v2 budgets ([corpus](CORPUS.md)) |
+| `DETHROTTLED_MINILM_REVISION`, `DETHROTTLED_E5_REVISION` | pinned model commits | Embedding model revisions; vectors from another revision are not reused |
+| `DETHROTTLED_CORPUS_FLOOR`, `DETHROTTLED_E5_FLOOR`, `DETHROTTLED_CORPUS_CHUNK`, `DETHROTTLED_CORPUS_OVERLAP`, `DETHROTTLED_CORPUS_INDEX_CHARS`, `DETHROTTLED_CORPUS_PRUNE_SECONDS` | `0.22`, `0.77`, `1200`, `200`, `4000`, `3600` | Version 1 corpus only: score floors, passage size and overlap, characters indexed per page, and how often expired rows are pruned |
 
 ## Ad/tracker filtering
 

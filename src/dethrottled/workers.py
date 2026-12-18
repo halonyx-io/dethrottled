@@ -56,11 +56,28 @@ def _object_response(response):
     return value if isinstance(value, dict) else None
 
 
+# What /v2/status passes on from each worker. A worker reports more (a child's
+# pid, internal paths), so this is a list, not a copy; tests/test_release_audit.py
+# fails when a worker reports a field that is neither here nor PRIVATE_METRICS,
+# so a new counter cannot be dropped silently again (1.11.2 dropped the layout
+# worker's warm-window counters this way).
+WORKER_METRICS = frozenset({
+    "active", "active_seconds", "completed", "failed", "timed_out", "cancelled",
+    "rejected", "deadline_seconds", "max_input_bytes",
+    # The layout worker's warm window (1.11.2).
+    "warm_starts", "cold_starts", "spares_expired", "warm_seconds", "spare",
+})
+PRIVATE_METRICS = frozenset({"child_pid"})
+# The browser worker's /health "graphics" block, likewise.
+BROWSER_GRAPHICS = frozenset({
+    "webgl", "hardware_verified", "renderer", "requested_mode", "fallback_reason",
+})
+
+
 def status():
     urls = {
         "browser": (os.getenv("DETHROTTLED_BROWSER_SEARCH_URL"), "/health"),
-        "renderer": (os.getenv("DETHROTTLED_RENDER_URL")
-                     or os.getenv("DETHROTTLED_CRAWL4AI_URL"), "/health"),
+        "renderer": (os.getenv("DETHROTTLED_RENDER_URL"), "/health"),
         "layout": (endpoint("layout"), "/ready"),
         "speech": (endpoint("speech"), "/ready"),
         "formats": (endpoint("formats"), "/ready"),
@@ -92,11 +109,16 @@ def status():
                 if health is None:
                     result.update(status="unready", reason="invalid_health_response")
                 else:
+                    # The Compose service is "dnb"; /v2/status calls it the
+                    # browser worker. Name both, with its network lane, so the
+                    # three names meet in one place (Bert, 1.11.1).
+                    result["service"] = "dnb"
                     graphics = health.get("graphics")
                     if isinstance(graphics, dict):
-                        result["graphics"] = {k: v for k, v in graphics.items() if k in {
-                            "webgl", "hardware_verified", "renderer", "requested_mode",
-                            "fallback_reason"}}
+                        if graphics.get("network_lane") in {"native", "gate"}:
+                            result["network_lane"] = graphics["network_lane"]
+                        result["graphics"] = {k: v for k, v in graphics.items()
+                                              if k in BROWSER_GRAPHICS}
             if path == "/ready" and response.status_code == 200:
                 # Metrics are optional and can fail independently of readiness.
                 try:
@@ -108,11 +130,8 @@ def status():
                 else:
                     metrics = _object_response(response) if response.status_code == 200 else None
                     if metrics is not None:
-                        allowed = {
-                            "active", "active_seconds", "completed", "failed", "timed_out",
-                            "cancelled", "rejected", "deadline_seconds", "max_input_bytes",
-                        }
-                        result["metrics"] = {k: v for k, v in metrics.items() if k in allowed}
+                        result["metrics"] = {k: v for k, v in metrics.items()
+                                             if k in WORKER_METRICS}
         except (requests.RequestException, ValueError):
             result = {"status": "unreachable"}
         result["probe_ms"] = int((time.monotonic() - started) * 1000)

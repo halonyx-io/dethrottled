@@ -67,7 +67,18 @@ the version set by `python scripts/bump_version.py <version>` (the package,
 `pyproject.toml`, the README's checkout line and every Compose image default; tests
 fail when one disagrees) and the release's entry in `src/dethrottled/changelog.py`,
 then `python scripts/docs_reference.py` to regenerate the changelog page. Update
-current guides while leaving dated test records intact. Require all CI checks, including native AMD64/ARM64 fresh-stack
+current guides while leaving dated test records intact. Build the candidate
+API and adapter images (`docker compose -f docker-compose.yml -f
+docker-compose.agents.yml build dethrottled mcp` with `DETHROTTLED_VERSION` set
+to the new version) and run `python scripts/release_audit.py --candidate
+<version>` beside the running stack. It starts the candidate API, MCP and REST
+next to the stack's workers, checks the version and workers, records the real
+response shapes (API, MCP, REST, and rare states such as a capped chain through
+the real routes with only the network stubbed) into
+`tests/fixtures/wire-shapes.json`, removes what it started, and fails on any
+version, setting or documented field that does not match. Commit the recorded
+shapes with the release. Every finding is fixed before the release, never
+listed. Require all CI checks, including native AMD64/ARM64 fresh-stack
 contracts, before merging and tagging `v<version>` at the tested commit.
 
 Publishing a GitHub release triggers `.github/workflows/release.yml`. It checks
@@ -216,6 +227,16 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.11.3, rebuild the API image; keep all volumes. `/v2/status` now shows
+the layout worker's warm window and the browser worker's service name and
+network lane. No `DETHROTTLED_CRAWL4AI_*` name is read any more (the fetcher
+stopped in 1.9.0; `/v2/status`, the health probe, the request filter and the
+Compose budget default stopped now): use the `DETHROTTLED_RENDER_*` names and
+`DETHROTTLED_PROBE_RENDER`. Before publishing a release, run
+`python scripts/release_audit.py --candidate <version>` (see Publishing a
+release); after deploying, `python scripts/release_audit.py --api <url>`
+checks the running service.
 
 For 1.11.2, rebuild the API and layout (`docling-worker`) images; keep all
 volumes. Render tuning (`wait_for`, a non-default `render_delay`) now renders the
@@ -383,7 +404,7 @@ Measured in web-bench `browser-settings-ab` (rounds 1-6, 17 Nov 2026):
   is called `render` (it was `crawl4ai`) in `tier`, `acquisition_attempts`,
   `/stats` and site pins. Settings are `DETHROTTLED_RENDER_URL`,
   `_TIMEOUT`, `_PAGE_MS` and `_BUDGET`; the 1.8 `DETHROTTLED_CRAWL4AI_*`
-  names are still read, and saved waymarks are translated on load. The
+  names are not read (rename them), and saved waymarks are translated on load. The
   `legacy-browser-search` and `legacy-crawl4ai` profiles and
   `docker/crawl4ai/` are removed; the old `browser-state` volume is unused and
   can be deleted by hand.
@@ -509,12 +530,13 @@ stack on its target host. See [evidence](EVIDENCE.md).
 One component, three names: `dnb` is the Compose service and container (the
 browser worker), `/v2/status` reports it as `workers.browser` (with `renderer`
 for its rendering side), and `native` or `gate` is not a component at all but
-its network lane (`DETHROTTLED_BROWSER_NETWORK`, reported as `network_lane`).
+its network lane (`DETHROTTLED_BROWSER_NETWORK`). `workers.browser` names all
+three: `service: dnb` and `network_lane: native` (or `gate`).
 
 The API binds host loopback by default and has no caller authentication. The
 browser worker, SearXNG and optional parsing workers are private. Since 1.9.0 the
 browser worker's public pages leave natively through its DNS filter (see Adblock
-operations); its `/health` reports `network_lane` (`native` or `gate`).
+operations); `/v2/status` reports the lane as `workers.browser.network_lane`.
 The optional HTML-to-PDF overlay currently publishes 8788 on all host interfaces;
 review its mapping. Public adapters do not replace network egress isolation.
 

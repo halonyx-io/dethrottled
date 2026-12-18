@@ -24,7 +24,7 @@ name: dethrottled
 services:
   dethrottled:
     build: .
-    image: dethrottled-api:${DETHROTTLED_VERSION:-1.11.2}
+    image: dethrottled-api:${DETHROTTLED_VERSION:-1.11.3}
     ulimits:
       core: 0
     restart: unless-stopped
@@ -85,7 +85,7 @@ services:
       DETHROTTLED_CORPUS_LONG_PASSAGES: "${DETHROTTLED_CORPUS_LONG_PASSAGES:-96}"
       DETHROTTLED_CORPUS_QUEUE: "${DETHROTTLED_CORPUS_QUEUE:-256}"
       DETHROTTLED_MULTILINGUAL_CORPUS: "${DETHROTTLED_MULTILINGUAL_CORPUS:-1}"
-      DETHROTTLED_RENDER_BUDGET: "${DETHROTTLED_RENDER_BUDGET:-${DETHROTTLED_CRAWL4AI_BUDGET:--1}}"
+      DETHROTTLED_RENDER_BUDGET: "${DETHROTTLED_RENDER_BUDGET:--1}"
       DETHROTTLED_RENDER_CONCURRENCY: "${DETHROTTLED_RENDER_CONCURRENCY:-2}"
       DETHROTTLED_MEDIA_WORKER_URL: "${DETHROTTLED_MEDIA_WORKER_URL:-}"
       DETHROTTLED_USER_AGENT: "${DETHROTTLED_USER_AGENT:-}"
@@ -125,7 +125,7 @@ services:
       context: .
       dockerfile: browser-search/Dockerfile
       target: dnb
-    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.11.2}
+    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.11.3}
     group_add: ["10001"]
     init: true
     restart: unless-stopped
@@ -211,7 +211,7 @@ services:
     build:
       context: .
       dockerfile: docker/tor/Dockerfile
-    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.11.2}
+    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.11.3}
     restart: unless-stopped
     init: true
     read_only: true
@@ -233,7 +233,7 @@ services:
     build:
       context: .
       dockerfile: docling-worker/Dockerfile
-    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.11.2}
+    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.11.3}
     ulimits:
       core: 0
     init: true
@@ -252,7 +252,7 @@ services:
     build:
       context: .
       dockerfile: format-worker/Dockerfile
-    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.11.2}
+    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.11.3}
     ulimits:
       core: 0
     init: true
@@ -266,7 +266,7 @@ services:
     build:
       context: .
       dockerfile: media-worker/Dockerfile
-    image: dethrottled-media:${DETHROTTLED_VERSION:-1.11.2}
+    image: dethrottled-media:${DETHROTTLED_VERSION:-1.11.3}
     ulimits:
       core: 0
     init: true
