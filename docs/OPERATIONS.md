@@ -63,9 +63,11 @@ are a separate profile or host-managed deployment.
 ## Publishing a release
 
 The canonical repository is `halonyx-io/dethrottled`. Prepare a pull request with
-matching versions in `pyproject.toml`, `src/dethrottled/__init__.py`, the Compose
-user agent and `.env.example`. Update current guides while leaving dated test
-records intact. Require all CI checks, including native AMD64/ARM64 fresh-stack
+the version set by `python scripts/bump_version.py <version>` (the package,
+`pyproject.toml`, the README's checkout line and every Compose image default; tests
+fail when one disagrees) and the release's entry in `src/dethrottled/changelog.py`,
+then `python scripts/docs_reference.py` to regenerate the changelog page. Update
+current guides while leaving dated test records intact. Require all CI checks, including native AMD64/ARM64 fresh-stack
 contracts, before merging and tagging `v<version>` at the tested commit.
 
 Publishing a GitHub release triggers `.github/workflows/release.yml`. It checks
@@ -214,6 +216,14 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.11.2, rebuild the API and layout (`docling-worker`) images; keep all
+volumes. Render tuning (`wait_for`, a non-default `render_delay`) now renders the
+page under `render: "auto"`, so tuned reads can be slower and use the renderer
+where they did not before. A search returns after `DETHROTTLED_CHAIN_PATIENCE`
+(20 s) when another engine answered and the web chain had not. The layout worker
+keeps a loaded child for `DETHROTTLED_LAYOUT_WARM_SECONDS` (600 s) after a
+conversion, about 620 MB while it waits; `0` restores cold children.
 
 For 1.11.1, rebuild the API and adapter images; keep all volumes. The default
 user agent no longer names the project's GitHub organisation, and the official
@@ -496,6 +506,11 @@ stack on its target host. See [evidence](EVIDENCE.md).
 
 ## Network and diagnostics
 
+One component, three names: `dnb` is the Compose service and container (the
+browser worker), `/v2/status` reports it as `workers.browser` (with `renderer`
+for its rendering side), and `native` or `gate` is not a component at all but
+its network lane (`DETHROTTLED_BROWSER_NETWORK`, reported as `network_lane`).
+
 The API binds host loopback by default and has no caller authentication. The
 browser worker, SearXNG and optional parsing workers are private. Since 1.9.0 the
 browser worker's public pages leave natively through its DNS filter (see Adblock
@@ -545,7 +560,10 @@ onion services in turn, within one deadline:
   the `Retry-After` it sent, whichever is longer. Tor being unreachable is
   reported separately and never rests a provider. Two distinct queries run at once
   (`DETHROTTLED_TOR_CONCURRENCY`); identical ones share one request; a search
-  stops at `DETHROTTLED_TOR_DEADLINE` (45 s).
+  stops at `DETHROTTLED_TOR_DEADLINE` (45 s). The caller does not wait that long
+  when another engine has answered: past `DETHROTTLED_CHAIN_PATIENCE` (20 s) the
+  search returns those rows with the web chain marked `capped`, and the door's
+  answer, when it comes, is cached for the next search.
 - **Addresses.** Brave's onion hides each result link behind a page that decodes
   it in script. The door takes the address Brave displays when it is one
   (`destination: {"method": "displayed_url", "inferred": true}`). The rest are

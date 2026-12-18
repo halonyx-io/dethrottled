@@ -217,7 +217,13 @@ never read, on any tier or redirect hop, even by the loopback API, which may rea
 private hosts (`failure_kind: policy_blocked`, `failure_reason:
 metadata_target_refused`; `DETHROTTLED_ALLOW_LINK_LOCAL=1` lifts it).
 A 404/410 seen by the headed browser is a failed read, never content. `wait_for` is a CSS readiness selector; `render_delay` configures the
-renderer delay and is not a guarantee of complete dynamic content.
+renderer delay and is not a guarantee of complete dynamic content. Setting either
+(a `render_delay` other than the 0.5 s default) asks for a rendered read: under
+`render: "auto"` the renderer goes first, as with `"always"`, and the cache answers
+only with a copy rendered with at least that delay and the same `wait_for`. When
+the tuning still had no effect (`render: "never"`, profile `fast`, or a renderer
+that failed so the read came from a cheaper tier) the row says so in `warnings`
+(`render_options_unused: ...`).
 
 `fresh=true` refreshes/replaces cache entries. `cache_mode=use|refresh|bypass`
 and `max_age` provide finer control; bypass neither reads nor writes.
@@ -439,7 +445,9 @@ See [lifetime diagnostics](CORPUS.md#lifetimes-are-independent).
 ## Corpus discovery and candidate diagnostics
 
 `GET /v2/capabilities` exposes `corpus.requests.search` and `.stats` alongside the
-unchanged `corpus.endpoints`. Search requires the REST query parameter `q`, for
+unchanged `corpus.endpoints`, and `corpus.retention_days`, how long admitted evidence
+is kept (`DETHROTTLED_CORPUS_RETENTION_DAYS`, 90 by default; `/corpus/stats` reports
+the same figure as `lifetimes.corpus_retention_days`). Search requires the REST query parameter `q`, for
 example `GET /corpus/search?q=land%20patent&mode=lexical`; MCP names it `query`.
 The search envelope reports `result_kind=retrieval_candidates`, a `support_note`
 and `answer_support=unverified`. Schema-2 hits add bounded `query_anchors` literal

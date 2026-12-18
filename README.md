@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/hero.svg" alt="dethrottled: self-hosted web access for AI agents. Search, read, drive a browser and keep the evidence, with no API keys." width="100%">
+  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/hero.svg" alt="dethrottled: the web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys." width="100%">
 </p>
 
 <p align="center">
@@ -12,7 +12,8 @@
 
 # dethrottled
 
-**Self-hosted web access for AI agents. No API keys, no quotas, no per-call bill.**
+**The web, self-hosted, for AI agents.**
+**Search it. Read it. Drive it. Keep it. No API keys.**
 
 dethrottled gives an agent, or your own scripts, the web: it searches several
 engines, reads whatever the results point to (pages, PDFs, spreadsheets, slide
@@ -293,7 +294,8 @@ why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
   displays and are marked as inferred. A result that shows no address is matched to another
   engine's copy of the same page or listed under `unresolved`, never guessed.
   Where Tor is unavailable, the fallback reports itself down and searches go on
-  without it.
+  without it. Once another engine has answered, a search waits at most 20 s for
+  the chain and marks it `capped` rather than sitting out the onion deadline.
 - Search dates come from what engines show: a provider's own date where there is
   one, otherwise a lead from the snippet or a date in the page's URL, labelled as
   such. A result with none of those has no date.
@@ -340,7 +342,7 @@ working in a browser would. It is not a bulk crawler.
 Read [AGENTS.md](https://github.com/halonyx-io/dethrottled/blob/main/AGENTS.md) before changing code. It sets out the rules
 contributors (human or AI) follow here, and the checks a change must pass.
 
-This checkout is **1.11.1**. A running service reports its own version at `/health`.
+This checkout is **1.11.2**. A running service reports its own version at `/health`.
 
 ## License
 

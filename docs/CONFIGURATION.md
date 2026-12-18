@@ -49,7 +49,9 @@ application settings need an `environment` entry in a local override. Inspect
 |---|---|---|
 | `DETHROTTLED_AUTO_WORKERS` | `1` in Compose | Discover started local speech/layout/format workers; explicit URLs or `off` take precedence |
 | `DETHROTTLED_BIND`, `DETHROTTLED_PORT` | `127.0.0.1`, `8787` | Host API publication |
+| `DETHROTTLED_CHAIN_PATIENCE` | `20` | Seconds a search waits on the web chain (DDG Lite, the index doors, the browser, the onion doors, Google) once another engine has rows. Past it the search returns what it has, with `per_source.web: capped` and `browser_search.status: capped`; the chain finishes in the background and caches what it finds. With nothing else answered, and always for profile `thorough`, the chain is waited for in full. `0` always waits |
 | `DETHROTTLED_CHEAP_DISCOVERY` | `1` in Compose | Static DDG Lite probe before browser fallback; standalone default 0 |
+| `DETHROTTLED_LAYOUT_WARM_SECONDS` | `600` | Layout worker: seconds a loaded docling child waits for the next PDF after a conversion. It holds about 620 MB of process memory while it waits and saves about 6 s of imports and model loading on each conversion it serves; the first PDF after a quiet spell starts cold. Each child still converts one document and exits. `0` starts every conversion cold ([measured](../evaluations/layout-prewarm/README.md)) |
 | `DETHROTTLED_INDEX_DOORS` | `yahoo,bing` | Result pages read directly, in order, when DDG Lite refuses or answers thinly; each is paced and rested on its own for half an hour after a refusal or decoy page. Empty turns them off |
 | `DETHROTTLED_TOR` | `1` | Search over Tor: DuckDuckGo's onion service, then Brave's, asked only when every door from this server's address has refused. `0` switches it off in the API and stops the `tor` container from connecting to Tor at all. Also honoured by `dethrottled stack up` |
 | `DETHROTTLED_TOR_SOCKS`, `DETHROTTLED_TOR_CONTROL` | `tor:9050`, `/run/tor-control/control` in Compose | Where the API reaches the `tor` service; unset outside Compose, which leaves the door `not_configured` |
@@ -156,7 +158,7 @@ Source installs do not discover network services unless explicitly enabled.
 | Worker | Defaults and prerequisites |
 |---|---|
 | Media | Faster-Whisper `small`, CPU int8, 3 GiB container cap, one active conversion, 50 MiB input, 30 minutes audio, 570-second supervisor deadline; cached weights in media-models |
-| Layout | Docling 2.145.0/CPU PyTorch, 8 GiB/four CPUs, one active conversion, 50 MiB, up to 100 selected pages, 180-second deadline; layout-models volume |
+| Layout | Docling 2.145.0/CPU PyTorch, 8 GiB/four CPUs, one active conversion, 50 MiB, up to 100 selected pages, 180-second deadline; layout-models volume; a pre-loaded child waits 10 minutes after each conversion (`DETHROTTLED_LAYOUT_WARM_SECONDS`) |
 | Formats | Tika 3.3.3 for MSG/XLSB only, 2 GiB/two CPUs, 1 GiB Java heap, 50 MiB, one conversion, 60-second deadline |
 
 Media/layout can need an initial model download. Their `/ready` and `/metrics`
@@ -164,7 +166,7 @@ are private; `/v2/status.workers` probes them with a ten-second cache. An unread
 worker with `initialization=first_use_download` is waiting for its first model
 download; the requested conversion initiates it without a key. Cancellation
 or deadline kills and reaps supervised conversion children before releasing
-admission. Reloading models per job can increase latency. Optional workers have
+admission. Each conversion runs in a fresh child that exits afterwards. Media loads its model in that child, which adds latency to every job; layout starts the next child, loaded, as soon as a conversion ends, so a PDF that arrives within the warm window skips about 6 s of loading. Optional workers have
 resource caps; the base API/browser services have no explicit Compose CPU quota
 or overall memory cap. `shm_size` is not a total RAM limit.
 

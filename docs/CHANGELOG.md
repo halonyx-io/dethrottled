@@ -4,6 +4,15 @@
 
 What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
 
+## 1.11.2 (2026-12-18)
+
+- **Fixed** `/fetch`: `wait_for` or a `render_delay` other than the 0.5 s default asks for a rendered read: under `render: "auto"` the renderer goes first, and the cache answers only with a copy rendered with at least that delay and the same `wait_for`. A page that read without a browser had ignored both, fresh or cached, with no warning (Lumina's review). Tuning that still has no effect (`render: "never"`, profile `fast`, a renderer that failed) is named in `warnings` as `render_options_unused`.
+- **Fixed** `/v2/search`: Once another engine has rows, a search waits at most `DETHROTTLED_CHAIN_PATIENCE` (20 s) for the web chain; past it the rows are returned with `per_source.web: capped` and the chain finishes in the background. With DuckDuckGo, Yahoo and Bing refusing, a search sat for the onion doors' whole 45 s deadline (47 s, Bert's review). Profile `thorough`, and a search nothing else answered, still wait.
+- **Changed** `layout worker`: After each conversion the next docling child starts and loads, so a PDF within `DETHROTTLED_LAYOUT_WARM_SECONDS` (600 s) of the last one skips about 6 s of imports and model loading: 8.6 s to 2.5 s for one page, measured (evaluations/layout-prewarm). Each child still converts one document and exits; a waiting child holds about 620 MB and is stopped when the window ends.
+- **Fixed** `/fetch`: Cookie and consent dialogs drawn by consent-management libraries (OneTrust, Osano, Fides, Cookiebot, Didomi, Usercentrics, Quantcast, TrustArc and others) are left out of the text. A rendered read is taken from the whole page, so their wording led the content and counted towards it: 31% of a Truth Social post and 22% of wired.com, both reported complete (Lumina's review). A page that was only a consent dialog now reads as thin.
+- **Added** `/v2/capabilities`: `corpus.retention_days`, how long admitted evidence is kept (Nyx's review).
+- **Added** `release tooling`: `scripts/bump_version.py` sets the version in every place it is restated, and a test fails when a compose image default differs from the package version.
+
 ## 1.11.1 (2026-12-01)
 
 - **Changed** `User-Agent`: The default is `dethrottled/<version> (automated fetcher)`: no project URL, organisation or contact. A contact is the operator's to add with `DETHROTTLED_USER_AGENT`.

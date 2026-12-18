@@ -108,9 +108,9 @@ def _face(family, path, chars):
 
 
 def hero(fonts):
-    c = Canvas(1280, 440, "dethrottled: self-hosted web access for AI agents. "
-               "Search it, read it, drive it, keep it, with no API keys.")
-    c.text(64, 92, "SELF-HOSTED WEB ACCESS FOR AI AGENTS", size=14,
+    c = Canvas(1280, 440, "dethrottled: the web, self-hosted, for AI agents. "
+               "Search it. Read it. Drive it. Keep it. No API keys.")
+    c.text(64, 92, "THE WEB, SELF-HOSTED, FOR AI AGENTS", size=14,
            family="hx-inter-semibold", fill=CYAN, spacing=1.2)
     c.text(60, 178, "dethrottled", size=84, family="hx-grotesk-bold")
     c.text(64, 232, "Search it. Read it. Drive it. Keep it.", size=28, family="hx-grotesk")

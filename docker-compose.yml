@@ -24,7 +24,7 @@ name: dethrottled
 services:
   dethrottled:
     build: .
-    image: dethrottled-api:${DETHROTTLED_VERSION:-1.11.1}
+    image: dethrottled-api:${DETHROTTLED_VERSION:-1.11.2}
     ulimits:
       core: 0
     restart: unless-stopped
@@ -125,7 +125,7 @@ services:
       context: .
       dockerfile: browser-search/Dockerfile
       target: dnb
-    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.11.1}
+    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.11.2}
     group_add: ["10001"]
     init: true
     restart: unless-stopped
@@ -211,7 +211,7 @@ services:
     build:
       context: .
       dockerfile: docker/tor/Dockerfile
-    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.11.1}
+    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.11.2}
     restart: unless-stopped
     init: true
     read_only: true
@@ -233,13 +233,16 @@ services:
     build:
       context: .
       dockerfile: docling-worker/Dockerfile
-    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.11.1}
+    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.11.2}
     ulimits:
       core: 0
     init: true
     restart: unless-stopped
     environment:
       OMP_NUM_THREADS: "${DETHROTTLED_WORKER_THREADS:-4}"
+      # Seconds a loaded child waits for the next PDF after a conversion: ~620 MB
+      # while it waits, ~6 s saved on each conversion it serves. 0: always cold.
+      WORKER_WARM_SECONDS: "${DETHROTTLED_LAYOUT_WARM_SECONDS:-600}"
     volumes: [layout-models:/models]
     expose: ["19891"]
     mem_limit: 8g
@@ -249,7 +252,7 @@ services:
     build:
       context: .
       dockerfile: format-worker/Dockerfile
-    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.11.1}
+    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.11.2}
     ulimits:
       core: 0
     init: true
@@ -263,7 +266,7 @@ services:
     build:
       context: .
       dockerfile: media-worker/Dockerfile
-    image: dethrottled-media:${DETHROTTLED_VERSION:-1.11.1}
+    image: dethrottled-media:${DETHROTTLED_VERSION:-1.11.2}
     ulimits:
       core: 0
     init: true

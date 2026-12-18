@@ -6,7 +6,7 @@ both rest, most web rows have none. The Archive's keyless CDX API knows when it
 first captured a URL: not the publication date, but a hard "existed by" bound
 that no search engine controls. Proposed by Nyx (1.9.9 review).
 
-Measured 26 Nov 2026 from szbox: 4 of 5 result URLs had a capture, 1.1 to 2.9 s
+Measured 26 Nov 2026 from the AMD64 test host: 4 of 5 result URLs had a capture, 1.1 to 2.9 s
 per lookup. Then about 100 lookups, four at a time, got web.archive.org to refuse
 connections from this address outright: the Archive publishes no limit, but the
 `wayback` client library cut its default to 24 requests a minute to match the

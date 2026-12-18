@@ -1,12 +1,12 @@
 # Internet Archive first-capture dates at the capped rate: 27 Nov 2026
 
 **Question.** 1.10.0 built first-capture date leads from the Archive's CDX API
-and left them off, because about 100 lookups four at a time got szbox's address
+and left them off, because about 100 lookups four at a time got the test host's address
 refused. The code caps lookups at 20 a minute (the `wayback` client library's
 figure for the servers' hard limit). Lumina's 1.10.1 review asked for them to be
 switched on. Is 20 a minute safe from this address?
 
-**Protocol.** `evaluations/wayback-rate/measure.py` from szbox: 40 article and
+**Protocol.** `evaluations/wayback-rate/measure.py` from the AMD64 test host: 40 article and
 documentation URLs, one lookup at a time, 3 s apart (20 a minute), stopping at
 the first refusal. Raw rows: `results.json`.
 

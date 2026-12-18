@@ -250,3 +250,51 @@ def test_focus_returns_windows_in_document_order_with_gaps_marked():
     best = min(evidence, key=lambda e: e["rank"])
     assert "WAL frames" in best["excerpt"]  # the richer window is still ranked first
     assert len(selected) <= 2400
+
+
+def _slow_chain(monkeypatch, chain_seconds, supplement_rows):
+    import threading
+    release = threading.Event()
+
+    def web(*a, **k):
+        release.wait(chain_seconds)
+        return [{"url": "https://example.org/chain", "title": "From the web chain"}]
+
+    monkeypatch.setattr(search, "web_search", web)
+    monkeypatch.setattr(search, "searxng", lambda *a, **k: list(supplement_rows))
+    from dethrottled import discovery
+    monkeypatch.setattr(discovery, "mwmbl_search", lambda *a, **k: [])
+    monkeypatch.setattr(discovery, "door_search", lambda *a, **k: [])
+    monkeypatch.setattr(search, "CHAIN_PATIENCE_SECONDS", 0.3)
+    return release
+
+
+def test_a_stuck_web_chain_does_not_hold_answers_other_engines_gave(monkeypatch):
+    """Bert, 1.11.1: a search took 47 s waiting on the onion doors' deadline while
+    a supplement had already answered."""
+    release = _slow_chain(monkeypatch, 10, [
+        {"url": "https://example.net/supplement", "title": "From Yandex", "engine": "yandex"}])
+    try:
+        started = time.monotonic()
+        rows, meta = search.search("a question", profile="web")
+        elapsed = time.monotonic() - started
+    finally:
+        release.set()
+    assert elapsed < 3
+    assert [r["url"] for r in rows] == ["https://example.net/supplement"]
+    assert meta["per_source"]["web"] == "capped"
+    assert meta["browser_search"]["status"] == "capped"
+
+
+def test_with_nothing_else_answered_the_web_chain_is_waited_for(monkeypatch):
+    _slow_chain(monkeypatch, 1.0, [])
+    rows, meta = search.search("a question", profile="web")
+    assert [r["url"] for r in rows] == ["https://example.org/chain"]
+    assert meta["per_source"]["web"] != "capped"
+
+
+def test_thorough_waits_for_the_web_chain_in_full(monkeypatch):
+    _slow_chain(monkeypatch, 1.0, [
+        {"url": "https://example.net/supplement", "title": "From Yandex", "engine": "yandex"}])
+    rows, _ = search.search("a question", profile="thorough")
+    assert "https://example.org/chain" in [r["url"] for r in rows]

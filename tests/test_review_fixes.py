@@ -1,5 +1,6 @@
 """Invalid URL handling, truthful version identity and bounded tier defaults."""
 import pathlib
+import re
 
 import pytest
 
@@ -107,3 +108,112 @@ def test_an_empty_user_agent_setting_uses_the_default():
         [sys.executable, "-c", "from dethrottled import fetch; print(fetch.USER_AGENT)"],
         env=env, capture_output=True, text=True, check=True).stdout.strip()
     assert agent == f"dethrottled/{__version__} (automated fetcher)"
+
+
+def test_every_compose_image_default_is_the_package_version():
+    """The compose files restate the version as each image's default tag; a bump
+    that missed one would start an old image (Bert and Lumina, 1.11.1 reviews)."""
+    import re
+    root = pathlib.Path(server.__file__).resolve().parents[2]
+    stale = []
+    for path in sorted(root.glob("docker-compose*.yml")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for version in re.findall(r"\$\{DETHROTTLED_VERSION:-([^}]+)\}", line):
+                if version != __version__:
+                    stale.append("%s:%d %s" % (path.name, number, version))
+    assert not stale, "compose defaults differ from %s:\n%s" % (__version__, "\n".join(stale))
+
+
+# ── render tuning asks for a rendered read ──────────────────────────────────
+
+@pytest.mark.parametrize("body, render_first, allow_render", [
+    ({"render_delay": 3}, True, True),             # Lumina's repro: auto + tuning
+    ({"wait_for": "#app"}, True, True),
+    ({"render": "always"}, True, True),
+    ({}, False, True),                             # defaults ask for nothing
+    ({"render_delay": 0.5}, False, True),          # the default value
+    ({"render_delay": 3, "render": "never"}, False, False),
+    ({"render_delay": 3, "profile": "fast"}, False, False),
+])
+def test_render_tuning_puts_the_renderer_first(monkeypatch, body, render_first, allow_render):
+    from fastapi.testclient import TestClient
+    seen = {}
+
+    def extract(url, max_chars, **kw):
+        seen.update(kw)
+        return {"url": url, "content": "Text", "quality": "ok", "tier": "render/native",
+                "cached": False, "warnings": [], "acquisition": {"rendered": True}}
+
+    monkeypatch.setattr(server, "_queue_corpus", lambda *a, **kw: None)
+    monkeypatch.setattr(server, "_extract_row", extract)
+    TestClient(server.app).post("/fetch", json={"urls": ["https://fixture.example/"], **body})
+    assert (seen["render_first"], seen["allow_render"]) == (render_first, allow_render)
+
+
+@pytest.mark.parametrize("body, tier, reason", [
+    ({"render_delay": 3, "render": "never"}, "direct/trafilatura", 'render is "never"'),
+    ({"render_delay": 3, "profile": "fast"}, "direct/trafilatura", 'profile "fast"'),
+    ({"render_delay": 3}, "tls/trafilatura", "renderer was asked first but this read came "
+                                             "from tls/trafilatura"),
+])
+def test_tuning_that_still_did_nothing_says_why(monkeypatch, body, tier, reason):
+    from fastapi.testclient import TestClient
+    row = {"url": "https://fixture.example/", "content": "Text", "quality": "ok",
+           "tier": tier, "cached": False, "warnings": [], "acquisition": {"rendered": False}}
+    monkeypatch.setattr(server, "_queue_corpus", lambda *a, **kw: None)
+    monkeypatch.setattr(server, "_extract_row", lambda *a, **kw: dict(row, warnings=[]))
+    result = TestClient(server.app).post(
+        "/fetch", json={"urls": ["https://fixture.example/"], **body}).json()[0]
+    notes = [w for w in result["warnings"] if w.startswith("render_options_unused")]
+    assert len(notes) == 1 and reason in notes[0]
+
+
+def test_a_rendered_read_carries_no_tuning_warning(monkeypatch):
+    from fastapi.testclient import TestClient
+    row = {"url": "https://fixture.example/", "content": "Text", "quality": "ok",
+           "tier": "render/native", "cached": True, "warnings": [],
+           "acquisition": {"rendered": True}}
+    monkeypatch.setattr(server, "_queue_corpus", lambda *a, **kw: None)
+    monkeypatch.setattr(server, "_extract_row", lambda *a, **kw: dict(row, warnings=[]))
+    result = TestClient(server.app).post(
+        "/fetch", json={"urls": ["https://fixture.example/"], "render_delay": 3}).json()[0]
+    assert not [w for w in result["warnings"] if w.startswith("render_options_unused")]
+
+
+# ── consent dialogs are not content (Lumina, 1.11.1) ─────────────────────────
+_ARTICLE = ("<article><h1>Harbour opens</h1>"
+            + "<p>The new harbour wall was finished on Tuesday after four years of work, "
+              "and the first ferry docked at noon with two hundred passengers aboard.</p>" * 6
+            + "</article>")
+_OSANO = ('<div class="osano-cm-window"><div class="osano-cm-dialog"><span>This website '
+          'utilises technologies such as cookies to enable essential site functionality.'
+          '</span><button>Manage Preferences</button><h2>Storage Preferences</h2></div></div>')
+_FIDES = ('<div id="fides-overlay"><div class="fides-modal-content">Privacy Center. Only '
+          'residents of some regions can opt out of Tracking Technologies through our '
+          'Consent Management Platform.</div></div>')
+
+
+@pytest.mark.parametrize("dialog", [_OSANO, _FIDES], ids=["osano", "fides"])
+def test_a_consent_dialog_does_not_lead_a_rendered_read(dialog):
+    from dethrottled import extract as fx
+    html = f"<html><body>{dialog}{_ARTICLE}</body></html>"
+    text = fx.rendered_text(html)
+    assert text.startswith("Harbour opens")
+    assert not re.search(r"cookies|Storage Preferences|Privacy Center|Tracking", text)
+    assert "two hundred passengers" in fx.extract(html, max_chars=100000)["text"]
+
+
+def test_consent_stripping_leaves_other_pages_and_long_containers_alone():
+    from dethrottled import extract as fx
+    plain = f"<html><body><div class='cookie-recipes'>{_ARTICLE}</div></body></html>"
+    assert fx.strip_consent_ui(plain) is plain
+    # A "dialog" this long is not one: the vendor id is kept with its text.
+    huge = f'<html><body><div id="cookie-notice">{_ARTICLE * 12}</div></body></html>'
+    assert "two hundred passengers" in fx.rendered_text(huge)
+
+
+def test_a_page_that_was_only_a_consent_dialog_reads_as_nothing():
+    from dethrottled import extract as fx
+    html = f"<html><body>{_OSANO}{_FIDES}</body></html>"
+    assert fx.rendered_text(html) == ""
+    assert fx.extract(html + " " * 300)["ok"] is False

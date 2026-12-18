@@ -12,10 +12,10 @@ must be classified; unknown paths fail generation/checking.
 | current-guide | 29 |
 | dependency-input | 4 |
 | generated | 5 |
-| harness-guide | 20 |
-| historical-evidence | 220 |
+| harness-guide | 21 |
+| historical-evidence | 221 |
 | planned-work | 3 |
-| source-contract | 180 |
+| source-contract | 181 |
 | third-party-notice | 4 |
 | visual | 6 |
 
@@ -96,6 +96,7 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | [evaluations/drive-recovery/README.md](../evaluations/drive-recovery/README.md) |
 | [evaluations/fetch-edge-cases/README.md](../evaluations/fetch-edge-cases/README.md) |
 | [evaluations/install-showcase/README.md](../evaluations/install-showcase/README.md) |
+| [evaluations/layout-prewarm/README.md](../evaluations/layout-prewarm/README.md) |
 | [evaluations/post160-review/README.md](../evaluations/post160-review/README.md) |
 | [evaluations/read-loop/README.md](../evaluations/read-loop/README.md) |
 | [evaluations/release/README.md](../evaluations/release/README.md) |
@@ -139,6 +140,7 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/install-showcase/results/2026-11-04/REPORT.md](../evaluations/install-showcase/results/2026-11-04/REPORT.md) |
 | [evaluations/install-showcase/results/2026-11-04/failures/optional-path-failure.txt](../evaluations/install-showcase/results/2026-11-04/failures/optional-path-failure.txt) |
 | [evaluations/install-showcase/results/2026-11-04/failures/pypi-index-propagation.txt](../evaluations/install-showcase/results/2026-11-04/failures/pypi-index-propagation.txt) |
+| [evaluations/layout-prewarm/results/2026-12-18/REPORT.md](../evaluations/layout-prewarm/results/2026-12-18/REPORT.md) |
 | [evaluations/mcp-maintenance/2026-11-02/REPORT.md](../evaluations/mcp-maintenance/2026-11-02/REPORT.md) |
 | [evaluations/module-refactor/README.md](../evaluations/module-refactor/README.md) |
 | [evaluations/news-profile/results/2026-11-14/REPORT.md](../evaluations/news-profile/results/2026-11-14/REPORT.md) |
@@ -424,6 +426,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/benchmark_pdf.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/benchmark_pdf.py) |
 | [scripts/build_readme_art.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/build_readme_art.py) |
 | [scripts/build_showcase.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/build_showcase.py) |
+| [scripts/bump_version.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/bump_version.py) |
 | [scripts/check_agent_docs.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/check_agent_docs.py) |
 | [scripts/check_docs.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/check_docs.py) |
 | [scripts/compose-auto.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/compose-auto.sh) |

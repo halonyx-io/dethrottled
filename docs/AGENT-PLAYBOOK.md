@@ -188,7 +188,7 @@ path. Explicit rendering/OCR restrictions still apply during automatic recovery.
 | `if_changed_from` | A `document_sha256` from an earlier read: the page is read live, and an unchanged one returns `unchanged: true` with no text (a changed one returns in full with `unchanged: false`) |
 | `format="text"`, `"links"`, `"html"` | Prose, outbound-link discovery, or source inspection; `focus` requires text |
 | `render="auto"`, `"always"`, `"never"` | Default escalation, renderer-first, or no rendering; `never` is the fast path for checking whether links are dead |
-| `wait_for`, `render_delay` | Known CSS readiness condition and bounded renderer delay; do not use arbitrary long sleeps as proof of readiness |
+| `wait_for`, `render_delay` | Known CSS readiness condition and bounded renderer delay; do not use arbitrary long sleeps as proof of readiness. Setting either (a delay other than 0.5) puts the renderer first under `auto` and is honoured by the cache; `render_options_unused` in `warnings` means it still had no effect, and says why |
 | `headed_fallback` | Deliberately request headed recovery for additional failures; challenges/shells can already trigger automatic recovery |
 | `recovery="auto"` or `"manual"` | Higher-level navigation/asset recovery on/off; manual does not turn off the underlying acquisition ladder |
 | `fresh`, `cache_mode`, `max_age` | Refresh, bypass or bound cached evidence; use the same cache semantics as search |

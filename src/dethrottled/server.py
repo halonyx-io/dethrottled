@@ -1021,6 +1021,9 @@ def v2_capabilities():
                    "support_policies": (["standard", "broad"] if os.getenv(
                        "DETHROTTLED_CORPUS_SCHEMA", "2") != "1" else ["legacy"]),
                    "endpoints": {"search": "/corpus/search", "stats": "/corpus/stats"},
+                   # How long evidence stays, so a client need not call stats to
+                   # know (Nyx, 1.11.1); /corpus/stats carries the same figure.
+                   "retention_days": int(os.getenv("DETHROTTLED_CORPUS_RETENTION_DAYS", "90")),
                    "requests": {
                        "search": {"method": "GET", "path": "/corpus/search",
                                   "required_query_parameters": ["q"],
@@ -1380,14 +1383,14 @@ def fetch_urls(body: FetchBody, background: BackgroundTasks):
     # callers written against them, and format wins when both are given.
     # Both spellings converge here, so nothing downstream has to know which
     # arrived.
-    mode = _render_mode(body.render)
+    allow_render, render_first = _render_plan(body)
     want_html = body.format == "html" or (body.format == "text" and body.raw)
     want_links = body.format == "links" or (body.format == "text" and body.links)
     rows = _read_batch(
         [u for u in body.urls if u],
         lambda u: _extract_row(u, body.max_chars, allow_ocr=True,
-                               allow_render=mode != "never" and body.profile != "fast",
-                               render_first=mode == "always",
+                               allow_render=allow_render,
+                               render_first=render_first,
                                raw=want_html, links=want_links,
                                fresh=body.fresh,
                                # A change check must look at the page now.
@@ -1407,6 +1410,7 @@ def fetch_urls(body: FetchBody, background: BackgroundTasks):
     # Durable admission happens now; tokenization and embedding run in the worker.
     # Harvest the canonical extraction rather than the display format or excerpt.
     _finish_selectors(rows, body)
+    _note_unused_render_options(rows, body)
     _queue_corpus(rows, background, namespace=body.evidence_namespace)
     if body.if_changed_from:
         rows = [_change_check(row, body.if_changed_from) for row in rows]
@@ -1435,6 +1439,56 @@ def _change_check(row: dict, previous: str) -> dict:
             "unchanged": True, "content": "", "content_chars": 0, "truncated": False}
 
 
+def _render_tuning(body):
+    """The render options a caller actually set, judged by value.
+
+    Not by which fields arrived: adapters and stored jobs send every field with
+    its default, so the 0.5 s default delay cannot be told from an explicit one.
+    """
+    return [name for name, value, default in (("wait_for", body.wait_for, ""),
+                                               ("render_delay", body.render_delay, 0.5))
+            if value != default]
+
+
+def _render_plan(body):
+    """(allow_render, render_first) for a read.
+
+    Asking for render tuning asks for a rendered read. Under render "auto" a page
+    that reads without a browser was never rendered, so wait_for and
+    render_delay silently did nothing, fresh or cached (Lumina, 1.11.1). They now
+    put the renderer first, as render "always" does; the cache then only answers
+    with a copy rendered with at least that delay and the same wait_for, and the
+    cheaper tiers still stand behind a renderer that is resting or beaten.
+    """
+    mode = _render_mode(body.render)
+    allow_render = mode != "never" and body.profile != "fast"
+    render_first = mode == "always" or (allow_render and bool(_render_tuning(body)))
+    return allow_render, render_first
+
+
+def _note_unused_render_options(rows, body):
+    """Name the render tuning that still did nothing, and why.
+
+    Two cases remain: rendering was ruled out (render "never" or profile
+    "fast"), or the renderer was asked first and the read still came from
+    another tier because the renderer was unavailable or failed on the page.
+    """
+    asked = _render_tuning(body)
+    if not asked:
+        return
+    allow_render, _ = _render_plan(body)
+    for row in rows:
+        if row.get("quality") == "failed" or (row.get("acquisition") or {}).get("rendered"):
+            continue
+        why = ("render is \"never\"" if _render_mode(body.render) == "never"
+               else "profile \"fast\" does not render" if not allow_render
+               else "the renderer was asked first but this read came from %s"
+               % (row.get("tier") or "another tier"))
+        row["warnings"] = [*(row.get("warnings") or []),
+                           "render_options_unused: %s had no effect: %s."
+                           % (" and ".join(asked), why)]
+
+
 def _finish_selectors(rows, body):
     from .selectors import fields
     for row in rows:
@@ -1445,10 +1499,10 @@ def _finish_selectors(rows, body):
 
 
 def _job_read(body, url):
-    mode = _render_mode(body.render)
+    allow_render, render_first = _render_plan(body)
     row = _extract_row(url, body.max_chars, allow_ocr=True,
-                       allow_render=mode != "never" and body.profile != "fast",
-                       render_first=mode == "always", raw=body.format == "html" or body.raw,
+                       allow_render=allow_render,
+                       render_first=render_first, raw=body.format == "html" or body.raw,
                        links=body.format == "links" or body.links,
                        fresh=body.fresh, cache_mode=body.cache_mode, max_age=body.max_age,
                        wait_for=body.wait_for, render_delay=body.render_delay,
@@ -1461,6 +1515,7 @@ def _job_read(body, url):
                        max_cell_chars=body.max_cell_chars, recovery=body.recovery,
                        retain_html=bool(body.selectors))
     _finish_selectors([row], body)
+    _note_unused_render_options([row], body)
     _queue_corpus([row], namespace=body.evidence_namespace)
     return present_row(row, body.response_format)
 

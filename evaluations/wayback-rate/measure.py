@@ -2,7 +2,7 @@
 
     python measure.py [src-dir] [results.json]
 
-1.10.0 got szbox refused after ~100 lookups four at a time. This checks the
+1.10.0 got the test host refused after ~100 lookups four at a time. This checks the
 rate the code now enforces (RATE_PER_MINUTE, default 20/min): sequential
 lookups spaced 60/rate seconds apart, recording status, time and whether a
 first capture came back. Any refusal stops the run.

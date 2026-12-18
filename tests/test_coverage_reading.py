@@ -52,6 +52,26 @@ def test_render_escalation_rejects_an_incompatible_warm_cache(monkeypatch, tmp_p
     assert len(calls) == 2
 
 
+def test_a_longer_render_delay_is_not_answered_by_a_shorter_rendered_copy(monkeypatch, tmp_path):
+    """Lumina's 1.11.1 repro, end to end through the cache: tuning must render."""
+    store = CacheView(Cache(tmp_path / "cache.sqlite"))
+    monkeypatch.setattr(fetch, "ENABLE_TLS", False)
+    monkeypatch.setattr(fetch, "RENDER_URL", "http://renderer")
+    monkeypatch.setattr(fetch, "_tier_direct", lambda url, *a: ({"html": ARTICLE}, "", url))
+    calls = []
+    monkeypatch.setattr(fetch, "_tier_render", lambda url: (
+        calls.append(url) or {"html": ARTICLE + "<p>RENDERED</p>"}, "", url))
+
+    def read(delay):
+        return fetch.fetch_and_extract("https://example.org/tuned", cache=store,
+                                       render_first=True, render_delay=delay)
+
+    assert not read(0.5)["cached"] and len(calls) == 1
+    assert read(0.5)["cached"] and len(calls) == 1      # same tuning: the cache answers
+    assert not read(3)["cached"] and len(calls) == 2    # longer delay: rendered again
+    assert read(1)["cached"] and len(calls) == 2        # a 3 s copy satisfies 1 s
+
+
 def test_selected_pdf_page_cache_does_not_replace_an_ordinary_read(monkeypatch, tmp_path):
     store = CacheView(Cache(tmp_path / "cache.sqlite"))
     monkeypatch.setattr(fetch, "ENABLE_TLS", False)
