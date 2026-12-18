@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dethrottled"
-version = "1.9.8"
-description = "Zero-API web search, fetch and extraction. No keys, no quota, no metered pool."
+version = "1.11.2"
+description = "The web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

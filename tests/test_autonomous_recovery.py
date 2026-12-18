@@ -146,7 +146,10 @@ def test_challenge_deadline_reports_unresolved(monkeypatch):
     monkeypatch.setenv("DETHROTTLED_CHALLENGE_WAIT_SECONDS", "0")
     monkeypatch.setattr(f.requests, "post", lambda *a, **kw: Response())
     payload, reason, _ = f._tier_headed("https://source.example")
-    assert not payload and reason == "headed_challenge_unresolved:datadome"
+    assert reason == "headed_challenge_unresolved:datadome"
+    # No content, only what the headed browser saw (kept on the failed attempt).
+    assert set(payload) == {"_diagnostics"}
+    assert payload["_diagnostics"]["browser_recovery"]["challenge_polls"] == 0
 
 
 def test_whitespace_is_not_extracted_evidence(tiers):
@@ -496,3 +499,58 @@ def test_complete_visible_text_preserves_html_cap_without_repeating_recovery(tie
     assert result["extraction"]["html_capture_partial"]
     assert "html_capture_limit" not in result.get("warnings", [])
     assert result["content_assessment"]["completeness"] == "unknown"
+
+
+def test_a_headed_404_is_a_failed_read_not_content(monkeypatch):
+    """Found measuring 1.10's 404 rule: Stack Overflow's "Page not found" page,
+    reached by the headed browser with HTTP 404, came back as an ok read."""
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"ok": True, "steps": [
+                {"action": "goto", "data": {"status": 404, "url": "https://q.example/1"}},
+                {"data": "<html><body><h1>Page not found</h1>" + "<p>Sorry.</p>" * 50
+                         + "</body></html>"}]}
+
+    monkeypatch.setenv("DETHROTTLED_BROWSER_SEARCH_URL", "http://browser")
+    monkeypatch.setattr(f.requests, "post", lambda *a, **kw: Response())
+    payload, reason, _ = f._tier_headed("https://q.example/1")
+    assert reason == "headed_target_http_404" and set(payload) == {"_diagnostics"}
+
+
+def test_a_404_behind_a_cleared_challenge_is_a_failed_read(monkeypatch):
+    """1.10.0 live: the first navigation answered with a Cloudflare check, the
+    check cleared and reloaded Stack Overflow's 404 page, and the headed read
+    kept it as ok because it only looked at the first navigation's status."""
+    replies = iter([
+        {"ok": True, "steps": [
+            {"action": "goto", "data": {"status": 403, "url": "https://q.example/1"}},
+            {"data": "<html><title>Just a moment...</title><body>"
+                     "<div id='challenge-running'></div></body></html>",
+             "document_ready_state": "complete", "document_status": 403}]},
+        {"ok": True, "steps": [
+            {"action": "wait"},
+            {"data": "<html><body><h1>Page not found</h1>" + "<p>Sorry.</p>" * 50
+                     + "</body></html>",
+             "document_ready_state": "complete", "document_status": 404}]},
+    ])
+
+    class Response:
+        def __init__(self):
+            self.value = next(replies)
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.value
+
+    monkeypatch.setenv("DETHROTTLED_BROWSER_SEARCH_URL", "http://browser")
+    monkeypatch.setattr(f.requests, "post", lambda *a, **kw: Response())
+    payload, reason, _ = f._tier_headed("https://q.example/1")
+    assert reason == "headed_target_http_404" and set(payload) == {"_diagnostics"}
+    recovery = payload["_diagnostics"]["browser_recovery"]
+    assert recovery["challenge_polls"] == 1
+    assert recovery["initial_navigation"]["document_status"] == 404

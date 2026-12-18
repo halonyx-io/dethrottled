@@ -111,3 +111,168 @@ def test_render_reports_whether_the_browser_was_reused():
     plain, _, _ = f._render_payload({"url": "https://example.org/a", "html": html},
                                     "https://example.org/a")
     assert "render_browser" not in plain
+
+
+class _Reply:
+    def __init__(self, body, status=200):
+        self.status_code, self._body, self.headers = status, body, {}
+
+    def json(self):
+        return self._body
+
+
+def test_a_failed_render_still_reports_its_browser(monkeypatch):
+    """Lumina, 1.9.8: render_browser appeared only on success, so three failed
+    Walmart reads could not say what the renderer had done."""
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://shop.example.com/ip/1", "success": True, "status_code": 404,
+        "html": "<html><body>Not found</body></html>",
+        "dnb": {"browser_reused": True, "browser_age_seconds": 12.5, "context_reused": False}}]}))
+    payload, reason, _ = f._render_request("https://shop.example.com/ip/1")
+    assert reason == "render_target_http_404"
+    assert payload == {"_diagnostics": {"render_browser": {
+        "browser_reused": True, "browser_age_seconds": 12.5, "context_reused": False}}}
+
+
+def test_failure_diagnostics_reach_the_attempt_but_never_count_as_content(monkeypatch):
+    monkeypatch.setenv("DETHROTTLED_BROWSER_SEARCH_URL", "http://browser.invalid")
+    browser = {"browser_reused": False, "browser_age_seconds": 0.4}
+    recovery = {"challenge_polls": 14, "loading_polls": 0, "elapsed_ms": 15000}
+    monkeypatch.setattr(f, "_tier_direct", lambda u, *a, **k: ({}, "challenge_detected", u))
+    monkeypatch.setattr(f, "_tier_tls", lambda u: ({}, "tls_challenge_detected", u))
+    monkeypatch.setattr(f, "_tier_render", lambda u: (
+        {"_diagnostics": {"render_browser": browser}}, "render_target_http_403", u))
+    monkeypatch.setattr(f, "_tier_headed", lambda u: (
+        {"_diagnostics": {"browser_recovery": recovery}},
+        "headed_challenge_unresolved:cloudflare", u))
+    result = f.fetch_and_extract("https://walled.example.com/a", max_chars=5000)
+    assert not result["ok"] and result["acquisition"]["rendered"] is True
+    by_tier = {a["tier"]: a for a in result["acquisition_attempts"]}
+    assert by_tier["render"]["render_browser"] == browser
+    assert by_tier["headed"]["browser_recovery"] == recovery
+    assert by_tier["headed"]["outcome"] != "response"
+    assert all("_diagnostics" not in a for a in result["acquisition_attempts"])
+
+
+def test_chromes_raw_http_error_becomes_a_one_line_target_reason(monkeypatch):
+    """httpbin.org/status/404 came back as Chrome's raw error plus a call log."""
+    raw = ("Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at https://httpbin.org/status/404\n"
+           "Call log:\n  - navigating to \"https://httpbin.org/status/404\"\n")
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://httpbin.org/status/404", "success": False, "status_code": 404,
+        "error_message": raw}]}))
+    assert f._render_request("https://httpbin.org/status/404")[1] == "render_target_http_404"
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://x.example/", "success": False, "error_message": raw}]}))
+    assert f._render_request("https://x.example/")[1] == "render_target_http_error"
+    monkeypatch.setattr(f.requests, "post", lambda *a, **k: _Reply({"results": [{
+        "url": "https://x.example/", "success": False,
+        "error_message": "Page.goto: Timeout 30000ms exceeded.\nCall log:\n  - waiting"}]}))
+    reason = f._render_request("https://x.example/")[1]
+    assert reason == "render_Page.goto: Timeout 30000ms exceeded."
+
+
+@pytest.mark.parametrize("shell,rule,expected", [
+    (False, True, ["direct", "tls"]),            # static "not found": stop
+    (True, True, ["direct", "tls", "render"]),   # JS app shell: the browser may fill it
+    (False, False, ["direct", "tls", "render"]),  # rule off: old ladder
+])
+def test_a_404_reaches_the_renderer_only_when_it_looks_like_an_app(monkeypatch, shell, rule,
+                                                                   expected):
+    monkeypatch.setattr(f, "NOT_FOUND_RULE", rule)
+    order = []
+
+    def step(name, out):
+        def run(url, *a, **k):
+            order.append(name)
+            return out(url)
+        return run
+    monkeypatch.setattr(f, "_tier_direct", step("direct", lambda u: ({}, "http_404", u)))
+    monkeypatch.setattr(f, "_tier_tls", step("tls", lambda u: (
+        {"_diagnostics": {"error_page_shell": shell}}, "tls_http_404", u)))
+    monkeypatch.setattr(f, "_tier_render",
+                        step("render", lambda u: ({}, "render_target_http_404", u)))
+    result = f.fetch_and_extract("https://gone.example.com/x", max_chars=5000)
+    assert order == expected and not result["ok"]
+    if expected[-1] == "tls":
+        skipped = [a for a in result["acquisition_attempts"] if a["outcome"] == "skipped"]
+        assert skipped and skipped[0]["reason"] == "not_found_static_page"
+
+
+def test_error_page_shell_detection():
+    app = '<html><div id="root"></div><script src="/app.js"></script></html>'
+    assert f._error_page_is_shell(app)
+    page = ("<html><body><h1>Page not found</h1><p>" + "Sorry, we could not find that page. " * 10
+            + "</p><script>track()</script></body></html>")
+    assert not f._error_page_is_shell(page)
+    assert not f._error_page_is_shell("")
+
+
+@pytest.mark.parametrize("direct_shell,tls_reason,expected", [
+    # 1.11: plain HTTP's static 404 stands when TLS gets no answer at all.
+    (False, "tls_Timeout", ["direct", "tls"]),
+    (False, "tls_ConnectionError", ["direct", "tls"]),
+    # A shell-like 404, or TLS answering something else, still asks the browser.
+    (True, "tls_Timeout", ["direct", "tls", "render"]),
+    (False, "tls_http_403", ["direct", "tls", "render"]),
+    (False, "tls_challenge_detected", ["direct", "tls", "render"]),
+])
+def test_a_static_plain_404_stands_when_tls_cannot_answer(monkeypatch, direct_shell,
+                                                         tls_reason, expected):
+    """httpbin's TLS read timed out on 27 Nov and the read went on to the browser
+    for 12 s to learn the same 404."""
+    monkeypatch.setattr(f, "NOT_FOUND_RULE", True)
+    order = []
+
+    def step(name, out):
+        def run(url, *a, **k):
+            order.append(name)
+            return out(url)
+        return run
+    monkeypatch.setattr(f, "_tier_direct", step("direct", lambda u: (
+        {"_diagnostics": {"error_page_shell": direct_shell}}, "http_404", u)))
+    monkeypatch.setattr(f, "_tier_tls", step("tls", lambda u: ({}, tls_reason, u)))
+    monkeypatch.setattr(f, "_tier_render",
+                        step("render", lambda u: ({}, "render_target_http_404", u)))
+    result = f.fetch_and_extract("https://gone-%s.example.com/x" % len(order), max_chars=5000)
+    assert order == expected and not result["ok"]
+
+
+def test_a_tls_404_does_not_win_the_race_against_silent_plain_http(monkeypatch):
+    """A 404's diagnostics-only payload is not an answer: before 1.11 it won,
+    marking plain HTTP "silent" and keeping the 404 rule from applying."""
+    import threading
+    release = threading.Event()
+
+    def direct():
+        release.wait(5)
+        return {"_diagnostics": {"error_page_shell": False}}, "http_404", "https://x.example/"
+
+    def tls():
+        return {"_diagnostics": {"error_page_shell": False}}, "tls_http_404", "https://x.example/"
+
+    monkeypatch.setattr(f, "TLS_HEDGE_SECONDS", 0.05)
+    timer = threading.Timer(0.3, release.set)
+    timer.start()
+    direct_result, tls_future, tls_won, _ = f._race_direct(direct, tls)
+    timer.join()
+    assert tls_won is None and direct_result[1] == "http_404"
+    assert tls_future is not None and tls_future.result()[1] == "tls_http_404"
+
+
+def test_the_plain_read_reports_whether_its_404_page_is_static():
+    class Response:
+        status_code, encoding, url = 404, "utf-8", "https://x.example/gone"
+
+        def __init__(self):
+            self.headers = {"Content-Type": "text/html"}
+
+        def iter_content(self, size):
+            yield b"<title>Page not found</title><script src=/a.js></script>"
+
+        def close(self):
+            pass
+
+    payload, reason, _ = f._tier_direct_once("https://x.example/gone", 5,
+                                             get=lambda *a, **k: Response())
+    assert reason == "http_404" and payload == {"_diagnostics": {"error_page_shell": False}}

@@ -21,6 +21,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 IDENTITY = {'version': 'older-backend-fixture'}
+SKILL_FIXTURE = '# Skill fixture\n\nUse dethrottled for the web.\n'
 
 
 class Backend(BaseHTTPRequestHandler):
@@ -37,6 +38,20 @@ class Backend(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path.startswith('/v2/changelog'):
+            self.answer({'version': 'fixture-version', 'path': self.path,
+                         'releases': [], 'breaking': []})
+            return
+        if self.path == '/skill':
+            data = SKILL_FIXTURE.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/markdown; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('X-Dethrottled-Version', 'fixture-version')
+            self.send_header('X-Dethrottled-Skill-Sha256', 'fixture-skill-sha')
+            self.end_headers()
+            self.wfile.write(data)
+            return
         self.answer(dict(IDENTITY))
 
     def do_POST(self):
@@ -45,6 +60,7 @@ class Backend(BaseHTTPRequestHandler):
             self.answer([{'url': f'https://example.org/{i}', 'title': f'Source {i}',
                           'echo_domains': payload.get('domains', []),
                           'echo_excluded': payload.get('exclude_domains', []),
+                          'echo_namespace': payload.get('evidence_namespace'),
                           'snippet': 'Known fact: 7341 tonnes.\nQuoted "evidence" — café.'}
                          for i in range(payload['limit'])])
         elif self.path == '/v2/search':
@@ -60,6 +76,7 @@ class Backend(BaseHTTPRequestHandler):
                                       else 'no_results', 'retry_after_seconds': 30}]})
         elif self.path == '/research':
             self.answer({'echo_domains': payload.get('domains', []),
+                         'echo_max_ms': payload.get('max_ms', 'unset'),
                          'sources': [{'id': f'S{i}', 'content': '7341 tonnes'}
                                      for i in range(payload['max_sources'])]})
         elif self.path == '/search-and-fetch':
@@ -84,8 +101,14 @@ class Backend(BaseHTTPRequestHandler):
 async def verify(url, rest_url, token, registry):
     headers = {'Authorization': 'Bearer ' + token}
     async with httpx.AsyncClient(base_url=url) as http:
-        health = (await http.get('/health')).json()
+        reply = await http.get('/health')
+        health = reply.json()
         assert health['version'] == __version__
+        # MCP responses name the API build too (missing on MCP until 1.9.9).
+        assert reply.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
+        assert reply.headers.get('X-Dethrottled-Adapter-Version') == __version__
+        refused = await http.post('/mcp', json={})
+        assert refused.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
         assert health['sdk_version'] == '1.30.0'
         assert health['backend']['status'] == 'mismatch'
         assert (await http.post('/mcp', json={})).status_code == 401
@@ -95,6 +118,11 @@ async def verify(url, rest_url, token, registry):
                 assert init.serverInfo.version == __version__, init.serverInfo
                 assert init.instructions and 'read_document' in init.instructions
                 assert init.instructions == INSTRUCTIONS
+                resource = await client.read_resource('dethrottled://skill')
+                assert resource.contents[0].text == SKILL_FIXTURE
+                # What changed, from the running build (1.11).
+                changes = await client.read_resource('dethrottled://changelog')
+                assert json.loads(changes.contents[0].text)['path'] == '/v2/changelog'
                 listing = await client.list_tools()
                 assert len(listing.tools) == 21
                 assert any(t.name == 'document_status' for t in listing.tools)
@@ -109,6 +137,8 @@ async def verify(url, rest_url, token, registry):
                 private = await client.call_tool('fetch', {'urls': ['http://127.0.0.1/']})
                 assert private.isError
                 assert 'public HTTP(S) URLs are required' in str(private.content)
+                dead = await client.call_tool('fetch', {'urls': ['https://zz-dead.invalid/']})
+                assert dead.isError and 'host does not resolve' in str(dead.content)
                 rows = await client.call_tool('search', {'query': 'fixture', 'limit': 15})
                 assert not rows.isError and len(rows.content) == 15
                 assert rows.structuredContent is None  # Preserve the legacy list contract.
@@ -185,6 +215,14 @@ async def verify(url, rest_url, token, registry):
                     'queries': [f'facet {i}' for i in range(10)], 'domains': ['example.org']})
                 assert not research.isError and len(research.structuredContent['sources']) == 20
                 assert research.structuredContent['echo_domains'] == ['example.org']
+                # Unset keeps the server's default budget; 0 asks for none (1.11).
+                assert research.structuredContent['echo_max_ms'] == 'unset'
+                unlimited = await client.call_tool('research', {
+                    'question': 'fixture evidence', 'max_ms': 0})
+                assert not unlimited.isError and unlimited.structuredContent['echo_max_ms'] == 0
+                short = await client.call_tool('research', {
+                    'question': 'fixture evidence', 'max_ms': 500})
+                assert short.isError
                 pixels = await client.call_tool('drive', {
                     'session': 'fixture-pixels', 'allowed_hosts': ['93.184.216.34'],
                     'steps': [], 'screenshot': 'always'})
@@ -196,14 +234,48 @@ async def verify(url, rest_url, token, registry):
         async with httpx.AsyncClient(base_url=rest_url, headers=headers) as rest:
             search = await rest.post('/search', json={'query': 'fixture', 'limit': 15})
             assert search.status_code == 200 and len(search.json()) == 15
+            # Searches carry the caller's namespace, so the caller's own
+            # retained pages can date its results (1.10).
+            namespace = search.json()[0]['echo_namespace']
+            assert namespace and namespace != 'local'
             research = await rest.post('/research', json={
                 'question': 'fixture evidence', 'max_sources': 20, 'max_chars': 120000,
                 'queries': [f'facet {i}' for i in range(10)]})
             assert research.status_code == 200 and len(research.json()['sources']) == 20
+            unlimited = await rest.post('/research', json={'question': 'fixture evidence',
+                                                           'max_sources': 1, 'max_ms': 0})
+            assert unlimited.status_code == 200 and unlimited.json()['echo_max_ms'] == 0, (
+                unlimited.status_code, unlimited.text[:300])
+            short = await rest.post('/research', json={'question': 'fixture evidence',
+                                                       'max_sources': 1, 'max_ms': 500})
+            assert short.status_code == 400
+            changes = await rest.get('/v2/changelog', params={'since': '1.10.1'})
+            assert changes.status_code == 200
+            assert changes.json()['path'] == '/v2/changelog?since=1.10.1'
             too_many = await rest.post('/search', json={'query': 'fixture', 'limit': 16})
             assert too_many.status_code == 400
+            # The gateway's own answers (errors, /health) carry the header too.
+            assert too_many.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
+            # The skill the running build ships, as text, with its hash (1.10).
+            skill = await rest.get('/skill')
+            assert skill.status_code == 200 and skill.text == SKILL_FIXTURE
+            assert skill.headers['content-type'].startswith('text/markdown')
+            assert skill.headers.get('X-Dethrottled-Skill-Sha256') == 'fixture-skill-sha'
+            # The deprecated aliases are gone (1.10) and say where to go.
+            gone = await rest.post('/extract', json={'urls': ['https://93.184.216.34/a']})
+            assert gone.status_code == 410 and gone.json()['use'] == '/fetch'
+            assert gone.headers['Deprecation'] == '@1794960000'
+            assert gone.headers['Sunset'] == 'Thu, 26 Nov 2026 00:00:00 GMT'
+            assert '</fetch>; rel="successor-version"' in gone.headers['Link']
+            own = await rest.get('/health')
+            assert own.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
+            assert own.headers.get('X-Dethrottled-Adapter-Version') == __version__
             private = await rest.post('/fetch', json={'urls': ['http://127.0.0.1/']})
             assert private.status_code == 400
+            assert private.json()['error'] == 'public HTTP(S) URLs required'
+            # A dead domain is told apart from a private address (1.11).
+            dead = await rest.post('/fetch', json={'urls': ['https://zz-dead.invalid/']})
+            assert dead.status_code == 400 and dead.json()['error'] == 'host does not resolve'
             # One page as {"url": ...}, as the API and MCP accept (1.9.4/1.9.5).
             single = await rest.post('/fetch', json={'url': 'https://93.184.216.34/a',
                                                      'max_chars': 1000})

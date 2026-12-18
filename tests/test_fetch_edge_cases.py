@@ -233,3 +233,19 @@ def test_a_short_static_page_keeps_its_title(monkeypatch):
     monkeypatch.setattr(f, "_tier_direct", lambda *a, **k: ({"html": page}, "", "https://example.com/"))
     result = f.fetch_and_extract("https://example.com/", max_chars=5000)
     assert result["tier"].startswith("direct") and result["title"] == "Example Domain"
+
+
+def test_product_pages_get_a_short_cache_lifetime():
+    """A Walmart listing removed after 18 Nov 2026 was served from cache on 26 Nov."""
+    from dethrottled import fetch as f
+    product = {"page_metadata": {"types": ["Product"]}, "content_type": "html",
+               "url": "https://shop.example/anything"}
+    assert f.volatility(product, product["url"]) == "product"
+    assert f.volatility({}, "https://www.walmart.com/ip/Some-Phone/18608023851") == "product"
+    assert f.volatility({"published": "2026-01-01"},
+                        "https://news.example.substack.com/p/a-long-article-slug") != "product"
+    assert f.cache_lifetime(product, product["url"]) == f.CACHE_PRODUCT_SECONDS
+    from datetime import datetime, timedelta, timezone
+    old = dict(product, retrieved_at=(datetime.now(timezone.utc)
+                                      - timedelta(days=2)).isoformat())
+    assert not f._within_current_lifetime(old, product["url"])

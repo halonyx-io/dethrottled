@@ -87,6 +87,54 @@ _JUNK_LINE = re.compile(
 )
 
 
+# Cookie and consent dialogs, by the consent-management library that draws
+# them. A rendered page is read whole (rendered_text), so their text led the
+# content: 558 of 1,864 characters on a Truth Social post (Osano), 3,053 of
+# 13,823 on wired.com (Fides), both reported complete (Lumina, 1.11.1). These
+# are the vendors' own root containers, not site rules; the page underneath is
+# already there, so removing the dialog's text hides no content and gets past
+# nothing. A page whose only text was a consent dialog reads as thin.
+_CONSENT_UI = ", ".join((
+    "#onetrust-consent-sdk", "#onetrust-banner-sdk", "#ot-sdk-btn-floating",
+    ".osano-cm-window", "#fides-overlay", "#fides-embed-container",
+    "#CybotCookiebotDialog", "#didomi-host", "#usercentrics-root", "#usercentrics-cmp-ui",
+    ".qc-cmp2-container", "#qc-cmp2-container", "#truste-consent-track", "#consent_blackbar",
+    "#cmplz-cookiebanner-container", ".cky-consent-container", ".cky-modal",
+    "#iubenda-cs-banner", "#cookiescript_injected", "#BorlabsCookieBox", ".klaro",
+    "#termly-code-snippet-support", "#cookie-law-info-bar", ".cc-window", "#cc-main",
+    "[id^='sp_message_container_']", "#axeptio_overlay", "#tarteaucitronRoot",
+    "#moove_gdpr_cookie_info_bar", "#cookie-notice", "#CookieReportsBanner",
+))
+# A consent dialog is short; a container this long is not one, whatever its id.
+_CONSENT_UI_MAX_CHARS = 8000
+
+
+def strip_consent_ui(html: str) -> str:
+    """The page without its consent-manager dialogs (see _CONSENT_UI)."""
+    if not html or not any(marker in html for marker in (
+            "onetrust", "osano-cm", "fides-", "Cybot", "didomi", "usercentrics", "qc-cmp2",
+            "truste", "cmplz", "cky-", "iubenda", "cookiescript", "Borlabs", "klaro",
+            "termly", "cookie-law-info", "cc-window", "cc-main", "sp_message_container",
+            "axeptio", "tarteaucitron", "moove_gdpr", "cookie-notice", "CookieReports")):
+        return html
+    try:
+        from selectolax.lexbor import LexborHTMLParser
+        tree = LexborHTMLParser(html)
+        nodes = [node for node in tree.css(_CONSENT_UI)
+                 if len(node.text(separator=" ", strip=True)) <= _CONSENT_UI_MAX_CHARS]
+    except (ImportError, ValueError, TypeError):
+        return html
+    if not nodes:
+        return html
+    for node in nodes:
+        try:
+            node.decompose()
+        except (ValueError, TypeError, AttributeError):
+            # Already gone with an ancestor that matched too.
+            pass
+    return tree.html or html
+
+
 def _tidy(text: str, limit: int | None = None) -> str:
     lines = []
     for line in (text or "").splitlines():
@@ -200,6 +248,7 @@ def rendered_text(html: str) -> str:
         from resiliparse.extract.html2text import extract_plain_text
     except ImportError:
         return ""
+    html = strip_consent_ui(html)
     try:
         text = extract_plain_text(html, main_content=False, preserve_formatting=True,
                                   list_bullets=True, alt_texts=False, links=False,
@@ -590,7 +639,7 @@ def extract(html: str, url: str = "", *, max_chars: int = 3500) -> dict:
         return {"ok": False, "text": "", "tier": None, "reason": "empty_html",
                 "title": "", "published": "", "chars": 0}
 
-    html = _strip_control_chars(html)
+    html = strip_consent_ui(_strip_control_chars(html))
     for extractor in (_via_trafilatura, _via_resiliparse, _via_selectolax):
         try:
             result = extractor(html, url)

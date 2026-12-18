@@ -172,11 +172,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dethrottled-docs-") as directory:
         os.environ["DETHROTTLED_DATA_DIR"] = directory
         sys.path.insert(0, str(ROOT / "src"))
+        from dethrottled import changelog
         from dethrottled.server import app
 
         outputs = {
             "HTTP-REFERENCE.md": http_reference(app.openapi()),
             "MCP-REFERENCE.md": mcp_reference(),
+            "CHANGELOG.md": changelog.markdown(),
         }
     changed = []
     for name, value in outputs.items():
@@ -190,7 +192,8 @@ def main():
         raise SystemExit(
             "Stale references: " + ", ".join(changed) + "; run scripts/docs_reference.py"
         )
-    print("Request references match source" if args.check else "Generated HTTP and MCP references")
+    print("Request references match source" if args.check
+          else "Generated HTTP and MCP references and the changelog")
 
 
 if __name__ == "__main__":

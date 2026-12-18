@@ -30,6 +30,10 @@ class SearchBody(BaseModel):
     # English-centric and do not take it, so it biases rather than constrains.
     language: str = ""
     engines: str = ""
+    # Whose retained documents may date an undated result (1.10): a page this
+    # caller has already read carries its own date. The adapters set it to the
+    # caller's namespace; the raw API's is "local".
+    evidence_namespace: str = Field(default="local", max_length=100)
 
     @field_validator("engines")
     @classmethod
@@ -187,6 +191,10 @@ class FetchBody(BaseModel):
     page_start: int = Field(default=1, ge=1, le=100000)
     page_end: int | None = Field(default=None, ge=1, le=100000)
     recovery: Literal["auto", "manual"] = "auto"
+    # "Has it changed?" (1.10): a document_sha256 from an earlier read of the
+    # same URL. The page is read live (never from cache); when its extraction
+    # hashes the same, the row says unchanged: true and carries no content.
+    if_changed_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     profile: Literal["fast", "balanced", "thorough"] = "balanced"
 
 
@@ -249,7 +257,19 @@ class ResearchBody(BaseModel):
     categories: str = ""
     response_format: Literal["detailed", "concise"] = "detailed"
     evidence_namespace: str = Field(default="local", max_length=100)
+    # A time budget for the whole call: when it runs out, research stops
+    # starting searches and reads and returns what it has read, with the rest
+    # under `unread` (1.10). Unset: the server's default budget, 20 s unless the
+    # operator changed it (1.11; before, no limit). 0: no overall limit (each
+    # read is still bounded).
+    max_ms: int | None = Field(default=None, ge=0, le=600000)
 
+    @field_validator("max_ms")
+    @classmethod
+    def validate_max_ms(cls, value):
+        if value is not None and 0 < value < 1000:
+            raise ValueError("max_ms is 0 (no limit) or 1000 to 600000")
+        return value
 
     @field_validator("engines")
     @classmethod

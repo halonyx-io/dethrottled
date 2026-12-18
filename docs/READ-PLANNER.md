@@ -62,6 +62,9 @@ the requested full article. Existing JSON-LD extraction remains part of the extr
 timings, adoption outcomes, budget and stop reason. `answer_verified` remains false.
 An adopted candidate ranks better on extraction availability, navigation/pollution
 signals, focus term support and retained text size; that is not semantic correctness.
+When the only gap is that `focus` found no match, a candidate that finds no match
+either is never adopted, so the plain read (cached, with its hash) is kept: a
+longer browser copy of the same page is no answer.
 No detected gap does not establish full coverage. A short valid document can remain
 `thin` and still contain useful evidence.
 
@@ -139,8 +142,9 @@ instead of HTML browser inspection. A remaining gap is reported as
 alter browser recovery for HTML challenge pages served at document-looking URLs.
 See [long PDF limits](LIMITS.md#long-pdf-reads).
 
-Malformed URLs and explicit public-network-policy refusals are terminal for the
-current request. They do not enter browser recovery, and guidance does not suggest
+Malformed URLs, explicit public-network-policy refusals and link-local or
+metadata targets (`metadata_target_refused`) are terminal for the current
+request. They do not enter browser recovery, and guidance does not suggest
 retrying them through another transport. Redirect policy refusals retain their
 specific reason and stop the acquisition ladder as `policy_blocked=network`.
 Ordinary DNS/connect/TLS failures keep bounded recovery: a worker or another

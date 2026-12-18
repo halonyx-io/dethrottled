@@ -63,9 +63,11 @@ are a separate profile or host-managed deployment.
 ## Publishing a release
 
 The canonical repository is `halonyx-io/dethrottled`. Prepare a pull request with
-matching versions in `pyproject.toml`, `src/dethrottled/__init__.py`, the Compose
-user agent and `.env.example`. Update current guides while leaving dated test
-records intact. Require all CI checks, including native AMD64/ARM64 fresh-stack
+the version set by `python scripts/bump_version.py <version>` (the package,
+`pyproject.toml`, the README's checkout line and every Compose image default; tests
+fail when one disagrees) and the release's entry in `src/dethrottled/changelog.py`,
+then `python scripts/docs_reference.py` to regenerate the changelog page. Update
+current guides while leaving dated test records intact. Require all CI checks, including native AMD64/ARM64 fresh-stack
 contracts, before merging and tagging `v<version>` at the tested commit.
 
 Publishing a GitHub release triggers `.github/workflows/release.yml`. It checks
@@ -171,8 +173,8 @@ existing Compose project and enabled profiles, and update any operator override
 that pins an adapter image tag. Keep all volumes. The rewritten agent skill and
 [third-party notices](../THIRD-PARTY-NOTICES.md) ship in the package and image.
 Compose no longer pins an old version in the default user agent: leave
-`DETHROTTLED_USER_AGENT` unset or empty to send the current version and project
-URL.
+`DETHROTTLED_USER_AGENT` unset or empty to send the current version (since
+1.11.1, without a project URL).
 
 For 1.8.7, rebuild the API, DNB, layout (Docling) and authenticated adapter
 images with the existing Compose project and enabled profiles, update any
@@ -214,6 +216,72 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.11.2, rebuild the API and layout (`docling-worker`) images; keep all
+volumes. Render tuning (`wait_for`, a non-default `render_delay`) now renders the
+page under `render: "auto"`, so tuned reads can be slower and use the renderer
+where they did not before. A search returns after `DETHROTTLED_CHAIN_PATIENCE`
+(20 s) when another engine answered and the web chain had not. The layout worker
+keeps a loaded child for `DETHROTTLED_LAYOUT_WARM_SECONDS` (600 s) after a
+conversion, about 620 MB while it waits; `0` restores cold children.
+
+For 1.11.1, rebuild the API and adapter images; keep all volumes. The default
+user agent no longer names the project's GitHub organisation, and the official
+site-API readers now send `DETHROTTLED_USER_AGENT` like page reads do (they had
+a fixed identity naming the organisation). The REST gateway's `/health` reports
+`service: dethrottled-rest-gateway`.
+
+For 1.11.0, rebuild the API, adapter and browser-worker (`dnb`) images; keep all
+volumes. Two defaults change what callers see. A research call with no `max_ms`
+now stops after 20 s (`DETHROTTLED_RESEARCH_MAX_MS`; `0` restores no limit), and
+a read of a link-local or cloud-metadata address is refused on every route,
+loopback included (`DETHROTTLED_ALLOW_LINK_LOCAL=1` lifts it). Failed reads gain
+`failure_kind: unreachable`: scripts that treated `unreadable` as "host down"
+should look for it. `dnb` must be rebuilt for renders of a dead host to report
+the host's own failure. `GET /v2/changelog` lists every change by release, and
+`dethrottled routes check` lets a client fail at start-up when a route it uses
+changed. Run `scripts/live_smoke.py` on a throwaway stack before deploying.
+
+For 1.10.1, rebuild the API, adapter and browser-worker (`dnb`) images; keep all
+volumes. It fixes what the first live run of 1.10.0 found: a 404 page behind a
+Cloudflare check read as content (the worker now reports the status of the
+document it read, so `dnb` must be rebuilt), the same page labelled `blocked`, a
+`focus` miss swapping the plain read for a browser copy (which broke
+`if_changed_from`), and a Stack Exchange question the API calls deleted still
+waiting up to 15 s for the browser. `scripts/live_smoke.py` runs those cases and
+the 1.10 features against a stack: run it on a throwaway stack before deploying.
+
+For 1.10.0, rebuild the API and adapter images; keep all volumes. `/extract` and
+`/search-and-extract` are gone (410 with the route to use): move any script still
+calling them to `/fetch` and `/search-and-fetch`. A 404 whose page is a plain "not
+found" now ends after the plain and TLS reads (measured 26 Nov 2026 on 13 URLs:
+same outcome on every one, median 2.4 s to 1.2 s; `DETHROTTLED_404_SHELL_RULE=0`
+restores the old ladder), and a headed 404 is a failed read: Stack Overflow's
+"Page not found" had been returned as content. Shop product pages cache for six
+hours instead of 21 days, older copies included, and cached rows say `stale`
+when old. Research takes `max_ms`; `fetch` takes `if_changed_from`; `focus`
+returns its passages in document order; `degraded_by` names failing engines;
+`/v2/status` lists the direct doors; `GET /skill` serves the build's skill; a
+page the caller already read dates its search rows; failed rows from internal
+errors carry the full failure fields. Archive first-capture dates exist but are
+off (`DETHROTTLED_WAYBACK_DATES`): measuring them got web.archive.org to refuse
+this address. A CI test now fails when a field docs/API.md marks is missing from
+the wire (it fails on 1.9.8).
+
+For 1.9.9, rebuild the API and adapter images; keep all volumes. Both adapters
+now set `X-Dethrottled-Version` (and `X-Dethrottled-Adapter-Version`) on their own
+responses, so MCP clients see the build too (1.9.7 fixed only REST forwarding).
+An engine resting after an earlier refusal no longer makes a search `degraded` or
+`partial_results`; with Yahoo resting most of the day, nearly every search said
+`degraded` although it worked. `date_engines` is on every profile
+(`not_requested` where the profile does not use Yahoo or Bing). Failed reads
+explain themselves like successful ones: `failure_kind`, a first `warnings` entry,
+`acquisition`, `browser_recovery`, `render_browser` (a failed render's browser
+report was discarded before) and `content_assessment.assessment_scope:
+no_content`. The ladder is unchanged: 401/403 and challenges still escalate to the
+headed browser, and a 404/410 from the renderer's real browser still ends the
+read (checked 26 Nov 2026 on a Walmart listing that had been removed: the headed
+browser got 404 too).
 
 For 1.9.8, rebuild the API image and build the new `tor` image
 (`docker compose build tor`); keep all volumes. Compose adds the `tor` service and
@@ -438,6 +506,11 @@ stack on its target host. See [evidence](EVIDENCE.md).
 
 ## Network and diagnostics
 
+One component, three names: `dnb` is the Compose service and container (the
+browser worker), `/v2/status` reports it as `workers.browser` (with `renderer`
+for its rendering side), and `native` or `gate` is not a component at all but
+its network lane (`DETHROTTLED_BROWSER_NETWORK`, reported as `network_lane`).
+
 The API binds host loopback by default and has no caller authentication. The
 browser worker, SearXNG and optional parsing workers are private. Since 1.9.0 the
 browser worker's public pages leave natively through its DNS filter (see Adblock
@@ -487,7 +560,10 @@ onion services in turn, within one deadline:
   the `Retry-After` it sent, whichever is longer. Tor being unreachable is
   reported separately and never rests a provider. Two distinct queries run at once
   (`DETHROTTLED_TOR_CONCURRENCY`); identical ones share one request; a search
-  stops at `DETHROTTLED_TOR_DEADLINE` (45 s).
+  stops at `DETHROTTLED_TOR_DEADLINE` (45 s). The caller does not wait that long
+  when another engine has answered: past `DETHROTTLED_CHAIN_PATIENCE` (20 s) the
+  search returns those rows with the web chain marked `capped`, and the door's
+  answer, when it comes, is cached for the next search.
 - **Addresses.** Brave's onion hides each result link behind a page that decodes
   it in script. The door takes the address Brave displays when it is one
   (`destination: {"method": "displayed_url", "inferred": true}`). The rest are

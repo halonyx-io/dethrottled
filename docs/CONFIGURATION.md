@@ -49,7 +49,9 @@ application settings need an `environment` entry in a local override. Inspect
 |---|---|---|
 | `DETHROTTLED_AUTO_WORKERS` | `1` in Compose | Discover started local speech/layout/format workers; explicit URLs or `off` take precedence |
 | `DETHROTTLED_BIND`, `DETHROTTLED_PORT` | `127.0.0.1`, `8787` | Host API publication |
+| `DETHROTTLED_CHAIN_PATIENCE` | `20` | Seconds a search waits on the web chain (DDG Lite, the index doors, the browser, the onion doors, Google) once another engine has rows. Past it the search returns what it has, with `per_source.web: capped` and `browser_search.status: capped`; the chain finishes in the background and caches what it finds. With nothing else answered, and always for profile `thorough`, the chain is waited for in full. `0` always waits |
 | `DETHROTTLED_CHEAP_DISCOVERY` | `1` in Compose | Static DDG Lite probe before browser fallback; standalone default 0 |
+| `DETHROTTLED_LAYOUT_WARM_SECONDS` | `600` | Layout worker: seconds a loaded docling child waits for the next PDF after a conversion. It holds about 620 MB of process memory while it waits and saves about 6 s of imports and model loading on each conversion it serves; the first PDF after a quiet spell starts cold. Each child still converts one document and exits. `0` starts every conversion cold ([measured](../evaluations/layout-prewarm/README.md)) |
 | `DETHROTTLED_INDEX_DOORS` | `yahoo,bing` | Result pages read directly, in order, when DDG Lite refuses or answers thinly; each is paced and rested on its own for half an hour after a refusal or decoy page. Empty turns them off |
 | `DETHROTTLED_TOR` | `1` | Search over Tor: DuckDuckGo's onion service, then Brave's, asked only when every door from this server's address has refused. `0` switches it off in the API and stops the `tor` container from connecting to Tor at all. Also honoured by `dethrottled stack up` |
 | `DETHROTTLED_TOR_SOCKS`, `DETHROTTLED_TOR_CONTROL` | `tor:9050`, `/run/tor-control/control` in Compose | Where the API reaches the `tor` service; unset outside Compose, which leaves the door `not_configured` |
@@ -58,12 +60,15 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_TOR_COOLDOWN` | `600` | Seconds an onion provider rests after refusing on a fresh circuit too (longer if its `Retry-After` asks) |
 | `DETHROTTLED_GOOGLE_LAST_RESORT` | `1` | Ask Google through the headed browser only when every other web route gave nothing. `0` turns it off |
 | `DETHROTTLED_SUPPLEMENT_WAIT` | `1.0` | Seconds from the start of a search that supplements (Yahoo, Yandex, Mwmbl) are waited for; later ones are dropped for that search and reported `capped`. `thorough` waits for all; `fast` waits `DETHROTTLED_FAST_GRACE` after the web chain |
+| `DETHROTTLED_WAYBACK_DATES` | `0` | `1` lets search rows that no engine, snippet or URL dates ask the Internet Archive when it first captured them (`date_hint.source: archive_first_seen`, a lead, never `published_at`). Off by default: measuring about 100 lookups four at a time got this server's address refused by web.archive.org (26 Nov 2026), and so did 20 lookups one at a time at 20 a minute (27 Nov, `evaluations/wayback-rate`) |
+| `DETHROTTLED_WAYBACK_RATE`, `DETHROTTLED_WAYBACK_WAIT` | `20`, `0.5` | Archive lookups per minute across the whole process (the `wayback` client library uses 24 to match the Archive's hard limit), and seconds a search waits for them; later answers serve the next search. A refused connection stops lookups for an hour |
 | `DETHROTTLED_MWMBL_WAIT` | `2.5` | Mwmbl's own wait, from the start of a search (measured 25 Nov 2026: median 1.9 s, within 1 s only 2 times in 10). A search where Mwmbl is slow comes back up to this late; lower it to favour speed |
 | `DETHROTTLED_FAST_GRACE` | `0.3` | `fast`: seconds after the web chain answers that Yahoo's page (its dates) is still waited for |
 | `DETHROTTLED_SUPPLEMENT_EVERY` | `3` | One novel supplement row after every N primary rows (0: all supplements after the primary rows) |
 | `DETHROTTLED_STATIC_MIN_CHARS` | `80` | A short page with no sign of JavaScript-built content (no app markers, at most three external scripts, little inline script) is accepted from plain HTTP/TLS at this many characters instead of going to the browser |
 | `DETHROTTLED_DIRECT_DOORS` | `1` | `0` turns off the direct Bing/Yahoo page reads entirely (doors and supplements) |
 | `DETHROTTLED_MWMBL` | `1` | Mwmbl's keyless API as a supplement for web/balanced/thorough. `0` turns it off |
+| `DETHROTTLED_RESEARCH_MAX_MS` | `20000` | The time budget of a research call that sets no `max_ms` (1.11; before, there was none). `0` turns the default off, so an unset `max_ms` means no overall limit again |
 | `DETHROTTLED_RESEARCH_SPARE_READS` | `1` | Extra page reads research queues beyond `max_sources`, so a failing read is already covered; finished spares warm the cache |
 | `DETHROTTLED_MULTILINGUAL_CORPUS` | `1` in Compose | Enable E5 alongside MiniLM; standalone opt-in |
 | `DETHROTTLED_EXTRACT_CACHE_CHARS` | `4000000` | Retained extraction budget. It exceeds the 1,000,000-character response limit so a long source (a whole book, a large specification) stays retained: continue with `read_document` at `next_offset`. Text clipped at this budget is reported as partial (`partial_reason: extraction_cache_limit`). |
@@ -84,7 +89,12 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_NEWS_SEARXNG_SECONDS` | `1.5` | Time cap for the news profile's SearXNG call (`timeout_limit`); engines answering later are dropped for that search and listed as `capped` (status `degraded`); one miss never rests an engine, but `DETHROTTLED_SEARXNG_CAP_STRIKES` (3) misses running rest it for the usual half hour, reported as `rested_after_caps` |
 | `DETHROTTLED_NEWS_FRESH_DAYS`, `DETHROTTLED_NEWS_PER_SITE` | `7`, `2` | News order: results dated within this many days first, then undated, then older, then front pages, social posts and headline roundups; at most this many leading places per site (the rest follow, never removed). `engine_order.ordering` counts what each rule moved |
 | `DETHROTTLED_NEWS_FEEDS`, `DETHROTTLED_GNEWS_DECODE` | `google-news,reuters`, `6` | Google News and Reuters (Google News limited to reuters.com) read from Google News RSS, with each link decoded to the publisher's URL through Google's own page; at most this many links decoded per engine. Empty turns both off and falls back to resolving Google News headlines through Bing |
-| `DETHROTTLED_CACHE_HUB_SECONDS`, `DETHROTTLED_CACHE_LIVE_SECONDS`, `DETHROTTLED_CACHE_FEED_SECONDS`, `DETHROTTLED_CACHE_LIMITED_SECONDS` | `900`, `300`, `600`, `3600` | How long a read is served from cache when it is a front or section page, a live blog, a feed, or a limited read (thin, suspect or a gate page). Other reads keep 21 days |
+| `DETHROTTLED_CACHE_HUB_SECONDS`, `DETHROTTLED_CACHE_LIVE_SECONDS`, `DETHROTTLED_CACHE_FEED_SECONDS`, `DETHROTTLED_CACHE_PRODUCT_SECONDS`, `DETHROTTLED_CACHE_LIMITED_SECONDS` | `900`, `300`, `600`, `21600`, `3600` | How long a read is served from cache when it is a front or section page, a live blog, a feed, a shop product page (a `Product` declaration or a shop URL such as `/ip/`, `/dp/`, `/products/`), or a limited read (thin, suspect or a gate page). Other reads keep 21 days. A copy cached under an older, longer rule expires by the current one |
+| `DETHROTTLED_STALE_CACHE_SECONDS` | `259200` (3 days) | A cached read older than this, or from a build that did not record its version, is returned with `stale: true` and a `stale_cache` warning |
+| `DETHROTTLED_404_SHELL_RULE` | `1` | A 404/410 from both the plain and the TLS read ends the read there unless the error page looks like a JavaScript app shell. `0` sends every 404 on to the renderer, as before 1.10 (measured in `evaluations/not-found-rule`) |
+| `DETHROTTLED_404_TITLE_RULE` | `1` | A scripted 404/410 page whose title or first heading says it is a not-found page counts as static, so the read ends before the renderer (1.11; MDN, kubernetes.io and react.dev went to the browser for the same 404). `0` restores the 1.10 test |
+| `DETHROTTLED_ALLOW_LINK_LOCAL` | `0` | `1` lets reads reach link-local addresses (169.254.0.0/16, fe80::/10) and cloud metadata services, which every read otherwise refuses, redirect hops included (1.11). Only for a trusted server with a real need; the browser worker's firewall still refuses them |
+| `DETHROTTLED_SKILL_PATH` | unset | Where `GET /skill` reads the skill from; by default the copy shipped with the build (`/app` in the image, the checkout, or the wheel's bundled stack) |
 | `DETHROTTLED_TLS_HEDGE_SECONDS` | `3` | If plain HTTP has had no response at all for this long, start TLS impersonation alongside it and use the first usable answer. A response that has begun (a download in progress) is never raced. `0` turns it off |
 | `DETHROTTLED_RENDER_TABS_PER_CONTEXT` | `3` | DNB: concurrent renders of one site for one caller share a browser context as tabs (up to this many) instead of being refused |
 | `DETHROTTLED_RENDER_BUSY_RETRY_MAX`, `DETHROTTLED_RENDER_BUSY_REST` | `2`, `15` | When the renderer refuses a read for capacity (memory, queue, slots) and asks to retry within this many seconds, retry once; if still refused, pause rendering this many seconds without the escalating cooldown. Unnamed 429/503 and connection failures keep `DETHROTTLED_TIER_COOLDOWN` |
@@ -96,7 +106,7 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_EGRESS_DENY` | empty | DNB native lane: extra CIDRs the public browser may never reach (comma separated), on top of private, reserved, link-local, multicast, CGNAT, documentation and translation ranges and every network the container has a route to. Add the host's public addresses or internal ranges that are routed via the default route |
 | `DETHROTTLED_GATE_PORTS` | `20000-20999` | DNB native lane: the loopback ports CONNECT gates listen on; the only destination the scoped browser's UID may reach |
 | `DETHROTTLED_READ_PLAN_SECONDS` | `30` | Additional recovery admission budget, clamped to 0–120; in-flight operations retain their transport timeout |
-| `DETHROTTLED_USER_AGENT` | `dethrottled/<version> (+project URL; automated fetcher)` | Article-fetch identity; empty or unset uses the default |
+| `DETHROTTLED_USER_AGENT` | `dethrottled/<version> (automated fetcher)` | The identity dethrottled sends wherever it names itself: page reads, the official site APIs (Stack Exchange, GitHub, PubMed, npm, Crossref, OpenAlex) and the local SearXNG call. Empty or unset uses the default, which names no project, organisation or contact (1.11.1); put your own contact here if you want sites to be able to reach you. Browser-like and real-browser reads use a browser's identity instead |
 
 The base file maps internal worker URLs and optional worker/key variables.
 The complete interpolation map is in `docker-compose.yml` and the agents overlay;
@@ -148,7 +158,7 @@ Source installs do not discover network services unless explicitly enabled.
 | Worker | Defaults and prerequisites |
 |---|---|
 | Media | Faster-Whisper `small`, CPU int8, 3 GiB container cap, one active conversion, 50 MiB input, 30 minutes audio, 570-second supervisor deadline; cached weights in media-models |
-| Layout | Docling 2.145.0/CPU PyTorch, 8 GiB/four CPUs, one active conversion, 50 MiB, up to 100 selected pages, 180-second deadline; layout-models volume |
+| Layout | Docling 2.145.0/CPU PyTorch, 8 GiB/four CPUs, one active conversion, 50 MiB, up to 100 selected pages, 180-second deadline; layout-models volume; a pre-loaded child waits 10 minutes after each conversion (`DETHROTTLED_LAYOUT_WARM_SECONDS`) |
 | Formats | Tika 3.3.3 for MSG/XLSB only, 2 GiB/two CPUs, 1 GiB Java heap, 50 MiB, one conversion, 60-second deadline |
 
 Media/layout can need an initial model download. Their `/ready` and `/metrics`
@@ -156,7 +166,7 @@ are private; `/v2/status.workers` probes them with a ten-second cache. An unread
 worker with `initialization=first_use_download` is waiting for its first model
 download; the requested conversion initiates it without a key. Cancellation
 or deadline kills and reaps supervised conversion children before releasing
-admission. Reloading models per job can increase latency. Optional workers have
+admission. Each conversion runs in a fresh child that exits afterwards. Media loads its model in that child, which adds latency to every job; layout starts the next child, loaded, as soon as a conversion ends, so a PDF that arrives within the warm window skips about 6 s of loading. Optional workers have
 resource caps; the base API/browser services have no explicit Compose CPU quota
 or overall memory cap. `shm_size` is not a total RAM limit.
 

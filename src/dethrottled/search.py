@@ -993,9 +993,40 @@ YANDEX_SEARXNG_SECONDS = 2.0
 MWMBL_WAIT_SECONDS = float(os.environ.get("DETHROTTLED_MWMBL_WAIT", "2.5"))
 SUPPLEMENT_EVERY = int(os.environ.get("DETHROTTLED_SUPPLEMENT_EVERY", "3"))
 FAST_GRACE_SECONDS = float(os.environ.get("DETHROTTLED_FAST_GRACE", "0.3"))
+# How long a search waits on the web chain once a supplement has rows. The
+# chain's last links are the onion doors, whose deadline is 45 s; with Yandex or
+# Mwmbl already answered, a search sat for all of it (47 s, Bert, 1.11.1). 20 s
+# takes in every door before Tor and DuckDuckGo's onion (2.5-10 s measured 25
+# Nov 2026); Brave's onion (22-35 s) then counts only when nothing else
+# answered. The chain keeps running and caches what it finds. 0: wait in full.
+CHAIN_PATIENCE_SECONDS = float(os.environ.get("DETHROTTLED_CHAIN_PATIENCE", "20"))
 INDEX_DOORS = tuple(d.strip() for d in os.environ.get(
     "DETHROTTLED_INDEX_DOORS", "yahoo,bing").split(",") if d.strip() in {"bing", "yahoo"})
 GOOGLE_LAST_RESORT = os.environ.get("DETHROTTLED_GOOGLE_LAST_RESORT", "1") == "1"
+
+
+def _await_chain(task, tasks, started):
+    """The web chain's rows, or FuturesTimeout once it has taken longer than
+    CHAIN_PATIENCE_SECONDS and another engine already has rows to return."""
+    others = [t for name, t in tasks.items() if name != "web"]
+    while True:
+        try:
+            return task.result(timeout=0.2)
+        except FuturesTimeout:
+            if time.time() - started < CHAIN_PATIENCE_SECONDS:
+                continue
+            if any(t.done() and t.exception() is None and t.result() for t in others):
+                raise
+
+
+def _snapshot(value, tries=5):
+    import copy
+    for _ in range(tries):
+        try:
+            return copy.deepcopy(value)
+        except RuntimeError:  # changed size while copied: the chain is still writing
+            time.sleep(0.01)
+    return {"status": "capped"}
 
 
 def _beyond_ddg(query, *, max_items, cache, report, doors=True, google=True) -> list:
@@ -1412,12 +1443,23 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
                 if name == "mwmbl" and profile != "fast":
                     until = max(until, started + MWMBL_WAIT_SECONDS)
                 completed[name] = task.result(timeout=max(0.01, until - time.time()))
+            elif name == "web" and profile != "thorough" and CHAIN_PATIENCE_SECONDS > 0:
+                completed[name] = _await_chain(task, tasks, started)
             else:
                 completed[name] = task.result()
         except FuturesTimeout:
             completed[name] = []
             per_source[name] = "capped"
             source_reports["supplements"].get(name, {}).update(status="capped")
+            if name == "web":
+                # The chain thread is still writing its diagnostics; answer
+                # with a copy, so the response cannot change while it is sent.
+                browser_diagnostics = _snapshot(browser_diagnostics)
+                browser_diagnostics.update(
+                    status="capped", capped_after_seconds=round(time.time() - started, 1),
+                    note="The web chain had not answered when other engines had; their "
+                         "results are returned now and the chain finishes in the background.")
+                source_reports["web"] = browser_diagnostics
         except Exception as exc:
             completed[name] = []
             per_source[name] = "failed"
@@ -1573,14 +1615,16 @@ def search(query: str, *, max_items: int = SEARCH_MENU_LIMIT, categories: str = 
         "decoy_buckets": decoy_reports,
         # Which date-bearing engines answered: DDG Lite shows no dates, so a
         # search's dates come from Yahoo (or Bing while Yahoo rests). With both
-        # out, undated rows mean "no date source", not "undated pages".
-        **({"date_engines": {name: {key: source_reports["supplements"][name][key]
-                                    for key in ("status", "count", "retry_in_seconds")
-                                    if key in source_reports["supplements"][name]}
-                             for name in ("yahoo", "bing")
-                             if name in source_reports["supplements"]}}
-           if any(name in source_reports["supplements"] for name in ("yahoo", "bing"))
-           else {}),
+        # out, undated rows mean "no date source", not "undated pages". On
+        # every search, "not_requested" where a profile does not ask them (news
+        # gets its dates from news feeds); until 1.9.9 the field was simply
+        # absent there (Lumina, 1.9.8).
+        "date_engines": {name: ({key: source_reports["supplements"][name][key]
+                                 for key in ("status", "count", "retry_in_seconds")
+                                 if key in source_reports["supplements"][name]}
+                                if name in source_reports["supplements"]
+                                else {"status": "not_requested"})
+                         for name in ("yahoo", "bing")},
         **({"unresolved": unresolved} if unresolved or browser_diagnostics.get("unresolved")
            else {}),
         "swept": swept,

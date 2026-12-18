@@ -255,3 +255,31 @@ def test_research_refills_while_a_slow_source_is_still_running(monkeypatch):
     assert [row["url"] for row in body["sources"]] == [
         "https://slow-a.example/r", "https://b.example/r"]
     assert elapsed < 0.95, elapsed
+
+
+def test_research_returns_what_it_has_when_max_ms_runs_out(monkeypatch):
+    """Lumina, 1.9.9: research ran 12.6-48.9 s with no way to cap it."""
+    import time as _time
+    monkeypatch.setattr(engine, "public_url", lambda url: True)
+    monkeypatch.setattr(server, "index_fetched", lambda rows: 0)
+    rows = [{"url": "https://example.org/r%d" % i, "title": "Report %d" % i,
+             "snippet": "Annual capacity", "publishedDate": None} for i in range(6)]
+    monkeypatch.setattr(server, "_ranked", lambda body: (
+        rows, {"elapsed_ms": 2, "per_source": {"web": 6}}, 8))
+
+    def extracted(url, max_chars, **kwargs):
+        if not url.endswith("r0"):
+            _time.sleep(3)  # every other read outlasts the budget
+        return {"url": url, "quality": "ok", "tier": "direct/trafilatura", "title": "",
+                "content": "Denmark solar capacity in 2025 was %s megawatts. " % url[-2:]}
+    monkeypatch.setattr(server, "_extract_row", extracted)
+    started = _time.monotonic()
+    body = TestClient(server.app).post("/research", json={
+        "question": "Denmark solar capacity in 2025?", "max_ms": 1500}).json()
+    assert _time.monotonic() - started < 2.8
+    assert body["summary"]["stopped"] == "time_budget" and body["summary"]["max_ms"] == 1500
+    assert [s["url"] for s in body["sources"]] == ["https://example.org/r0"]
+    assert body["unread"] and all(u["reason"] == "time_budget" for u in body["unread"])
+    unbounded = TestClient(server.app).post("/research", json={
+        "question": "Denmark solar capacity in 2025?", "max_ms": 999})
+    assert unbounded.status_code == 422

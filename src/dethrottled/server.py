@@ -45,8 +45,10 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -56,7 +58,8 @@ from concurrent.futures import FIRST_COMPLETED, wait
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 
 # Read from the package, never restated here.
 #
@@ -77,9 +80,11 @@ from . import (
     semantic_cache,
     signals,
     tor,
+    wayback,
     waymarks,
     workers,
 )
+from . import discovery as discovery_doors
 from . import domains as domain_health
 from . import extract as fx
 from . import fetch as fetcher
@@ -285,6 +290,9 @@ def _attempts(meta: dict) -> list:
 
 
 def _search_row(row: dict, meta: dict, index: int) -> dict:
+    dates = signals.search_date_fields(row)
+    shown = dates.get("published_at") or (dates.get("date_hint") or {}).get(
+        "resolved") or (dates.get("date_hint") or {}).get("value") or ""
     return {
         "url": row.get("url", ""),
         "title": row.get("title", ""),
@@ -293,8 +301,12 @@ def _search_row(row: dict, meta: dict, index: int) -> dict:
             (row.get("title", "") + " " + row.get("snippet", "")).strip()
         ),
         "publishedDate": row.get("publishedDate") or None,
-        **signals.search_date_fields(row),
+        **dates,
         "date_source": row.get("date_source", "none"),
+        "date_agreement": signals.date_agreement(row, shown),
+        # The caller's retained document that dated this row (1.10).
+        **({"date_from_document": row["date_from_document"]}
+           if row.get("date_from_document") else {}),
         "published_age_days": row.get("published_age_days"),
         "source_type": row.get("source_type") or signals.source_type(row.get("url", "")),
         "fetch_relevance": row.get("fetch_relevance") or signals.fetch_relevance(row),
@@ -433,8 +445,11 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
         domain_health.record(url, result["ok"])
 
     if not result["ok"]:
+        attempts = result.get("acquisition_attempts", [])
+        kind, explanation = _failure_kind(result, attempts)
         return {"url": url, "content": "", "content_type": None,
                 "quality": "failed", "failure_reason": result["reason"][:160],
+                "failure_kind": kind,
                 # fetch_and_extract now reports which tier it was last
                 # standing on when it gave up; a hardcoded None here would
                 # throw that away and leave a tier-only consumer with nothing.
@@ -447,7 +462,16 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
                 "published_age_days": None,
                 **({"policy_blocked": result["policy_blocked"]}
                    if result.get("policy_blocked") else {}),
-                **({"warnings": result["warnings"]} if result.get("warnings") else {})}
+                # The same diagnostic fields a successful read carries: a
+                # failed read is when they are needed most (Lumina, 1.9.8).
+                "warnings": [explanation, *result.get("warnings", [])],
+                "acquisition": result.get("acquisition", {}),
+                "browser_recovery": next((a["browser_recovery"] for a in reversed(attempts)
+                                          if a.get("browser_recovery")), None),
+                "render_browser": next((a["render_browser"] for a in reversed(attempts)
+                                        if a.get("render_browser")), None),
+                "content_assessment": {"assessment_scope": "no_content",
+                                       "usable_content": "none"}}
     row = {
         "url": url,
         "content": result["text"],
@@ -489,6 +513,21 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
         "source_sha256": result.get("extraction", {}).get("source_sha256"),
         **({"origin_response": result["origin_response"]} if result.get("origin_response") else {}),
     }
+    # A cached row says what the page said when it was read. Past a few days, or
+    # from a build that did not record itself, say so in plain words: an agent
+    # trusting a week-old copy of a since-removed product page is how a cache
+    # burns someone (Lumina, 1.9.9).
+    stale = bool(row["cached"]) and (
+        (row.get("cache_age_seconds") or 0) > STALE_CACHE_SECONDS
+        or row["produced_by_version"] == "unrecorded")
+    row["stale"] = stale
+    if stale:
+        row["warnings"] = [*row["warnings"], (
+            "stale_cache: a copy read %.1f days ago%s; the page may have changed or gone "
+            "since. Use cache_mode=refresh to read it now."
+            % ((row.get("cache_age_seconds") or 0) / 86400,
+               " by a build that did not record its version"
+               if row["produced_by_version"] == "unrecorded" else ""))]
     row["source_type"] = signals.source_type(url)
     row["page_type"] = signals.page_type(row)
     # A fetched page's date is what the page itself declares (meta, JSON-LD,
@@ -643,6 +682,111 @@ def _component_word(row: dict) -> str:
             "unavailable": "down"}.get((row or {}).get("availability"), "unobserved")
 
 
+# A cached read older than this is flagged `stale` with a warning (1.10).
+STALE_CACHE_SECONDS = float(os.environ.get("DETHROTTLED_STALE_CACHE_SECONDS", str(3 * 86400)))
+
+
+def _failure_kind(result: dict, attempts: list) -> tuple:
+    """A failed read's kind, and one sentence on what it means for the caller.
+
+    not_found: the page answered 404/410 on every tier asked (a real browser
+    included when the renderer ran), or the last browser got past the site's
+    check and got 404/410; blocked: the site refused automated access;
+    timeout; renderer_unavailable: our own renderer was busy or down;
+    policy_blocked: our own filter or network policy; unreadable: pages came
+    back but held no readable text. (content.failed_row adds internal_error
+    for reads that raised.)
+    """
+    tried = [a for a in attempts if a.get("outcome") != "skipped"]
+    reasons = " ".join(str(a.get("reason") or "") for a in tried).lower()
+    statuses = {a.get("http_status") for a in tried if a.get("http_status")}
+    statuses |= {int(code) for code in re.findall(r"http_(\d{3})", reasons)}
+    if result.get("policy_blocked"):
+        return "policy_blocked", ("policy_blocked: this read was stopped by dethrottled's own "
+                                  "%s policy, not by the site." % result["policy_blocked"])
+    # Refused before any request left (1.11; these were "unreadable: the page
+    # answered", though nothing was asked).
+    refusal = str(result.get("reason") or "")
+    if refusal in _TARGET_REFUSALS:
+        return "policy_blocked", _TARGET_REFUSALS[refusal]
+    if result.get("waymark_wall"):
+        return "blocked", ("blocked: this site has refused every recent read (known wall); "
+                           "the read was skipped and is retried automatically later.")
+    if any(a.get("reason") == "not_found_by_site_api" for a in attempts):
+        return "not_found", ("not_found: the site's own API says this page does not exist "
+                             "(deleted, private, or never existed); the other tiers were skipped. "
+                             "Search for its current address.")
+    if statuses and statuses <= {404, 410}:
+        # "Including a real browser" only when a browser actually got the 404,
+        # not when it merely failed to load the page.
+        browser = any(a.get("tier") in {"render", "headed"}
+                      and re.search(r"(?:render_target_|headed_target_|navigation_)?"
+                                    r"http_(?:404|410)\b",
+                                    str(a.get("reason") or "")) for a in tried)
+        return "not_found", ("not_found: HTTP %s on every tier tried%s. The page is gone or "
+                             "has moved; search for its current address."
+                             % ("/".join(str(c) for c in sorted(statuses)),
+                                ", including a real browser" if browser else ""))
+    # A browser that got past the site's check and then got 404/410 is the
+    # answer, even though earlier tiers were refused (1.10.0 live: Stack
+    # Overflow challenged the renderer, the headed browser got the 404).
+    browsers = [a for a in tried if a.get("tier") in {"render", "headed"}]
+    gone = re.search(r"(?:render|headed)_target_http_(404|410)\b",
+                     str(browsers[-1].get("reason") or "")) if browsers else None
+    if gone:
+        return "not_found", ("not_found: HTTP %s to a real browser that got past the site's "
+                             "check (earlier tiers were refused). The page is gone or has "
+                             "moved; search for its current address." % gone.group(1))
+    if any(a.get("outcome") == "challenge" for a in tried) or statuses & {401, 403, 429}:
+        providers = sorted({str(a.get("provider")) for a in tried
+                            if a.get("provider") and a.get("provider") != "unspecified"})
+        return "blocked", ("blocked: the site refused automated access on every tier tried%s. "
+                           "Use another source, or drive the page if it matters."
+                           % (" (%s)" % ", ".join(providers) if providers else ""))
+    if result.get("renderer_unavailable") or "render_busy" in reasons:
+        return "renderer_unavailable", ("renderer_unavailable: this read needed the JavaScript "
+                                        "renderer, which was busy or down. Retry shortly.")
+    # No tier got an HTTP answer, and at least one says why: the name does not
+    # resolve or the host refused the connection (1.11; a dead domain was
+    # "unreadable: the page answered", Bert's 1.10.1 review).
+    if refusal == "name_not_resolved":
+        return "unreachable", ("unreachable: the site never answered (its name does not "
+                               "resolve); nothing was requested. Check the address; the "
+                               "site may be gone.")
+    if not statuses and _UNREACHABLE.search(reasons):
+        dns = bool(re.search(r"dns|name_not_resolved|unreachable:dns|no_address", reasons))
+        return "unreachable", ("unreachable: the site never answered (%s) on any tier tried. "
+                               "Check the address; the site may be down or gone."
+                               % ("its name does not resolve" if dns
+                                  else "the connection was refused or failed"))
+    if "timeout" in reasons or "timed out" in reasons:
+        return "timeout", "timeout: the page did not answer in time on the tiers tried."
+    return "unreadable", ("unreadable: the page answered but no readable text was extracted "
+                          "on any tier tried.")
+
+
+# Reads refused by target policy before any request was made (fetch.py).
+_TARGET_REFUSALS = {
+    "public_target_required": (
+        "policy_blocked: this address is not a public internet address (private, loopback, "
+        "link-local or an internal name), and this read is limited to public targets. "
+        "Nothing was requested."),
+    "redirect_target_not_public": (
+        "policy_blocked: the page redirected to an address that is not a public internet "
+        "address, and this read is limited to public targets. The redirect was not followed."),
+    "metadata_target_refused": (
+        "policy_blocked: this address is link-local or a cloud metadata service, which "
+        "dethrottled never reads (DETHROTTLED_ALLOW_LINK_LOCAL=1 allows it on a trusted "
+        "server). Nothing was requested."),
+}
+# Connection failures that mean the host never answered at all. Timeouts are
+# their own kind; a policy refusal is never one of these.
+_UNREACHABLE = re.compile(
+    r"\bconnectionerror\b|tls_connectionerror|dnserror|connecterror|newconnectionerror"
+    r"|name_not_resolved|err_name|err_connection_refused|err_address_unreachable"
+    r"|err_connection_failed|target_unreachable|network_policy:no_address")
+
+
 def _health_word(report: dict) -> str:
     """ok, degraded, or initializing: no search observed yet since start-up.
 
@@ -690,6 +834,9 @@ def v2_status():
             # The last search door. Reported, never counted against readiness:
             # the stack works the same without it.
             "tor_search": tor.status(),
+            # Yahoo and Bing (the date sources) and Mwmbl: resting or not, and
+            # their last real outcome. Reported, never counted against readiness.
+            "direct_doors": discovery_doors.doors_status(),
         },
         "providers": {k: {"configured": v}
                       for k, v in fx.available().items()},
@@ -699,6 +846,62 @@ def v2_status():
                  "accounting": "per_request_attempts; cumulative_usage_unavailable"},
         "uptime_seconds": int(time.time() - STARTED),
     }
+
+
+_SKILL_CACHE: dict = {}
+
+
+def skill_document() -> tuple[str, str]:
+    """The agent skill this build ships, and its sha256.
+
+    Served by the engine itself (1.10) so an agent can fetch the skill that
+    matches the running build, and check its own copy against the hash,
+    without GitHub: copies kept elsewhere drifted from the build in several
+    1.9.x releases. Looked for beside the image's /app files, then in a source
+    checkout, then in the wheel's bundled stack.
+    """
+    if "text" in _SKILL_CACHE:
+        return _SKILL_CACHE["text"], _SKILL_CACHE["sha256"]
+    from pathlib import Path
+    text = None
+    for candidate in (os.environ.get("DETHROTTLED_SKILL_PATH", ""),
+                      "/app/SKILL-dethrottled.md",
+                      str(Path(__file__).resolve().parents[2] / "SKILL-dethrottled.md")):
+        if candidate and Path(candidate).is_file():
+            text = Path(candidate).read_text(encoding="utf-8")
+            break
+    if text is None:
+        import tarfile
+        bundle = Path(__file__).resolve().parent / "_stack" / "context.tar.gz"
+        if bundle.is_file():
+            with tarfile.open(bundle) as archive:
+                member = archive.extractfile("SKILL-dethrottled.md")
+                text = member.read().decode("utf-8") if member else None
+    if text is None:
+        return "", ""
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    _SKILL_CACHE.update(text=text, sha256=digest)
+    return text, digest
+
+
+@app.get("/v2/changelog")
+def v2_changelog(since: str = Query(default="", max_length=20, pattern=r"^(\d+\.\d+\.\d+)?$")):
+    """What changed in each release, newest first; `since` keeps the later ones (1.11)."""
+    from . import changelog
+    releases = changelog.since(since)
+    return {"version": VERSION, "since": since or None, "releases": releases,
+            "breaking": [dict(change, version=release["version"]) for release in releases
+                         for change in release["changes"] if change["breaking"]]}
+
+
+@app.get("/skill")
+def skill():
+    text, digest = skill_document()
+    if not text:
+        raise HTTPException(status_code=404, detail="skill_not_packaged")
+    return Response(text, media_type="text/markdown; charset=utf-8",
+                    headers={"X-Dethrottled-Skill-Sha256": digest,
+                             "Cache-Control": "no-store"})
 
 
 @app.get("/v2/capabilities")
@@ -745,6 +948,8 @@ def v2_capabilities():
         "version": VERSION,
         "client_contract": {
             "workflow_sha256": hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
+            # The agent skill this build ships (GET /skill); compare with your copy.
+            "skill_sha256": skill_document()[1] or None,
             "preserve_fields": ["document_id", "document_sha256", "workflow", "warnings",
                                 "source_partial", "truncated", "extraction", "next_offset",
                                 "acquisition_attempts", "content_assessment", "read_plan",
@@ -816,6 +1021,9 @@ def v2_capabilities():
                    "support_policies": (["standard", "broad"] if os.getenv(
                        "DETHROTTLED_CORPUS_SCHEMA", "2") != "1" else ["legacy"]),
                    "endpoints": {"search": "/corpus/search", "stats": "/corpus/stats"},
+                   # How long evidence stays, so a client need not call stats to
+                   # know (Nyx, 1.11.1); /corpus/stats carries the same figure.
+                   "retention_days": int(os.getenv("DETHROTTLED_CORPUS_RETENTION_DAYS", "90")),
                    "requests": {
                        "search": {"method": "GET", "path": "/corpus/search",
                                   "required_query_parameters": ["q"],
@@ -1040,6 +1248,24 @@ def _ranked(body) -> tuple:
     if ordered[:limit] != rows[:limit]:
         stages.append("fetchability")
     rows = ordered[:limit]
+    # Rows no engine, snippet or URL dates: ask the Internet Archive when it
+    # first saw them, waiting only briefly (wayback.py). fast does not wait;
+    # its lookups still fill the cache for the next search.
+    # A page this caller has already read dates its search row with the date
+    # the page itself declares (1.10). Only the caller's own documents: one
+    # caller's reads never show through to another's results.
+    store = documents()
+    for row in rows:
+        if row.get("url") and signals.date_provenance(row)[1] == "none":
+            kept = store.status(getattr(body, "evidence_namespace", "local"), url=row["url"])
+            if kept and kept.get("published_at"):
+                row.update(published=kept["published_at"], date_source="page",
+                           date_from_document=kept["document_id"])
+    undated = [row["url"] for row in rows if row.get("url")
+               and signals.date_provenance(row)[1] == "none"]
+    if undated:
+        wayback.fill(undated, wait_seconds=0 if getattr(body, "profile", "") == "fast"
+                     else None)
     rows, dated = signals.annotate_dates(rows)
     scores = [row.get("score") for row in rows if isinstance(row.get("score"), (int, float))]
     max_score = max(scores) if scores else None
@@ -1072,6 +1298,7 @@ def search_envelope(body: SearchBody):
             "status": "ok" if rows else "no_results_or_degraded",
             "outcome": meta.get("discovery", {}).get("outcome", "indeterminate"),
             "degraded": meta.get("discovery", {}).get("degraded", True),
+            "degraded_by": meta.get("discovery", {}).get("degraded_by", []),
             "discovery": meta.get("discovery", {}),
             "dated_results": meta.get("dated_results"),
             "date_coverage": meta.get("date_coverage"),
@@ -1079,7 +1306,10 @@ def search_envelope(body: SearchBody):
             "freshness_note": meta.get("freshness_note"),
             "decoy_buckets": meta.get("decoy_buckets"),
             **({"unresolved": meta["unresolved"]} if "unresolved" in meta else {}),
-            **({"date_engines": meta["date_engines"]} if meta.get("date_engines") else {}),
+            # Always present (documented on every search): engines a path did
+            # not ask are reported not_requested rather than left out.
+            "date_engines": meta.get("date_engines") or {
+                "yahoo": {"status": "not_requested"}, "bing": {"status": "not_requested"}},
             "fanout_queries": meta.get("fanout_queries"),
             "semantic_cache": meta.get("semantic_cache"),
             **({"constraints": meta["constraints"]} if "constraints" in meta else {}),
@@ -1119,24 +1349,52 @@ def _queue_corpus(rows, background=None, *, namespace="local"):
             row["corpus_indexing"] = reports[row["url"]]
 
 
+# Removed in 1.10 after being deprecated aliases since 1.9.5. An old caller
+# gets 410 naming the route to use, not a bare 404.
+_REMOVED_ROUTES = {"/extract": "/fetch", "/search-and-extract": "/search-and-fetch"}
+
+
+# RFC 9745 Deprecation (deprecated in 1.9.5, 18 Nov 2026) and RFC 8594 Sunset
+# (removed in 1.10.0, 26 Nov 2026), so a client can detect the change from the
+# headers alone (1.11, Nyx's 1.10.1 review).
+REMOVED_ROUTE_HEADERS = {"Deprecation": "@1794960000",
+                         "Sunset": "Thu, 26 Nov 2026 00:00:00 GMT"}
+
+
+def _removed(path: str):
+    def gone():
+        return JSONResponse({"error": "route_removed", "deprecated_in": "1.9.5",
+                             "removed_in": "1.10.0", "use": _REMOVED_ROUTES[path],
+                             "changelog": "/v2/changelog"}, status_code=410,
+                            headers={**REMOVED_ROUTE_HEADERS, "Link": (
+                                '<%s>; rel="successor-version", '
+                                '</v2/changelog>; rel="deprecation"' % _REMOVED_ROUTES[path])})
+    app.add_api_route(path, gone, methods=["POST"], include_in_schema=False)
+
+
+for _path in _REMOVED_ROUTES:
+    _removed(_path)
+
+
 @app.post("/fetch")
-@app.post("/extract", deprecated=True)  # alias of /fetch for old callers; use /fetch
 def fetch_urls(body: FetchBody, background: BackgroundTasks):
     # Named URLs: try hard, OCR included.
     # format is the contract's single name; raw/links remain accepted for
     # callers written against them, and format wins when both are given.
     # Both spellings converge here, so nothing downstream has to know which
     # arrived.
-    mode = _render_mode(body.render)
+    allow_render, render_first = _render_plan(body)
     want_html = body.format == "html" or (body.format == "text" and body.raw)
     want_links = body.format == "links" or (body.format == "text" and body.links)
     rows = _read_batch(
         [u for u in body.urls if u],
         lambda u: _extract_row(u, body.max_chars, allow_ocr=True,
-                               allow_render=mode != "never" and body.profile != "fast",
-                               render_first=mode == "always",
+                               allow_render=allow_render,
+                               render_first=render_first,
                                raw=want_html, links=want_links,
-                               fresh=body.fresh, cache_mode=body.cache_mode,
+                               fresh=body.fresh,
+                               # A change check must look at the page now.
+                               cache_mode="refresh" if body.if_changed_from else body.cache_mode,
                                max_age=body.max_age, wait_for=body.wait_for,
                                render_delay=body.render_delay,
                                headed_fallback=body.headed_fallback or body.profile == "thorough",
@@ -1152,8 +1410,83 @@ def fetch_urls(body: FetchBody, background: BackgroundTasks):
     # Durable admission happens now; tokenization and embedding run in the worker.
     # Harvest the canonical extraction rather than the display format or excerpt.
     _finish_selectors(rows, body)
+    _note_unused_render_options(rows, body)
     _queue_corpus(rows, background, namespace=body.evidence_namespace)
+    if body.if_changed_from:
+        rows = [_change_check(row, body.if_changed_from) for row in rows]
     return [present_row(row, body.response_format) for row in rows]
+
+
+def _change_check(row: dict, previous: str) -> dict:
+    """Answer "has it changed?" without returning the page again (1.10).
+
+    A failed read says nothing about change: it stays a failed row with
+    `unchanged: null`. A changed page comes back in full with `unchanged: false`.
+    """
+    if row.get("quality") == "failed" or not row.get("document_sha256"):
+        return dict(row, unchanged=None)
+    if row["document_sha256"] != previous:
+        # The hash is of the extracted text, and different read routes extract
+        # differently: a focus read that went to the browser and a plain direct
+        # read of the same unchanged page hash differently (1.10.0 live).
+        note = ("change_check: compared with a %s read; a hash from a read that "
+                "took another route (focus, selectors, render) differs even when the "
+                "page has not changed. Pass the hash of a plain read." % row.get("tier", "live"))
+        return dict(row, unchanged=False, warnings=[*(row.get("warnings") or []), note])
+    keep = ("url", "final_url", "quality", "tier", "cached", "retrieved_at",
+            "produced_by_version", "document_id", "document_sha256", "title", "warnings")
+    return {**{key: row[key] for key in keep if key in row},
+            "unchanged": True, "content": "", "content_chars": 0, "truncated": False}
+
+
+def _render_tuning(body):
+    """The render options a caller actually set, judged by value.
+
+    Not by which fields arrived: adapters and stored jobs send every field with
+    its default, so the 0.5 s default delay cannot be told from an explicit one.
+    """
+    return [name for name, value, default in (("wait_for", body.wait_for, ""),
+                                               ("render_delay", body.render_delay, 0.5))
+            if value != default]
+
+
+def _render_plan(body):
+    """(allow_render, render_first) for a read.
+
+    Asking for render tuning asks for a rendered read. Under render "auto" a page
+    that reads without a browser was never rendered, so wait_for and
+    render_delay silently did nothing, fresh or cached (Lumina, 1.11.1). They now
+    put the renderer first, as render "always" does; the cache then only answers
+    with a copy rendered with at least that delay and the same wait_for, and the
+    cheaper tiers still stand behind a renderer that is resting or beaten.
+    """
+    mode = _render_mode(body.render)
+    allow_render = mode != "never" and body.profile != "fast"
+    render_first = mode == "always" or (allow_render and bool(_render_tuning(body)))
+    return allow_render, render_first
+
+
+def _note_unused_render_options(rows, body):
+    """Name the render tuning that still did nothing, and why.
+
+    Two cases remain: rendering was ruled out (render "never" or profile
+    "fast"), or the renderer was asked first and the read still came from
+    another tier because the renderer was unavailable or failed on the page.
+    """
+    asked = _render_tuning(body)
+    if not asked:
+        return
+    allow_render, _ = _render_plan(body)
+    for row in rows:
+        if row.get("quality") == "failed" or (row.get("acquisition") or {}).get("rendered"):
+            continue
+        why = ("render is \"never\"" if _render_mode(body.render) == "never"
+               else "profile \"fast\" does not render" if not allow_render
+               else "the renderer was asked first but this read came from %s"
+               % (row.get("tier") or "another tier"))
+        row["warnings"] = [*(row.get("warnings") or []),
+                           "render_options_unused: %s had no effect: %s."
+                           % (" and ".join(asked), why)]
 
 
 def _finish_selectors(rows, body):
@@ -1166,10 +1499,10 @@ def _finish_selectors(rows, body):
 
 
 def _job_read(body, url):
-    mode = _render_mode(body.render)
+    allow_render, render_first = _render_plan(body)
     row = _extract_row(url, body.max_chars, allow_ocr=True,
-                       allow_render=mode != "never" and body.profile != "fast",
-                       render_first=mode == "always", raw=body.format == "html" or body.raw,
+                       allow_render=allow_render,
+                       render_first=render_first, raw=body.format == "html" or body.raw,
                        links=body.format == "links" or body.links,
                        fresh=body.fresh, cache_mode=body.cache_mode, max_age=body.max_age,
                        wait_for=body.wait_for, render_delay=body.render_delay,
@@ -1182,6 +1515,7 @@ def _job_read(body, url):
                        max_cell_chars=body.max_cell_chars, recovery=body.recovery,
                        retain_html=bool(body.selectors))
     _finish_selectors([row], body)
+    _note_unused_render_options([row], body)
     _queue_corpus([row], namespace=body.evidence_namespace)
     return present_row(row, body.response_format)
 
@@ -1714,7 +2048,6 @@ def drive(body: DriveBody):
 
 
 @app.post("/search-and-fetch")
-@app.post("/search-and-extract", deprecated=True)  # alias; use /search-and-fetch
 def search_and_fetch(body: SearchFetchBody, background: BackgroundTasks):
     rows, meta, _limit = _ranked(body)
     def read(indexed):
@@ -1744,6 +2077,9 @@ def search_and_fetch(body: SearchFetchBody, background: BackgroundTasks):
 
 
 _RESEARCH_REQUESTS = threading.BoundedSemaphore(2)
+# The research budget a call gets when it sets no max_ms (1.11). 0 turns the
+# default off (no overall limit, as before 1.11).
+RESEARCH_DEFAULT_MAX_MS = max(0, int(os.environ.get("DETHROTTLED_RESEARCH_MAX_MS", "20000")))
 
 
 RESEARCH_SPARE_READS = max(0, int(os.environ.get("DETHROTTLED_RESEARCH_SPARE_READS", "1")))
@@ -1767,6 +2103,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
             try:
                 rows, meta, _ = _ranked(SearchBody(
                     query=query, limit=15, language=body.language,
+                    evidence_namespace=body.evidence_namespace,
                     domains=body.domains, exclude_domains=body.exclude_domains,
                     fresh=body.fresh, categories=body.categories,
                     profile=body.profile, engines=body.engines))
@@ -1774,16 +2111,35 @@ def research(body: ResearchBody, background: BackgroundTasks):
                               "elapsed_ms": meta.get("elapsed_ms", 0),
                               "outcome": meta.get("discovery", {}).get("outcome", "indeterminate"),
                               "degraded": meta.get("discovery", {}).get("degraded", True),
+                              "degraded_by": meta.get("discovery", {}).get("degraded_by", []),
                               "attempts": _attempts(meta)}
             except Exception as exc:
                 return [], {"query": query, "found": 0,
                             "outcome": "indeterminate", "degraded": True,
                             "error": type(exc).__name__}
 
+        # Unset means the default budget (1.11; it was no limit, and an
+        # uncapped call measured 48 s); 0 asks for no overall limit.
+        budget = RESEARCH_DEFAULT_MAX_MS if body.max_ms is None else body.max_ms
+        deadline = started + budget / 1000 if budget else None
+
+        def left():
+            return None if deadline is None else max(0.0, deadline - time.monotonic())
+
         # Two research requests may run concurrently; at most two discovery
-        # probes from each are active, while map preserves the query order.
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            probed = list(pool.map(search_one, queries))
+        # probes from each are active, and results keep the query order. With
+        # max_ms, a search still running at the deadline is abandoned (it
+        # finishes in the background) and reported as such.
+        search_pool = ThreadPoolExecutor(max_workers=2)
+        try:
+            futures = [search_pool.submit(search_one, query) for query in queries]
+            wait(futures, timeout=left())
+            probed = [future.result() if future.done() else
+                      ([], {"query": query, "found": 0, "outcome": "deadline",
+                            "degraded": False, "degraded_by": []})
+                      for future, query in zip(futures, queries)]
+        finally:
+            search_pool.shutdown(wait=False, cancel_futures=True)
         searches = [rows for rows, _ in probed]
         telemetry = [meta for _, meta in probed]
 
@@ -1816,8 +2172,8 @@ def research(body: ResearchBody, background: BackgroundTasks):
                                    evidence_namespace=body.evidence_namespace, recovery="auto",
                                    asset_recovery=body.follow_assets)
             except Exception as exc:
-                row = {"url": item["url"], "quality": "failed", "content": "",
-                       "failure_reason": type(exc).__name__}
+                from .content import failed_row
+                row = failed_row(item["url"], exc)
             if (body.follow_assets and row.get("content_status") == "image_content"
                     and not any(a.get("action") == "read_asset"
                                 for a in row.get("read_plan", {}).get("decisions", []))):
@@ -1905,6 +2261,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
         # replacement could even start. Results are still accepted in
         # selection order, so which copy of a duplicate is kept stays the same.
         pool = ThreadPoolExecutor(max_workers=3)
+        stopped, unread = None, []
         try:
             running, finished, offset, cursor = {}, {}, 0, 0
 
@@ -1922,7 +2279,10 @@ def research(body: ResearchBody, background: BackgroundTasks):
 
             top_up()
             while running:
-                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                if left() == 0:
+                    stopped = "time_budget"
+                    break
+                done, _ = wait(running, timeout=left(), return_when=FIRST_COMPLETED)
                 for future in done:
                     finished[running.pop(future)] = future.result()
                 while cursor in finished and len(sources) < body.max_sources:
@@ -1931,6 +2291,16 @@ def research(body: ResearchBody, background: BackgroundTasks):
                 if len(sources) >= body.max_sources:
                     break
                 top_up()
+            if stopped:
+                # Out of time: keep every read that finished, in selection
+                # order, and list what was never read.
+                for index in sorted(finished):
+                    if len(sources) < body.max_sources:
+                        accept(finished.pop(index))
+                unread = [{"url": selected[index]["url"],
+                           "title": selected[index].get("title", ""),
+                           "reason": "time_budget"}
+                          for index in sorted(set(running.values()))]
         finally:
             # Enough sources: do not hold the answer for a spare read still in
             # flight. It finishes in the background (and warms the cache).
@@ -1950,6 +2320,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
         return {"coverage": coverage, "question": body.question, "queries": telemetry,
                 "version": VERSION,
                 "sources": sources, "partial_sources": partial_sources, "skipped": skipped,
+                **({"unread": unread} if stopped else {}),
                 "summary": {"candidates": len(admitted),
                             "selected": len(sources),
                             "read": len(sources),
@@ -1957,6 +2328,10 @@ def research(body: ResearchBody, background: BackgroundTasks):
                             "attempted": len(sources) + len(skipped),
                             "deduplication": dedupe_counts,
                             "elapsed_ms": int((time.monotonic() - started) * 1000),
+                            "max_ms": budget or None,
+                            "max_ms_source": "default" if body.max_ms is None else "caller",
+                            "stopped": stopped or ("time_budget" if any(
+                                t.get("outcome") == "deadline" for t in telemetry) else None),
                             "model_used": False}}
     finally:
         _RESEARCH_REQUESTS.release()

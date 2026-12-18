@@ -483,3 +483,20 @@ def test_mwmbl_gets_its_own_longer_wait(monkeypatch):
     started = _time.monotonic()
     rows, meta = fs.search(QUERY + " freeze", max_items=8, profile="web")
     assert _time.monotonic() - started < 1.3 and meta["per_source"]["mwmbl"] == "capped"
+
+
+def test_status_shows_a_resting_door_before_anyone_searches(monkeypatch):
+    """Lumina, 1.9.9: a door's rest showed only inside a search."""
+    monkeypatch.setattr(discovery, "_DOOR_SEEN", {})
+    assert discovery.doors_status()["yahoo"] == {"status": "unobserved", "resting": False,
+                                                 "retry_in_seconds": 0}
+    serve(monkeypatch, {"yahoo": Response("", 500)})
+    discovery.door_search("yahoo", QUERY)
+    yahoo = discovery.doors_status()["yahoo"]
+    assert yahoo["status"] == "degraded" and yahoo["resting"] is True
+    assert yahoo["retry_in_seconds"] > 0 and yahoo["last_outcome"] == "challenge_or_http_error"
+    from fastapi.testclient import TestClient
+
+    from dethrottled import server
+    doors = TestClient(server.app).get("/v2/status").json()["components"]["direct_doors"]
+    assert doors["yahoo"]["resting"] is True

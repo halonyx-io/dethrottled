@@ -416,3 +416,15 @@ def test_news_profile_puts_undated_landing_pages_last(monkeypatch):
     rows, meta = fs.search("quake news front", categories="news", max_items=4)
     assert [r["url"] for r in rows][-1] == "https://news.example/world"
     assert meta["policy"]["engine_order"]["profile"] == "news"
+
+
+def test_date_engines_is_on_every_profile(monkeypatch):
+    """Lumina, 1.9.8: news searches had no date_engines at all."""
+    monkeypatch.setattr(fs, "web_search", lambda *a, **k: [])
+    monkeypatch.setattr(fs, "bing_news", lambda *a, **k: [])
+    monkeypatch.setattr(fs, "searxng", lambda *a, **k: [])
+    monkeypatch.setattr(fs, "google_news", lambda *a, **k: [])
+    monkeypatch.setattr(fs, "google_news_headlines", lambda *a, **k: [])
+    _, meta = fs.search("latest news", profile="news")
+    assert meta["date_engines"] == {"yahoo": {"status": "not_requested"},
+                                    "bing": {"status": "not_requested"}}

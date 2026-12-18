@@ -6,8 +6,8 @@ caller wants for its own sake -- a caller who picked the renderer by hand would
 spend four seconds of Chromium on pages `direct` serves in two hundred
 milliseconds. Forcing the question is the `render` parameter instead.
 
-The aliases matter just as much: callers already exist that were written
-against `/extract`, and a rename for tidiness would break them for nothing.
+The old aliases (`/extract`, `/search-and-extract`) were deprecated in 1.9.5
+and removed in 1.10; they now answer 410 with the route to use.
 """
 import shutil
 
@@ -55,11 +55,13 @@ def test_there_is_no_crawl_endpoint():
     assert {"/search", "/fetch", "/search-and-fetch"} <= paths
 
 
-def test_extract_aliases_are_still_mounted():
-    """Existing callers were written against these names."""
-    paths = {r.path for r in srv.app.routes}
-    assert "/extract" in paths
-    assert "/search-and-extract" in paths
+def test_removed_aliases_answer_410_with_the_route_to_use(client):
+    """Deprecated since 1.9.5, removed in 1.10: old callers learn where to go."""
+    for path, use in (("/extract", "/fetch"), ("/search-and-extract", "/search-and-fetch")):
+        reply = client.post(path, json={"urls": ["https://example.com/a"]})
+        assert reply.status_code == 410 and reply.json()["use"] == use
+    paths = set(client.get("/openapi.json").json()["paths"])
+    assert "/extract" not in paths and "/search-and-extract" not in paths
 
 
 def test_capabilities_name_installed_readers_without_promising_video_access(client):
@@ -103,15 +105,15 @@ def test_default_menu_and_expansion_reach_acquisition(client, monkeypatch, path)
         assert requested[-1] == expected
 
 
-@pytest.mark.parametrize("path", ["/fetch", "/extract"])
-def test_fetch_and_its_alias_behave_identically(client, path):
+@pytest.mark.parametrize("path", ["/fetch"])
+def test_fetch_reads(client, path):
     rows = client.post(path, json={"urls": ["https://example.com/a"]}).json()
     assert rows[0]["quality"] == "ok"
     assert rows[0]["content"] == "body text"
 
 
-@pytest.mark.parametrize("path", ["/search-and-fetch", "/search-and-extract"])
-def test_combined_and_its_alias_behave_identically(client, path):
+@pytest.mark.parametrize("path", ["/search-and-fetch"])
+def test_combined_search_and_fetch(client, path):
     rows = client.post(path, json={"query": "anything", "num_results": 1}).json()
     assert rows and rows[0]["content"] == "body text"
 
@@ -479,3 +481,22 @@ def test_fetch_rows_name_the_build_that_produced_them(monkeypatch):
     # A cached assessment from before assessment_scope is labelled exactly.
     assert by_url["https://example.org/old"]["content_assessment"]["assessment_scope"] == \
         "structured_document_not_assessed"
+
+
+def test_the_engine_serves_its_own_skill_with_a_hash():
+    """Lumina, 1.9.9: the skill reached agents only through GitHub and copies."""
+    import hashlib
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from dethrottled import server
+    client = TestClient(server.app)
+    reply = client.get("/skill")
+    repo = (Path(__file__).resolve().parents[1] / "SKILL-dethrottled.md").read_text(
+        encoding="utf-8")
+    digest = hashlib.sha256(repo.encode("utf-8")).hexdigest()
+    assert reply.status_code == 200 and reply.text == repo
+    assert reply.headers["content-type"].startswith("text/markdown")
+    assert reply.headers["X-Dethrottled-Skill-Sha256"] == digest
+    assert client.get("/v2/capabilities").json()["client_contract"]["skill_sha256"] == digest

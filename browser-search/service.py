@@ -1862,6 +1862,13 @@ async def _drive(state: dict, body: DriveRequest) -> dict:
                     read_metadata.update(content_chars=len(text), truncated=len(text) > cap)
                     read_metadata["document_ready_state"] = await page.evaluate(
                         "document.readyState")
+                    # The HTTP status of the document actually read. After a
+                    # challenge the vendor reloads the page itself, so the
+                    # goto status is the challenge's, not the page's (1.10.0:
+                    # a Stack Overflow 404 behind Cloudflare read as ok).
+                    read_metadata["document_status"] = await page.evaluate(
+                        "(performance.getEntriesByType('navigation')[0] || {})"
+                        ".responseStatus || 0")
                     return text[:cap]
                 except Exception as exc:
                     await diagnosed_failure("html", target, exc, "dom_read")

@@ -1,11 +1,22 @@
 """Private bytes-only layout/OCR worker with killable deadlines."""
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from runtime import Runner
 
-app = FastAPI()
-runner = Runner("convert.py", timeout=180, suffix=".pdf")
+# Pre-warmed: about 6 s of each conversion was imports and model loading
+# (evaluations/layout-prewarm). WORKER_WARM_SECONDS=0 turns it off.
+runner = Runner("convert.py", timeout=180, suffix=".pdf", prewarm=True)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    yield
+    await runner.close()
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 @app.get("/health")

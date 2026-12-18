@@ -86,6 +86,22 @@ def assess_content(text: str, html: str = "", *, structured: bool = False) -> di
                 spans=spans)
 
 
+def failed_row(url: str, exc: BaseException) -> dict:
+    """A failed read that stopped on an internal error, shaped like any failed
+    read (failure_kind, an explaining warning, the diagnostic fields), so a
+    caller never meets a bare row. 1.9.9 did this for /fetch only."""
+    name = type(exc).__name__
+    return {"url": url, "content": "", "content_type": None, "quality": "failed",
+            "failure_reason": "internal_error:" + name, "failure_kind": "internal_error",
+            "warnings": ["internal_error: the read stopped on an internal error (%s), not "
+                         "on anything the site did. Retry it; if it repeats, report it."
+                         % name],
+            "acquisition": {}, "acquisition_attempts": [], "browser_recovery": None,
+            "render_browser": None, "page_type": "unreadable", "date_source": "none",
+            "content_assessment": {"assessment_scope": "no_content",
+                                   "usable_content": "none"}}
+
+
 def gate_kind(title: str, text: str, html: str = "") -> str:
     """Name an explicit login, paywall, access-denied or maintenance gate.
 
@@ -326,19 +342,35 @@ def passage_excerpt(text: str, question: str, budget: int) -> tuple[str, list[di
                    * (1 + math.log(1 + candidate[3][term]))
                    for term in candidate[2])
     candidates.sort(key=lambda c: (-score(c), c[0]))
-    selected, used, evidence = [], 0, []
+    # Relevance decides WHICH windows are kept; they are returned in document
+    # order, with each gap marked, so a reader quoting in sequence does not
+    # misquote. Until 1.10 they were joined best-first, and a focused PDF read
+    # began mid-page 3, then page 4, then page 1 (Nyx, 1.9.9). `rank` keeps the
+    # best-first order in `evidence`.
+    evidence, used = [], 0
     for offset, excerpt, matched, _ in candidates:
         if any(abs(offset - e["offset"]) < width for e in evidence):
             continue
-        if used + len(excerpt) + (2 if selected else 0) > budget:
+        if used + len(excerpt) + (len(GAP) if evidence else 0) > budget:
             continue
-        selected.append(excerpt)
-        used += len(excerpt) + (2 if len(selected) > 1 else 0)
-        evidence.append({"offset": offset, "excerpt": excerpt,
+        used += len(excerpt) + (len(GAP) if evidence else 0)
+        evidence.append({"offset": offset, "excerpt": excerpt, "rank": len(evidence) + 1,
                          "matched_terms": sorted(matched), "offset_in": "full_extraction"})
-        if len(selected) >= 4:
+        if len(evidence) >= 4:
             break
-    return "\n\n".join(selected), evidence
+    evidence.sort(key=lambda e: e["offset"])
+    parts = []
+    for index, item in enumerate(evidence):
+        if index:
+            previous = evidence[index - 1]
+            between = text[previous["offset"] + len(previous["excerpt"]):item["offset"]]
+            parts.append("\n\n" if not between.strip() else GAP)
+        parts.append(item["excerpt"])
+    return "".join(parts), evidence
+
+
+# Marks text left out between two focus windows.
+GAP = "\n\n[…]\n\n"
 
 
 def compact_row(row: dict) -> dict:

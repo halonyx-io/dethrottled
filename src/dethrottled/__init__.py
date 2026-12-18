@@ -1,2 +1,2 @@
-"""Zero-API web search, fetch and extraction."""
-__version__ = "1.9.8"
+"""The web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys."""
+__version__ = "1.11.2"

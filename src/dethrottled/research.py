@@ -10,6 +10,7 @@ import ipaddress
 import os
 import re
 import socket
+import time
 from urllib.parse import urlsplit
 
 from .dedupe import NEAR_DUPLICATE_JACCARD, merge_into, url_key
@@ -107,6 +108,85 @@ def public_url(url: str) -> bool:
         return bool(addresses) and all(
             ipaddress.ip_address(row[4][0]).is_global for row in addresses)
     except (ValueError, OSError, UnicodeError):
+        return False
+
+
+_METADATA_NAMES = {"metadata", "metadata.google.internal", "metadata.goog",
+                   "instance-data", "instance-data.ec2.internal"}
+# Cloud metadata services outside link-local: Alibaba (100.100.100.200) and
+# AWS's IPv6 endpoint (fd00:ec2::254).
+_METADATA_ADDRESSES = {ipaddress.ip_address("100.100.100.200"),
+                       ipaddress.ip_address("fd00:ec2::254")}
+_METADATA_SEEN: dict = {}  # host -> (verdict, expires_at)
+
+
+def _metadata_address(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%", 1)[0])
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_link_local or ip in _METADATA_ADDRESSES
+
+
+def metadata_target(url: str) -> bool:
+    """A link-local or cloud-metadata destination, refused on every read.
+
+    /fetch on the loopback API may read private hosts (the operator's own
+    network), but no read has a reason to reach 169.254.0.0/16, fe80::/10 or a
+    metadata service: on a cloud host that is where instance credentials live
+    (Nyx, 1.10.1 review). The browser's own firewall already refuses these;
+    this covers the direct and TLS tiers. DETHROTTLED_ALLOW_LINK_LOCAL=1 lifts it.
+    """
+    if os.environ.get("DETHROTTLED_ALLOW_LINK_LOCAL", "0") == "1":
+        return False
+    try:
+        host = (urlsplit(url).hostname or "").rstrip(".").lower()
+    except ValueError:
+        return False
+    if not host:
+        return False
+    if host in _METADATA_NAMES:
+        return True
+    try:
+        return _metadata_address(host)
+    except ValueError:
+        pass  # a name: resolve it, so a name pointing at 169.254.169.254 is caught too
+    now = time.monotonic()
+    seen = _METADATA_SEEN.get(host)
+    if seen and seen[1] > now:
+        return seen[0]
+    try:
+        verdict = any(_metadata_address(row[4][0])
+                      for row in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM))
+    except (OSError, UnicodeError, ValueError):
+        verdict = False  # does not resolve: nothing to reach
+    if len(_METADATA_SEEN) > 4096:
+        _METADATA_SEEN.clear()
+    _METADATA_SEEN[host] = (verdict, now + 60)
+    return verdict
+
+
+def unresolvable(url: str) -> bool:
+    """A well-formed public-looking URL whose name does not resolve (1.11).
+
+    public_url says False for these too; this tells a dead domain apart from a
+    private address, so the caller is told the host never answered rather than
+    that it is not public.
+    """
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").rstrip(".").lower()
+        if parsed.scheme not in {"http", "https"} or not host:
+            return False
+        ipaddress.ip_address(host)
+        return False  # an address literal always "resolves"
+    except ValueError:
+        pass
+    try:
+        socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        return False
+    except socket.gaierror:
+        return True
+    except (OSError, UnicodeError):
         return False
 
 

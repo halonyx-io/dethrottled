@@ -89,7 +89,8 @@ else:
 
 Search returns `(rows, metadata)`; ranking returns `(rows, stages)`. The direct
 fetch result uses `ok`, `text` and `reason`; HTTP responses use `quality`,
-`content` and `failure_reason`. Do not interchange those contracts. Direct fetch
+`content` and `failure_reason` (plus `failure_kind` and an explaining first
+`warnings` entry on failed rows). Do not interchange those contracts. Direct fetch
 also exposes acquisition/recovery/partial metadata where available.
 
 Direct module calls do not automatically retain HTTP document handles, attach

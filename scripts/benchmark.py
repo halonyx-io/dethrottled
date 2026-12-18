@@ -75,7 +75,7 @@ def main(argv=None):
     print("-" * 68)
 
     for query, category, lang in cases:
-        rows, ms, err = post(base, "/search-and-extract", {
+        rows, ms, err = post(base, "/search-and-fetch", {
             "query": query, "num_results": args.top,
             "max_chars": 4000}, args.timeout)
         if err or rows is None:

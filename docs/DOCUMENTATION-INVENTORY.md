@@ -11,11 +11,11 @@ must be classified; unknown paths fail generation/checking.
 |---|---:|
 | current-guide | 29 |
 | dependency-input | 4 |
-| generated | 4 |
-| harness-guide | 20 |
-| historical-evidence | 216 |
-| planned-work | 1 |
-| source-contract | 176 |
+| generated | 5 |
+| harness-guide | 21 |
+| historical-evidence | 221 |
+| planned-work | 3 |
+| source-contract | 181 |
 | third-party-notice | 4 |
 | visual | 6 |
 
@@ -72,6 +72,7 @@ Change author: regenerate from source; do not hand-edit generated tables.
 
 | File |
 |---|
+| [docs/CHANGELOG.md](CHANGELOG.md) |
 | [docs/DOCUMENTATION-INVENTORY.md](DOCUMENTATION-INVENTORY.md) |
 | [docs/HTTP-REFERENCE.md](HTTP-REFERENCE.md) |
 | [docs/MCP-REFERENCE.md](MCP-REFERENCE.md) |
@@ -95,6 +96,7 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | [evaluations/drive-recovery/README.md](../evaluations/drive-recovery/README.md) |
 | [evaluations/fetch-edge-cases/README.md](../evaluations/fetch-edge-cases/README.md) |
 | [evaluations/install-showcase/README.md](../evaluations/install-showcase/README.md) |
+| [evaluations/layout-prewarm/README.md](../evaluations/layout-prewarm/README.md) |
 | [evaluations/post160-review/README.md](../evaluations/post160-review/README.md) |
 | [evaluations/read-loop/README.md](../evaluations/read-loop/README.md) |
 | [evaluations/release/README.md](../evaluations/release/README.md) |
@@ -138,9 +140,12 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/install-showcase/results/2026-11-04/REPORT.md](../evaluations/install-showcase/results/2026-11-04/REPORT.md) |
 | [evaluations/install-showcase/results/2026-11-04/failures/optional-path-failure.txt](../evaluations/install-showcase/results/2026-11-04/failures/optional-path-failure.txt) |
 | [evaluations/install-showcase/results/2026-11-04/failures/pypi-index-propagation.txt](../evaluations/install-showcase/results/2026-11-04/failures/pypi-index-propagation.txt) |
+| [evaluations/layout-prewarm/results/2026-12-18/REPORT.md](../evaluations/layout-prewarm/results/2026-12-18/REPORT.md) |
 | [evaluations/mcp-maintenance/2026-11-02/REPORT.md](../evaluations/mcp-maintenance/2026-11-02/REPORT.md) |
 | [evaluations/module-refactor/README.md](../evaluations/module-refactor/README.md) |
 | [evaluations/news-profile/results/2026-11-14/REPORT.md](../evaluations/news-profile/results/2026-11-14/REPORT.md) |
+| [evaluations/not-found-rule/results/2026-11-26/REPORT.md](../evaluations/not-found-rule/results/2026-11-26/REPORT.md) |
+| [evaluations/not-found-rule/results/2026-11-27/REPORT.md](../evaluations/not-found-rule/results/2026-11-27/REPORT.md) |
 | [evaluations/post160-review/results/2026-11-06/REPORT.md](../evaluations/post160-review/results/2026-11-06/REPORT.md) |
 | [evaluations/post160-review/results/2026-11-06/combined-tests.txt](../evaluations/post160-review/results/2026-11-06/combined-tests.txt) |
 | [evaluations/post160-review/results/2026-11-06/final-affected-tests.txt](../evaluations/post160-review/results/2026-11-06/final-affected-tests.txt) |
@@ -155,8 +160,10 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/scoped-retrieval/results/2026-11-06/REPORT.md](../evaluations/scoped-retrieval/results/2026-11-06/REPORT.md) |
 | [evaluations/scoped-retrieval/results/2026-11-06/initial-focused.txt](../evaluations/scoped-retrieval/results/2026-11-06/initial-focused.txt) |
 | [evaluations/search-breadth/results/2026-11-02/REPORT.md](../evaluations/search-breadth/results/2026-11-02/REPORT.md) |
+| [evaluations/search-latency/results/2026-11-27/REPORT.md](../evaluations/search-latency/results/2026-11-27/REPORT.md) |
 | [evaluations/search-policy/results/2026-11-03/ATTRIBUTION.md](../evaluations/search-policy/results/2026-11-03/ATTRIBUTION.md) |
 | [evaluations/search-policy/results/2026-11-03/REPORT.md](../evaluations/search-policy/results/2026-11-03/REPORT.md) |
+| [evaluations/wayback-rate/results/2026-11-27/REPORT.md](../evaluations/wayback-rate/results/2026-11-27/REPORT.md) |
 | [evaluations/worker-audit/2026-11-01/REPORT.md](../evaluations/worker-audit/2026-11-01/REPORT.md) |
 | [experiments/dnb/results/2026-11-06/REPORT.md](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/results/2026-11-06/REPORT.md) |
 | [experiments/dnb/results/2026-11-06/dependency-inventory.txt](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/results/2026-11-06/dependency-inventory.txt) |
@@ -333,6 +340,8 @@ Planning maintainer: verify proposals against current contracts; not implemented
 
 | File |
 |---|
+| [docs/plans/1.10.md](plans/1.10.md) |
+| [docs/plans/1.11.md](plans/1.11.md) |
 | [docs/plans/1.8.2-DPR.md](plans/1.8.2-DPR.md) |
 
 ## source-contract
@@ -417,6 +426,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/benchmark_pdf.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/benchmark_pdf.py) |
 | [scripts/build_readme_art.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/build_readme_art.py) |
 | [scripts/build_showcase.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/build_showcase.py) |
+| [scripts/bump_version.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/bump_version.py) |
 | [scripts/check_agent_docs.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/check_agent_docs.py) |
 | [scripts/check_docs.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/check_docs.py) |
 | [scripts/compose-auto.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/compose-auto.sh) |
@@ -426,6 +436,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/fetch-models.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/fetch-models.sh) |
 | [scripts/fetch-rerank-model.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/fetch-rerank-model.sh) |
 | [scripts/license_inventory.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/license_inventory.py) |
+| [scripts/live_smoke.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/live_smoke.py) |
 | [scripts/probe_blocked.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_blocked.py) |
 | [scripts/probe_embed.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_embed.py) |
 | [scripts/probe_extract.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_extract.py) |
@@ -455,6 +466,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/browser_guard.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/browser_guard.py) |
 | [src/dethrottled/cache.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/cache.py) |
 | [src/dethrottled/challenges.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/challenges.py) |
+| [src/dethrottled/changelog.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/changelog.py) |
 | [src/dethrottled/cli.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/cli.py) |
 | [src/dethrottled/concurrency.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/concurrency.py) |
 | [src/dethrottled/consensus.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/consensus.py) |
@@ -499,6 +511,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/readplan.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/readplan.py) |
 | [src/dethrottled/rerank.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/rerank.py) |
 | [src/dethrottled/research.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/research.py) |
+| [src/dethrottled/routes_cli.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/routes_cli.py) |
 | [src/dethrottled/search.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/search.py) |
 | [src/dethrottled/search_constraints.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/search_constraints.py) |
 | [src/dethrottled/search_diagnostics.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/search_diagnostics.py) |
@@ -513,6 +526,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/timed.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/timed.py) |
 | [src/dethrottled/tor.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/tor.py) |
 | [src/dethrottled/urls.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/urls.py) |
+| [src/dethrottled/wayback.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/wayback.py) |
 | [src/dethrottled/waymarks.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/waymarks.py) |
 | [src/dethrottled/workers.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/workers.py) |
 | [src/dethrottled/workflow.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/workflow.py) |

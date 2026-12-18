@@ -364,3 +364,122 @@ def test_layout_length_guard_does_not_count_appended_native_table_twice(monkeypa
             meta["warnings"])
     else:
         assert meta["parser"] == "docling" and text == candidate
+
+
+SERVE_CHILD = """
+import json, os, sys, time
+assert sys.argv[1:] == ["--serve"], sys.argv
+time.sleep(LOAD_SECONDS)
+print("library noise before READY goes nowhere it matters", file=sys.stderr)
+sys.stdout.write("READY\\n"); sys.stdout.flush()
+job = json.loads(sys.stdin.readline())
+print(json.dumps({"pid": os.getpid(), "body": open(job["source"]).read(),
+                  "options": job["options"]}))
+"""
+
+
+def _serve_child(tmp_path, load_seconds=0.0, body=None):
+    child = tmp_path / "serve_child.py"
+    child.write_text(body or SERVE_CHILD.replace("LOAD_SECONDS", repr(load_seconds)))
+    return child
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A killed child the runner has reaped is gone; a zombie would still answer.
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
+def test_prewarmed_child_serves_the_next_job_and_is_never_reused(runtime, tmp_path):
+    runner = runtime.Runner(str(_serve_child(tmp_path)), timeout=10, prewarm=True, warm_seconds=30)
+
+    async def run():
+        first = await runner.execute(Request(body=b"one"), {"page_start": 1})
+        assert runner.metrics()["spare"] == "standby"
+        spare_pid = runner.spare.pid
+        second = await runner.execute(Request(body=b"two"), {"page_start": 2})
+        assert second["pid"] == spare_pid  # the job ran in the pre-started child
+        third_spare = runner.spare.pid
+        await runner.close()
+        return first, second, third_spare
+
+    first, second, third_spare = asyncio.run(run())
+    assert (first["body"], second["body"]) == ("one", "two")
+    assert second["options"] == {"page_start": 2}
+    assert len({first["pid"], second["pid"], third_spare}) == 3  # one child per job
+    assert runner.counts["cold_starts"] == 1 and runner.counts["warm_starts"] == 1
+    assert runner.spare is None and not _alive(third_spare)
+    assert not runner.busy and runner.pid is None
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
+def test_unused_spare_expires_back_to_the_parent_footprint(runtime, tmp_path):
+    runner = runtime.Runner(str(_serve_child(tmp_path)), timeout=10, prewarm=True,
+                            warm_seconds=0.2)
+
+    async def run():
+        await runner.execute(Request())
+        pid = runner.spare.pid
+        await asyncio.sleep(0.6)
+        return pid
+
+    pid = asyncio.run(run())
+    assert runner.spare is None and runner.metrics()["spare"] == "none"
+    assert runner.counts["spares_expired"] == 1 and not _alive(pid)
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
+def test_child_that_dies_while_loading_fails_the_job_not_the_worker(runtime, tmp_path):
+    child = _serve_child(tmp_path, body="import sys\nsys.exit(3)\n")
+    runner = runtime.Runner(str(child), timeout=10, prewarm=True, warm_seconds=30)
+
+    async def run():
+        with pytest.raises(HTTPException) as exc:
+            await runner.execute(Request())
+        assert exc.value.status_code == 422 and not runner.busy
+        _serve_child(tmp_path)  # repaired; the dead spare must not be used
+        await asyncio.sleep(0.2)
+        result = await runner.execute(Request(body=b"ok"))
+        await runner.close()
+        return result
+
+    assert asyncio.run(run())["body"] == "ok"
+    assert runner.counts["failed"] == 1 and runner.counts["completed"] == 1
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
+def test_deadline_covers_a_child_still_loading(runtime, tmp_path):
+    runner = runtime.Runner(str(_serve_child(tmp_path, load_seconds=10)), timeout=0.3,
+                            prewarm=True, warm_seconds=30)
+
+    async def run():
+        with pytest.raises(HTTPException) as exc:
+            await runner.execute(Request())
+        spare = runner.spare.pid
+        await runner.close()
+        return exc.value.status_code, spare
+
+    status, spare = asyncio.run(run())
+    assert status == 504 and runner.counts["timed_out"] == 1
+    assert not runner.busy and runner.pid is None and not _alive(spare)
+
+
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
+def test_warm_seconds_zero_keeps_no_spare(runtime, tmp_path, monkeypatch):
+    monkeypatch.setenv("WORKER_WARM_SECONDS", "0")
+    runner = runtime.Runner(str(_serve_child(tmp_path)), timeout=10, prewarm=True)
+
+    async def run():
+        result = await runner.execute(Request(body=b"cold"))
+        return result
+
+    assert asyncio.run(run())["body"] == "cold"
+    assert runner.spare is None and runner.counts["cold_starts"] == 1
+    assert runner.metrics()["warm_seconds"] == 0

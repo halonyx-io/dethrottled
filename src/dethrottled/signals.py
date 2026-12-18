@@ -173,7 +173,7 @@ def date_provenance(row: dict) -> tuple[str, str]:
     raw = (row.get("publishedDate") or row.get("published") or "").strip()
     if raw:
         declared = row.get("date_source")
-        return raw, declared if declared in {"snippet", "page", "url"} else "structured"
+        return raw, declared if declared in {"snippet", "page", "url", "archive"} else "structured"
     snippet = (row.get("snippet") or "").strip()
     if snippet:
         for pattern in _DATE_PATTERNS:
@@ -183,6 +183,10 @@ def date_provenance(row: dict) -> tuple[str, str]:
     found = url_date(row.get("url") or "")
     if found:
         return found, "url"
+    from . import wayback
+    found = wayback.cached(row.get("url") or "")
+    if found:
+        return found, "archive"
     return "", "none"
 
 
@@ -244,7 +248,12 @@ def resolve_relative_date(row: dict, now: datetime | None = None) -> dict:
 def date_rejection(value: str, now: datetime | None = None) -> str | None:
     """Why a date cannot be a publication date, or None when it can."""
     when = parse_date(value)
-    if when is not None and when > (now or datetime.now(timezone.utc)) + FUTURE_TOLERANCE:
+    if when is None:
+        # Text that names no calendar day ("Spring 2026", "last updated") is
+        # not a date. Before 1.11 it kept its source label (date_source: page)
+        # with nothing behind it in published_at (Bert's 1.10.1 review).
+        return "unparseable" if (value or "").strip() else None
+    if when > (now or datetime.now(timezone.utc)) + FUTURE_TOLERANCE:
         return "future"
     return None
 
@@ -255,6 +264,26 @@ def _snippet_hint(row: dict, value: str) -> dict:
         hint.update(value=row["date_relative"], resolved=value,
                     precision=row.get("date_precision"), observed_at=row.get("observed_at"))
     return hint
+
+
+def date_agreement(row: dict, shown: str) -> dict | None:
+    """How many engines that returned this row dated it, and how many agree (1.11).
+
+    `shown` is the date the row reports. Agreement is within a day (engines
+    differ by time zone). None when the row shows no date. A single engine's
+    date is `1 of 1`, which says it is single-source (Nyx's 1.10.1 review).
+    """
+    when = parse_date(shown) if shown else None
+    if when is None:
+        return None
+    from .dedupe import date_votes
+    votes = date_votes(row)
+    agreeing = [v for v in votes
+                if (day := parse_date(v["date"])) and abs((day - when).days) <= 1]
+    engines = row.get("engines") or ([row["engine"]] if row.get("engine") else [])
+    return {"engines_returned": len(engines),
+            "engines_with_date": len(votes), "agreeing": len(agreeing),
+            "engines": sorted({v["engine"] for v in votes})}
 
 
 def search_date_fields(row):
@@ -271,6 +300,12 @@ def search_date_fields(row):
     extra = {"date_hint_rejected": rejected} if rejected else {}
     if source == "url" and value:
         return {"published_at": None, "date_hint": {"value": value, "source": "url",
+                                                    "verified": False}, **extra}
+    if source == "archive" and value:
+        # The Internet Archive's first capture: the page existed by then. A
+        # bound, never the publication date.
+        return {"published_at": None, "date_hint": {"value": value,
+                                                    "source": "archive_first_seen",
                                                     "verified": False}, **extra}
     if source in {"structured", "page"} and (parsed := parse_date(value)):
         return {"published_at": parsed.date().isoformat(),
@@ -306,7 +341,8 @@ def annotate_dates(rows: list) -> tuple[list, int]:
 
 def date_coverage(rows: list) -> dict:
     """How the returned rows are dated: provider, page, snippet lead or none."""
-    counts = {"provider": 0, "page": 0, "snippet": 0, "url": 0, "none": 0, "rejected": 0}
+    counts = {"provider": 0, "page": 0, "snippet": 0, "url": 0, "archive": 0, "none": 0,
+              "rejected": 0}
     for row in rows:
         source = row.get("date_source") or "none"
         counts["provider" if source == "structured" else

@@ -104,8 +104,22 @@ logged; a mismatch does not itself shut down the bridge.
 Matching version strings alone do not prove matching source or usable reads.
 Verify backend capabilities, then perform an authenticated MCP initialization,
 `tools/list` and a small search/read through the public proxy. Also confirm that
-missing/revoked bearers and private-target requests are rejected. The REST
+missing/revoked bearers and private-target requests are rejected (REST: 400
+`public HTTP(S) URLs required`; MCP: a tool error saying the same). Since 1.11 a
+URL whose name does not resolve is told apart: REST answers 400 `host does not
+resolve` with the `urls`, and MCP's error says `host does not resolve`. The REST
 adapter's own `/health` is a liveness response, not a backend-version check.
+`GET /skill` through the REST gateway (bearer required) and the MCP resource
+`dethrottled://skill` return the skill the running API ships, with its sha256.
+`/extract` and `/search-and-extract` were removed in 1.10; the gateway answers
+them with 410, the route to use and the same `Deprecation`, `Sunset` and `Link`
+headers as the API. `GET /v2/changelog` (bearer required) and the MCP resource
+`dethrottled://changelog` list what changed in each release.
+Every response from either adapter, its own ones included (MCP traffic, `/health`,
+refusals), carries `X-Dethrottled-Version` (the API build behind it, rechecked at
+most every ten seconds; the adapter's own build if the API has not answered) and
+`X-Dethrottled-Adapter-Version`; forwarded REST responses keep the API's own
+header.
 With the proxy example above, public `/health` reaches REST; MCP's health route
 remains available on its local port.
 
@@ -211,6 +225,9 @@ The same bearer can reopen scoped documents/jobs through REST and MCP. Explicit
 browser session IDs use transport-specific namespaces. Reserved `auto-read-*`
 continuation handles are the exception: adapters map them to the same caller-scoped
 recovery identity. The shared corpus is not made private per bearer by these scopes.
+Searches carry the bearer's namespace too, so a search result the caller has already
+read takes the date that page declares; one caller's reads never date another's
+results. The raw API keeps its documents under `local`, apart from every token's.
 Use `POST /documents/status` or MCP `document_status` to inspect the caller's own
 retained document metadata without fetching a URL.
 

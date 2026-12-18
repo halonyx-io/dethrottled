@@ -160,6 +160,50 @@ def require_scope(scope):
         raise AccessError("insufficient_scope", 403)
 
 
+class VersionHeaderMiddleware:
+    """Name the dethrottled build on every response an adapter sends.
+
+    `X-Dethrottled-Version` is the API build that served the data (the backend's
+    own header passes through untouched where there is one); responses the
+    adapter makes itself (MCP traffic, its own /health, errors) get the
+    backend's version as last observed, or the adapter's own when the backend
+    has not answered. `X-Dethrottled-Adapter-Version` is the adapter's build.
+    Until 1.9.9 only REST-forwarded responses carried the header, so an agent
+    on MCP never saw it (Lumina, 1.9.8).
+    """
+
+    def __init__(self, app, *, adapter_version: str, backend_version=None):
+        self.app = app
+        self.adapter_version = adapter_version
+        self.backend_version = backend_version
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        served = None
+        if self.backend_version is not None:
+            try:
+                served = await self.backend_version()
+            except Exception:  # never fail a response over its label
+                served = None
+        version = (served or self.adapter_version).encode()
+        adapter = self.adapter_version.encode()
+
+        async def labelled(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                names = {name.lower() for name, _ in headers}
+                if b"x-dethrottled-version" not in names:
+                    headers.append((b"x-dethrottled-version", version))
+                if b"x-dethrottled-adapter-version" not in names:
+                    headers.append((b"x-dethrottled-adapter-version", adapter))
+                message = dict(message, headers=headers)
+            await send(message)
+
+        await self.app(scope, receive, labelled)
+
+
 class AccessMiddleware:
     def __init__(self, app, *, registry=None, admission=None, mcp=False):
         self.app = app

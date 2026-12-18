@@ -232,3 +232,21 @@ def test_partial_html_recovers_visible_dom_evidence():
     assert result['content'] == FACT
     assert result['extraction']['method'] == 'browser_visible_text'
     assert not result['source_partial']
+
+
+def test_a_failed_focus_search_keeps_the_plain_read():
+    """1.10.1: the term was not on the page, the browser copy had no match
+    either, and it replaced the cached plain read for being a little longer."""
+    initial = dict(url=URL, quality="ok", content=FACT, cached=True, tier="direct",
+                   focus_status="no_term_matches")
+    longer = dict(url=URL, quality="ok", content=FACT + " Footer text.", cached=False,
+                  tier="headed/read-plan")
+    row = run(URL, initial, read=lambda *a, **k: dict(longer),
+              drive=lambda payload, timeout=None: {
+                  "ok": True, "steps": [{"action": "goto", "data": {"status": 200}},
+                                        {"action": "read_state", "data": {}},
+                                        {"action": "html", "data": "<article><p>" + FACT
+                                         + " Footer text.</p></article>"}]},
+              options={"focus": "zebra"}, browser_available=True)
+    assert row["tier"] == "direct" and row["cached"] is True
+    assert not any(d.get("adopted") for d in row["read_plan"]["decisions"])

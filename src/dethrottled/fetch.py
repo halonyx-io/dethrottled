@@ -43,14 +43,24 @@ class TargetPolicyError(ValueError):
     """A public-target policy refusal, not a recoverable transport failure."""
 
 
+def _refuse_metadata(url):
+    from .research import metadata_target
+    if metadata_target(url):
+        raise TargetPolicyError("metadata_target_refused")
+
+
 def _get_with_policy(get, url, **kwargs):
     """Validate every redirect target for reads made through a public adapter."""
     from . import adblock
+    from .research import metadata_target, public_url
     if not _READ_OPTIONS.get().get("public_only"):
-        return requests.get_using(get, url, **kwargs)
-    from .research import public_url
+        # Private hosts are allowed here (the operator's own network), but a
+        # redirect hop to a link-local or metadata address never is.
+        return requests.get_using(get, url, hop_check=_refuse_metadata, **kwargs)
     for _ in range(6):
         adblock.check(url)
+        if metadata_target(url):
+            raise TargetPolicyError("metadata_target_refused")
         if not public_url(url):
             raise TargetPolicyError("public_target_required")
         response = get(url, **dict(kwargs, allow_redirects=False))
@@ -64,21 +74,21 @@ def _get_with_policy(get, url, **kwargs):
         url = urljoin(url, location)
     raise ValueError("too_many_redirects")
 
-PROJECT_URL = "https://github.com/halonyx-io/dethrottled"
-
-# Identify this fetcher and keep a contact URL. Operators can override it for
-# their own deployment. The fetch ladder does not consult robots.txt.
+# Identify this fetcher: the software, its version, and that it is automated.
+# The fetch ladder does not consult robots.txt.
 #
-# Two things here were wrong and both undercut that claim. The URL was still
-# the templating placeholder, so every request we made announced an address
-# that 404s -- an unreachable contact is not a contact. And the version was
-# frozen at "0.1" by hand, which is how server.py ended up two releases stale.
+# The default carries no project URL, organisation or contact address (1.11.1).
+# It used to name the project's GitHub organisation, so every deployment, by
+# anyone and for any purpose, announced the maintainer's business on every
+# request. A contact belongs to whoever runs the server: an operator who wants
+# sites to reach them sets DETHROTTLED_USER_AGENT with their own address. That
+# one setting covers every request dethrottled identifies itself in (pages,
+# site APIs, the local SearXNG call).
 # The version is stated in exactly one place, __init__.py, and read from there.
 # Compose passes an empty value when the operator sets nothing, so empty means
 # "use the default" rather than "send no identity".
 USER_AGENT = (os.environ.get("DETHROTTLED_USER_AGENT", "").strip()
-              or "dethrottled/%s (+%s; automated fetcher)"
-              % (__version__, PROJECT_URL))
+              or "dethrottled/%s (automated fetcher)" % __version__)
 # 10MB, not 3. A truncated HTML download is worse than a failed one: the parser
 # still succeeds, on a document missing its tail, and reports a short article
 # rather than an error. Real pages are already close to the old ceiling --
@@ -416,6 +426,46 @@ def _is_challenge(status: int, headers, body: str) -> bool:
     return bool(challenge_kind(body, headers))
 
 
+# A 404/410 from both the plain and the TLS read ends the read there unless
+# the error page looks like a JavaScript app shell (scripts and almost no
+# text), which a browser may fill in; the renderer still gets those. Until
+# 1.10 every 404 went on to the renderer: 4.8 s for httpbin.org/status/404,
+# 5 to 9 s for a list of dead links. 0 restores that.
+NOT_FOUND_RULE = os.environ.get("DETHROTTLED_404_SHELL_RULE", "1") != "0"
+# 1.11: a scripted error page whose title or first heading says "not found"
+# is static too (see _declares_not_found). 0 restores the 1.10 test.
+NOT_FOUND_TITLE_RULE = os.environ.get("DETHROTTLED_404_TITLE_RULE", "1") != "0"
+
+
+def _error_page_is_shell(html: str) -> bool:
+    if not html.strip():
+        return False  # an empty 404 is just a 404
+    if NOT_FOUND_TITLE_RULE and _declares_not_found(html):
+        return False
+    return bool(re.search(r"<script\b", html, re.I)) and len(short_text(html).strip()) < 200
+
+
+# The error page's own title or first heading saying it is a "not found" page.
+# MDN, kubernetes.io and GitHub serve script-heavy 404 pages titled "Page not
+# found", which the shell test above sent to the renderer for the same 404
+# (3.9 s, 1.6 s; Bert's 1.10.1 review: plain 404s "still burn 9.2 s"). An app
+# shell that a browser would fill in carries the app's own title instead (the
+# GitHub Pages SPA example: "Single Page Apps for GitHub Pages").
+_NOT_FOUND_TITLE = re.compile(
+    r"\b404\b|\b410\b|\bnot\s+found\b|\bno\s+longer\s+(?:exists|available)\b"
+    r"|\b(?:page|article|file|resource|repository|item|product)\s+"
+    r"(?:does\s+not|doesn['\u2019]t|no\s+longer)\s+exist", re.I)
+
+
+def _declares_not_found(html: str) -> bool:
+    import html as _html
+    parts = [m.group(1) for m in (
+        re.search(r"<title\b[^>]*>(.*?)</title>", html, re.I | re.S),
+        re.search(r"<h1\b[^>]*>(.*?)</h1>", html, re.I | re.S)) if m]
+    text = _html.unescape(re.sub(r"<[^>]+>", " ", " ".join(parts)))[:600]
+    return bool(_NOT_FOUND_TITLE.search(text))
+
+
 def _http_reason(prefix: str, status: int, headers, body: str) -> str:
     """The reason string for a non-200, told apart properly."""
     if _is_challenge(status, headers, body):
@@ -511,7 +561,10 @@ def _race_direct(direct, tls):
     done, _ = wait({direct_future, tls_future}, return_when=FIRST_COMPLETED)
     if tls_future in done and direct_future not in done:
         payload, reason, final = tls_future.result()
-        if payload and "challenge" not in reason:
+        # A 404/410 carries only diagnostics: that is not an answer that beats
+        # plain HTTP (1.11; it marked the plain read "silent" and so kept the
+        # 404 rule from applying).
+        if payload and set(payload) - {"_diagnostics"} and "challenge" not in reason:
             return None, None, (payload, reason, final), round(
                 (time.monotonic() - started) * 1000, 2)
     return direct_future.result(), tls_future, None, None
@@ -558,10 +611,14 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
                     break
             response.close()
             final_url = str(getattr(response, "url", None) or url)
-            return "", _http_reason("", response.status_code,
-                                    response.headers,
-                                    error_head.decode(response.encoding or "utf-8",
-                                                      errors="replace")), final_url
+            head = error_head.decode(response.encoding or "utf-8", errors="replace")
+            reason = _http_reason("", response.status_code, response.headers, head)
+            if response.status_code in {404, 410}:
+                # Whether this 404 page is static, as the TLS step records,
+                # for when TLS cannot answer at all (see NOT_FOUND_RULE).
+                return ({"_diagnostics": {"error_page_shell": _error_page_is_shell(head)}},
+                        reason, final_url)
+            return "", reason, final_url
         ctype = response.headers.get("Content-Type", "")
         # Read the first chunk before choosing a parser. A server's header or
         # the URL can lie in either direction: a PDF may be served as HTML, and
@@ -611,6 +668,21 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
             response.close()
 
 
+def _render_browser(payload: dict) -> dict:
+    """The worker's report on the browser it rendered with (reused, age)."""
+    worker = payload.get("dnb") if isinstance(payload.get("dnb"), dict) else {}
+    return {key: worker[key] for key in ("browser_reused", "browser_age_seconds",
+                                         "context_reused") if key in worker}
+
+
+def _render_failure(payload: dict) -> dict:
+    """What a failed render still tells us. The ladder records it on the
+    attempt and drops it from the payload, so the read still counts as failed:
+    a field that explains the renderer is worth most when the render failed."""
+    browser = _render_browser(payload)
+    return {"_diagnostics": {"render_browser": browser}} if browser else {}
+
+
 def _render_payload(payload: dict, url: str) -> tuple:
     """Pull usable content out of whatever shape the renderer returned.
 
@@ -639,11 +711,9 @@ def _render_payload(payload: dict, url: str) -> tuple:
     # Kept even when the HTML is not: rendered output gets the same shell test
     # and page-description supplement as a static read.
     rendered = {"source_html_bytes": len(source)} if source else {}
-    worker = payload.get("dnb") if isinstance(payload.get("dnb"), dict) else {}
-    if "browser_reused" in worker:
-        rendered["render_browser"] = {key: worker[key] for key in
-                                      ("browser_reused", "browser_age_seconds",
-                                       "context_reused") if key in worker}
+    browser = _render_browser(payload)
+    if "browser_reused" in browser:
+        rendered["render_browser"] = browser
     if source:
         from . import extract as _fx
         metadata = _fx.page_metadata(source)
@@ -749,24 +819,40 @@ def _render_request(url: str) -> tuple:
     policy_error = _render_target_error(payload)
     if policy_error.startswith("adblock_blocked:"):
         return {}, policy_error, payload.get("redirected_url") or url
+    failure = _render_failure(payload)
     if payload.get("success") is False:
         reason = str(payload.get("error_message") or "render_failed")
         blocked = re.search(r'adblock_blocked:([a-zA-Z0-9.-]+)', reason)
         if blocked and adblock.FILTER.match('https://' + blocked[1]):
             return {}, 'adblock_blocked:' + blocked[1], url
-        reason = reason[:240]
+        # Chrome's navigation errors arrive as "Page.goto: net::ERR_... at <url>"
+        # followed by a multi-line call log; keep the error, not the log.
+        reason = reason.split("\nCall log", 1)[0].strip().splitlines()[0][:240]
+        if "ERR_HTTP_RESPONSE_CODE_FAILURE" in reason:
+            # Chrome refused to show an HTTP error response with an empty body:
+            # the target's status, not a rendering fault (httpbin /status/404,
+            # 26 Nov 2026, came back as this raw text with its call log).
+            try:
+                status = int(payload.get("status_code") or 0)
+            except (TypeError, ValueError):
+                status = 0
+            return failure, ("render_target_http_%d" % status if status >= 400
+                             else "render_target_http_error"), url
         if "Structural:" in reason:
             reason = "incomplete_render: " + reason
         # The DNB reports the target's HTTP failure as "http_NNN"; name it as
         # the target's, like _render_target_error does, so it is never
         # mistaken for the rendering service refusing.
         if re.fullmatch(r"http_\d{3}", reason):
-            return {}, "render_target_" + reason, url
-        return {}, "render_" + reason, url
+            return failure, "render_target_" + reason, url
+        return failure, "render_" + reason, url
     target_error = _render_target_error(payload)
     if target_error:
-        return {}, target_error, payload.get("redirected_url") or url
-    return _render_payload(payload, url)
+        return failure, target_error, payload.get("redirected_url") or url
+    rendered, reason, final = _render_payload(payload, url)
+    if not rendered:
+        return failure, reason, final
+    return rendered, reason, final
 
 
 # ── tier cooldown ────────────────────────────────────────────────────────────
@@ -984,8 +1070,13 @@ def _tier_tls_once(url: str, *, get=None) -> tuple:
         blob = b"".join(chunks)
         text = decode_html(blob[:MAX_BYTES], response.headers.get("Content-Type", ""))
         if response.status_code >= 400:
-            return {}, _http_reason("tls_", response.status_code, response.headers,
-                                    text[:8192]), str(response.url)
+            reason = _http_reason("tls_", response.status_code, response.headers, text[:8192])
+            # Whether a 404/410 page is a JavaScript shell (an app route a
+            # browser would fill in) or a static "not found" (see NOT_FOUND_RULE).
+            shell = (response.status_code in {404, 410}
+                     and _error_page_is_shell(text[:MAX_BYTES]))
+            return ({"_diagnostics": {"error_page_shell": shell}}
+                    if response.status_code in {404, 410} else {}), reason, str(response.url)
         if "anomaly.js" in text[:20000].lower():
             return {}, "tls_challenge", str(response.url)
         parsed = _binary_payload(blob, str(response.url),
@@ -1057,11 +1148,17 @@ CACHE_HUB_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_HUB_SECONDS", "900")
 CACHE_LIVE_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_LIVE_SECONDS", "300"))
 CACHE_FEED_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_FEED_SECONDS", "600"))
 CACHE_LIMITED_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_LIMITED_SECONDS", "3600"))
+# Shop product pages change price and stock daily and disappear when an item is
+# delisted: a Walmart listing removed after 18 Nov 2026 was still served from
+# cache on 26 Nov (its 21-day article lifetime ran to 9 Dec).
+CACHE_PRODUCT_SECONDS = float(os.environ.get("DETHROTTLED_CACHE_PRODUCT_SECONDS", "21600"))
+# Not "/p/": newsletters (Substack) publish articles there.
+_PRODUCT_PATH = re.compile(r"/(?:ip|dp|gp/product|products?|item|itm)/[^/]+", re.I)
 _LIVE_PATH = re.compile(r"(?:^|[/_-])live(?:[/_-]|$)|live-?(?:updates|blog|news)", re.I)
 
 
 def volatility(out: dict, url: str) -> str:
-    """'live', 'feed', 'hub' or 'stable': how fast this page changes."""
+    """'live', 'feed', 'product', 'hub' or 'stable': how fast this page changes."""
     metadata = out.get("page_metadata") or {}
     path = urlparse(out.get("url") or url).path or "/"
     if "LiveBlogPosting" in (metadata.get("types") or []) or _LIVE_PATH.search(path):
@@ -1069,6 +1166,8 @@ def volatility(out: dict, url: str) -> str:
     if (out.get("extraction") or {}).get("feed") or out.get("content_type") in {
             "application/rss+xml", "application/atom+xml"}:
         return "feed"
+    if "Product" in (metadata.get("types") or []) or _PRODUCT_PATH.search(path):
+        return "product"
     segments = [part for part in path.split("/") if part]
     dated = bool(out.get("published") or metadata.get("published"))
     if (out.get("content_type") in {"", "html", "text/html", None} and not dated
@@ -1083,8 +1182,19 @@ def cache_lifetime(out: dict, url: str) -> float:
                or (out.get("content_assessment") or {}).get("gate"))
     kind = volatility(out, url)
     lifetime = {"live": CACHE_LIVE_SECONDS, "feed": CACHE_FEED_SECONDS,
+                "product": CACHE_PRODUCT_SECONDS,
                 "hub": CACHE_HUB_SECONDS}.get(kind, DEFAULT_TTL["extract"])
     return min(lifetime, CACHE_LIMITED_SECONDS) if limited else lifetime
+
+
+def _within_current_lifetime(value: dict, url: str) -> bool:
+    """A copy cached under an older, longer lifetime rule expires by today's
+    rule (a product page cached for 21 days before 1.10 now lasts 6 hours)."""
+    try:
+        read_at = datetime.fromisoformat(str(value.get("retrieved_at"))).timestamp()
+    except (TypeError, ValueError):
+        return True
+    return time.time() - read_at < cache_lifetime(value, url)
 
 
 def _clip(out: dict, max_chars: int) -> dict:
@@ -1143,7 +1253,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         from .cache import valid_extract
 
         hit = cache.get("extract", url, validator=lambda value: valid_extract(value) and (
-            float(value.get("cache_until") or float("inf")) > time.time()))
+            float(value.get("cache_until") or float("inf")) > time.time())
+            and _within_current_lifetime(value, url))
         if hit is not None and hit.get("cache_until"):
             hit["cache_expires_at"] = datetime.fromtimestamp(
                 hit["cache_until"], timezone.utc).isoformat()
@@ -1281,27 +1392,7 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         out["acquisition_attempts"] = [dict(a) for a in attempts]
         out["schema_version"] = 3
         rendered = out.get("tier") in {"render", "headed"}
-        out["acquisition"] = {"rendered": rendered,
-                              "wait_for": (_READ_OPTIONS.get().get("wait_for", "")
-                                           if rendered else ""),
-                              "render_delay": _READ_OPTIONS.get().get("render_delay") if rendered
-                              else None,
-                              "extraction_limit": CACHE_CHARS,
-                              "page_start": _READ_OPTIONS.get().get("page_start", 1),
-                              "page_end": _READ_OPTIONS.get().get("page_end"),
-                              "ocr_language": _READ_OPTIONS.get().get("ocr_language", ""),
-                              "ocr_mode": _READ_OPTIONS.get().get("ocr_mode", "auto"),
-                              "ocr_allowed": _READ_OPTIONS.get().get("allow_ocr", True),
-                              "row_start": _READ_OPTIONS.get().get("row_start", 1),
-                              "row_end": _READ_OPTIONS.get().get("row_end"),
-                              "sheet": _READ_OPTIONS.get().get("sheet", ""),
-                              "max_cell_chars": _READ_OPTIONS.get().get("max_cell_chars"),
-                              "document_mode": _READ_OPTIONS.get().get("document_mode", "auto"),
-                              "scan_layout_revision": 1,
-                              "format_worker_configured": bool(
-                                  workers.endpoint("formats")),
-                              "layout_worker_configured": bool(
-                                  workers.endpoint("layout"))}
+        out["acquisition"] = _acquisition_settings(rendered)
         out.setdefault("retrieved_at", datetime.now(timezone.utc).isoformat())
         out.setdefault("cache_age_seconds", 0)
         out.setdefault("content_chars", len(out.get("text", "")))
@@ -1361,8 +1452,27 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     tls_run = dict(tiers).get("tls")
     tls_running = None   # a TLS request the race started, reused by the TLS step
     raced = set()        # steps already answered by the race
+    static_not_found = False  # a static 404/410 from direct and TLS (NOT_FOUND_RULE)
+    direct_static_404 = False  # direct's own 404/410 page was static
+    site_not_found = False    # the site's own API says the page does not exist
     for name, run in tiers:
         if name in raced:
+            continue
+        if site_not_found:
+            # Stack Exchange's API returns migrated and closed questions, so
+            # "not found" there means deleted or never existed: the public page
+            # is a 404 too. Measured 1.10.1: the browser spent up to 15 s behind
+            # Cloudflare to reach the same answer, or never got past the check.
+            # GitHub's repository API (1.11) answers 404 exactly when the
+            # public repository page does: missing or private.
+            attempts.append({"tier": name, "outcome": "skipped", "elapsed_ms": 0,
+                             "reason": "not_found_by_site_api"})
+            reasons.append("%s:skipped_not_found" % name)
+            continue
+        if name in {"render", "headed"} and static_not_found and not render_first:
+            attempts.append({"tier": name, "outcome": "skipped", "elapsed_ms": 0,
+                             "reason": "not_found_static_page"})
+            reasons.append("%s:skipped_not_found" % name)
             continue
         if name == "headed" and not (
                 challenged or script_shell or polluted or pinned == "headed"
@@ -1426,17 +1536,44 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
             payload, reason, final = result
         else:
             payload, reason, final = run()
+        diagnostics = (payload.pop("_diagnostics", None) or {}
+                       if isinstance(payload, dict) else {})
+        if (name.startswith("api:") and not payload
+                and re.search(r"_(?:question|answer|repo)_not_found$", str(reason or ""))):
+            site_not_found = True
+        if (name == "direct" and reason in {"http_404", "http_410"}
+                and diagnostics.get("error_page_shell") is False):
+            direct_static_404 = True
+        if (NOT_FOUND_RULE and name == "tls" and reason in {"tls_http_404", "tls_http_410"}
+                and "error_page_shell" in diagnostics and not diagnostics["error_page_shell"]
+                and all(re.fullmatch(r"(?:tls_)?http_(?:404|410)", str(a.get("reason") or ""))
+                        or a.get("tier") != "direct" for a in attempts)):
+            static_not_found = True
+        # Plain HTTP got a static 404 and TLS got no answer at all (timed out
+        # or could not connect): nothing contradicts the 404, so the renderer
+        # is not asked either (1.11; httpbin's TLS timed out and the read went
+        # on to the browser for 12 s, the case behind "plain 404s still burn
+        # 9.2 s").
+        if (NOT_FOUND_RULE and name == "tls" and direct_static_404 and not payload
+                and re.fullmatch(r"tls_(?:Timeout|ConnectTimeout|ReadTimeout|"
+                                 r"ConnectionError|tls_timeout|timeout)", str(reason or ""))):
+            static_not_found = True
         attempt = {"tier": name, "reason": reason, "outcome": "response" if payload else "failed",
                    "elapsed_ms": round((time.monotonic() - attempt_started) * 1000, 2)}
-        if isinstance(payload, dict) and payload.get("render_browser"):
-            attempt["render_browser"] = payload["render_browser"]
+        browser = ((payload or {}).get("render_browser") if isinstance(payload, dict) else None
+                   ) or diagnostics.get("render_browser")
+        if browser:
+            attempt["render_browser"] = browser
+        if diagnostics.get("browser_recovery"):
+            attempt["browser_recovery"] = diagnostics["browser_recovery"]
         status = re.fullmatch(r"(?:tls_)?http_(\d{3})", reason)
         if status:
             attempt.update(http_status=int(status[1]), final_url=final,
                            observed_at=datetime.now(timezone.utc).isoformat())
         attempts.append(attempt)
         if (reason.startswith('adblock_blocked:')
-                or reason in {"public_target_required", "redirect_target_not_public"}):
+                or reason in {"public_target_required", "redirect_target_not_public",
+                              "metadata_target_refused"}):
             attempt['outcome'] = 'policy_blocked'
             return {"ok": False, "text": "", "url": final, "tier": name, "extractor": None,
                     "title": "", "published": "", "chars": 0, "cached": False,
@@ -1682,7 +1819,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     failed = {"ok": False, "text": "", "tier": last_attempted, "extractor": None,
               "title": "", "published": "", "chars": 0, "url": url,
               "reason": " | ".join(reasons), "cached": False,
-              "acquisition_attempts": attempts, "source_alternatives": alternatives}
+              "acquisition_attempts": attempts, "source_alternatives": alternatives,
+              "acquisition": _acquisition_settings(last_attempted in {"render", "headed"})}
     if renderer_unavailable:
         failed.update(warnings=[renderer_warning()],
                       renderer_unavailable=renderer_unavailable[0])
@@ -1690,6 +1828,28 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     if hint:
         failed["warnings"] = [*failed.get("warnings", []), hint]
     return failed
+
+
+def _acquisition_settings(rendered: bool) -> dict:
+    """The read settings in force, reported on every row, failed ones too."""
+    options = _READ_OPTIONS.get()
+    return {"rendered": rendered,
+            "wait_for": options.get("wait_for", "") if rendered else "",
+            "render_delay": options.get("render_delay") if rendered else None,
+            "extraction_limit": CACHE_CHARS,
+            "page_start": options.get("page_start", 1),
+            "page_end": options.get("page_end"),
+            "ocr_language": options.get("ocr_language", ""),
+            "ocr_mode": options.get("ocr_mode", "auto"),
+            "ocr_allowed": options.get("allow_ocr", True),
+            "row_start": options.get("row_start", 1),
+            "row_end": options.get("row_end"),
+            "sheet": options.get("sheet", ""),
+            "max_cell_chars": options.get("max_cell_chars"),
+            "document_mode": options.get("document_mode", "auto"),
+            "scan_layout_revision": 1,
+            "format_worker_configured": bool(workers.endpoint("formats")),
+            "layout_worker_configured": bool(workers.endpoint("layout"))}
 
 
 def _challenge_document(html: str) -> bool:
@@ -1770,6 +1930,22 @@ def _headed_read(url: str, backend: str) -> tuple:
         restored = bool(data.get("session", {}).get("restored_from_checkpoint"))
         polls = 0
         loading_polls = 0
+
+        def unresolved():
+            # What the headed browser saw, kept on the failed attempt.
+            return {"_diagnostics": {"browser_recovery": {
+                "restored_from_checkpoint": restored,
+                "challenge_polls": polls - loading_polls, "loading_polls": loading_polls,
+                "document_ready_state": data["steps"][-1].get("document_ready_state"),
+                "initial_navigation": navigation,
+                "elapsed_ms": int((time.monotonic() - started) * 1000)}}}
+        # The page itself answered "gone" to a real browser: that is the
+        # answer, not content. Until 1.10 the headed read ignored the status and
+        # returned Stack Overflow's "Page not found" page as an ok read (found
+        # measuring the 404 rule, 26 Nov 2026).
+        if navigation.get("status") in {404, 410}:
+            return unresolved(), "headed_target_http_%d" % navigation["status"], (
+                data.get("final", {}).get("url") or url)
         while True:
             html = data["steps"][-1].get("data") or ""
             if isinstance(html, dict):
@@ -1777,19 +1953,29 @@ def _headed_read(url: str, backend: str) -> tuple:
             headers = navigation.get("challenge_headers") if polls == 0 else None
             vendor = challenge_kind(html, headers)
             if vendor == 'login_required':
-                return {}, 'headed_login_required', data.get('final', {}).get('url', url)
+                return (unresolved(), 'headed_login_required',
+                        data.get('final', {}).get('url', url))
             loading = (data["steps"][-1].get("document_ready_state") == "loading"
                        and len(short_text(html).strip()) < 40)
             if not vendor and not loading:
                 break
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return {}, ("headed_challenge_unresolved:" + vendor if vendor
-                            else "headed_document_still_loading"), url
+                return unresolved(), ("headed_challenge_unresolved:" + vendor if vendor
+                                      else "headed_document_still_loading"), url
             data = drive([{"action": "wait", "ms": min(1000, max(1, int(remaining * 1000)))},
                           read])
             polls += 1
             loading_polls += int(loading and not vendor)
+        # A cleared challenge reloads the page, so the first navigation's
+        # status was the challenge's. The browser reports the status of the
+        # document it read; a gone page is the answer here too (1.10.0 live:
+        # Stack Overflow's 404 behind a Cloudflare check read as ok).
+        status = data["steps"][-1].get("document_status")
+        if polls and status in {404, 410}:
+            navigation = {**navigation, "document_status": status}
+            return unresolved(), "headed_target_http_%d" % status, (
+                data.get("final", {}).get("url") or url)
         if (not wait_for and deadline - time.monotonic() > 4
                 and os.getenv("DETHROTTLED_HEADED_SETTLE", "1") != "0"):
             # Second look after settling: bounded network-quiet wait plus
@@ -1876,11 +2062,17 @@ def fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAULT
                    source_sink=source_sink, admission_key=admission_key)
     token = _READ_OPTIONS.set(options)
     try:
+        from .research import metadata_target
+        if metadata_target(url):
+            return {"ok": False, "text": "", "reason": "metadata_target_refused",
+                    "cached": False, "tier": None}
         if options.get("public_only"):
-            from .research import public_url
+            from .research import public_url, unresolvable
             if not public_url(url):
-                return {"ok": False, "text": "", "reason": "public_target_required",
-                        "cached": False, "tier": None}
+                # A dead domain fails the public check too; say which it is.
+                return {"ok": False, "text": "", "cached": False, "tier": None,
+                        "reason": ("name_not_resolved" if unresolvable(url)
+                                   else "public_target_required")}
         result = _fetch_and_extract(url, max_chars=max_chars, timeout=timeout, cache=cache,
                                     allow_render=allow_render, render_first=render_first,
                                     allow_ocr=allow_ocr, page_budget=page_budget,

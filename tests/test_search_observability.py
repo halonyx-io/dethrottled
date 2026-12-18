@@ -408,3 +408,32 @@ def test_status_says_initializing_before_the_first_search(monkeypatch):
     assert server.ready()["status"] == "initializing"
     monkeypatch.setattr(fs, "health", lambda: dict(cold, initializing=False))
     assert server.ready()["status"] == "degraded"
+
+
+def test_a_resting_engine_does_not_degrade_a_search_that_worked():
+    """Lumina, 1.9.8: every search said degraded/partial_results while Yahoo and
+    Bing rested, though DDG answered in full. Resting = not asked this time."""
+    from dethrottled import search_diagnostics as sd
+    reports = {"web": {"status": "ok"},
+               "supplements": {"yahoo": {"status": "resting", "retry_in_seconds": 1475},
+                               "bing": {"status": "resting", "retry_in_seconds": 1755},
+                               "yandex": {"status": "ok"}, "mwmbl": {"status": "ok"}}}
+    summary = sd.summarize({"web": 10, "yahoo": 0, "bing": 0, "yandex": 2, "mwmbl": 1}, reports)
+    assert summary["outcome"] == "results" and summary["degraded"] is False
+    assert summary["providers"]["yahoo"]["status"] == "resting"
+    failing = dict(reports, supplements=dict(reports["supplements"],
+                                             yandex={"status": "http_500"}))
+    summary = sd.summarize({"web": 10, "yahoo": 0, "bing": 0, "yandex": 0, "mwmbl": 1}, failing)
+    assert summary["outcome"] == "partial_results" and summary["degraded"] is True
+
+
+def test_degraded_names_the_engines_that_failed():
+    from dethrottled import search_diagnostics as sd
+    reports = {"web": {"status": "ok"},
+               "supplements": {"yahoo": {"status": "resting"}, "yandex": {"status": "http_500"},
+                               "mwmbl": {"status": "capped"}}}
+    summary = sd.summarize({"web": 10, "yahoo": 0, "yandex": 0, "mwmbl": 0}, reports)
+    assert summary["degraded"] is True
+    assert summary["degraded_by"] == [{"engine": "yandex", "status": "http_500"}]
+    ok = sd.summarize({"web": 10}, {"web": {"status": "ok"}})
+    assert ok["degraded"] is False and ok["degraded_by"] == []

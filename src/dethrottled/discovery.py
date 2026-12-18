@@ -147,6 +147,42 @@ _DOOR_SESSIONS = threading.local()
 DOOR_REST_SECONDS = 1800
 
 
+_DOOR_SEEN: dict = {}
+
+
+def _seen(name: str, status: str) -> None:
+    """The last real outcome of a door (a cache hit or a skip is not one)."""
+    if status not in {"cached", "resting", "not_configured"}:
+        with _DOOR_LOCK:
+            _DOOR_SEEN[name] = {"status": status, "at": time.time()}
+
+
+def doors_status() -> dict:
+    """Each direct door's rest and last outcome, for /v2/status (no probing).
+
+    Until 1.10 a door's rest showed only inside a search (date_engines and
+    attempts), so a caller could not tell beforehand that a date-sensitive
+    search would come back thin (Lumina, 1.9.9).
+    """
+    out = {}
+    for name in ("yahoo", "bing", "mwmbl"):
+        switch = "DETHROTTLED_MWMBL" if name == "mwmbl" else "DETHROTTLED_DIRECT_DOORS"
+        if os.environ.get(switch, "1") == "0":
+            out[name] = {"status": "not_configured"}
+            continue
+        left = door_resting(name)
+        with _DOOR_LOCK:
+            seen = dict(_DOOR_SEEN.get(name) or {})
+        word = ("degraded" if left else "unobserved" if not seen
+                else "ok" if seen["status"] in {"ok", "no_results", "no_matching_candidates"}
+                else "degraded")
+        out[name] = {"status": word, "resting": bool(left), "retry_in_seconds": int(left),
+                     **({"last_outcome": seen["status"],
+                         "last_observed_seconds_ago": int(time.time() - seen["at"])}
+                        if seen else {})}
+    return out
+
+
 def door_resting(name: str) -> float:
     """Seconds left on a door's rest, 0 when it may be asked."""
     with _DOOR_LOCK:
@@ -338,6 +374,7 @@ def _door_search(name, query, *, max_items=8, cache=None, diagnostics=None):
         return []
     finally:
         attempt["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+        _seen(name, attempt["status"])
         diagnostics.update(attempt)
 
 
@@ -388,4 +425,5 @@ def mwmbl_search(query, *, max_items=5, cache=None, diagnostics=None):
         return []
     finally:
         attempt["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+        _seen("mwmbl", attempt["status"])
         diagnostics.update(attempt)

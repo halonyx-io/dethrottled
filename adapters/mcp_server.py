@@ -20,6 +20,7 @@ from dethrottled_access import (
     CLAIMS,
     REQUEST_ID,
     AccessMiddleware,
+    VersionHeaderMiddleware,
     automatic_session,
     require_scope,
 )
@@ -162,9 +163,33 @@ def _bounded_urls(urls: list[str]) -> list[str]:
         raise ValueError("at least one URL is required")
     if len(clean) > MAX_URLS:
         raise ValueError(f"at most {MAX_URLS} URLs are supported")
-    if any(not _public_url(url) for url in clean):
+    refused = [url for url in clean if not _public_url(url)]
+    if refused:
+        # A dead domain is not a private address: say which (1.11).
+        if all(_unresolvable(url) for url in refused):
+            raise ValueError("host does not resolve: %s (check the address)"
+                             % ", ".join(refused[:3]))
         raise ValueError("public HTTP(S) URLs are required")
     return clean
+
+
+def _unresolvable(value: str) -> bool:
+    try:
+        parsed = urlsplit(value)
+        hostname = (parsed.hostname or "").rstrip(".").lower()
+        if parsed.scheme not in {"http", "https"} or not hostname:
+            return False
+        try:
+            ipaddress.ip_address(hostname)
+            return False
+        except ValueError:
+            pass
+        socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+        return False
+    except socket.gaierror:
+        return True
+    except (ValueError, OSError, UnicodeError):
+        return False
 
 
 def _public_url(value: str) -> bool:
@@ -260,6 +285,7 @@ async def _backend_post(
                 "/documents/read", "/documents/image"}:
         payload = dict(payload, public_only=True)
     if path in {"/fetch", "/extract-with-links", "/research", "/search-and-fetch",
+                "/search", "/v2/search",
                 "/documents/read", "/documents/status", "/documents/image",
                 "/jobs/fetch", "/jobs/read",
                 "/jobs/cancel", "/jobs/resume", "/documents/structure", "/site/crawl", "/drive"}:
@@ -387,6 +413,30 @@ async def search(
     })
 
 
+@mcp.resource("dethrottled://skill", name="skill", mime_type="text/markdown",
+              description="The agent skill shipped with the running dethrottled build. "
+                          "Its sha256 is skill_sha256 in /v2/capabilities.")
+async def skill_resource() -> str:
+    """The skill as the backend serves it (GET /skill), so it matches the build."""
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
+        response = await client.get(f"{MCP_BACKEND_URL}/skill",
+                                    headers={"X-Request-ID": REQUEST_ID.get()})
+        response.raise_for_status()
+        return response.text
+
+
+@mcp.resource("dethrottled://changelog", name="changelog", mime_type="application/json",
+              description="What changed in each dethrottled release, newest first, with a "
+                          "breaking flag per change (GET /v2/changelog).")
+async def changelog_resource() -> str:
+    """The running build's changelog, so a client sees what changed, not just a hash."""
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
+        response = await client.get(f"{MCP_BACKEND_URL}/v2/changelog",
+                                    headers={"X-Request-ID": REQUEST_ID.get()})
+        response.raise_for_status()
+        return response.text
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def fetch(
     urls: list[str] | None = None,
@@ -413,6 +463,7 @@ async def fetch(
     max_cell_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
     selectors: dict[str, dict[str, Any]] | None = None,
     url: str = "",
+    if_changed_from: Annotated[str | None, Field(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> Any:
     """Read pages you already have URLs for: urls=[...] (one or more); url="..."
     is accepted for a single page.
@@ -437,7 +488,11 @@ async def fetch(
             html  the source, if you intend to parse it yourself
     render  auto   use a browser only if the cheaper tiers fail (default)
             always for a page you know needs JavaScript
-            never  stay on the fast tiers when latency matters more than reach
+            never  stay on the fast tiers when latency matters more than reach,
+                   e.g. checking a list of links for dead ones
+    if_changed_from  a document_sha256 from an earlier plain read (no focus or
+            selectors: those can hash differently): the page is read live, and an
+            unchanged one comes back as unchanged=true, no content
     """
     if not urls and url:
         urls = [url]
@@ -458,6 +513,7 @@ async def fetch(
         "row_start": row_start, "row_end": row_end, "sheet": sheet,
         "max_cell_chars": max_cell_chars,
         "selectors": selectors or {},
+        **({"if_changed_from": if_changed_from} if if_changed_from else {}),
     })
 
 
@@ -532,12 +588,16 @@ async def research(
     response_format: Literal["detailed", "concise"] = "concise",
     domains: list[str] | None = None,
     exclude_domains: list[str] | None = None,
+    max_ms: Annotated[int, Field(ge=0, le=600000)] | None = None,
 ) -> dict[str, Any]:
     """Gather cited sources and relevant excerpts across multiple searches.
 
     Returns an evidence bundle for the caller to assess and synthesize. No
     model writes a report. Optional queries are additional research facets.
     coverage distinguishes readable evidence, unread candidates and failures.
+    max_ms bounds the whole call: when it runs out, what was read is returned
+    and the rest is listed under unread. Unset, the server's default budget
+    applies (20 s unless the operator changed it); 0 means no overall limit.
     It never verifies answers.
     """
     if len(queries or []) > 10:
@@ -550,6 +610,8 @@ async def research(
         "fresh": fresh, "follow_assets": follow_assets, "engines": engines, "profile": profile,
         "categories": categories, "response_format": response_format,
         "domains": domains or [], "exclude_domains": exclude_domains or [],
+        **({"max_ms": 0 if max_ms == 0 and not isinstance(max_ms, bool)
+            else _bounded_int(max_ms, 1000, 600000)} if max_ms is not None else {}),
     }, timeout=600)
 
 
@@ -920,5 +982,10 @@ if MCP_TOOL_PROFILE == "core":
                 pass
 
 
-app = BackendIdentityMiddleware(AccessMiddleware(
-    BearerAuthMiddleware(mcp.streamable_http_app()), mcp=True))
+async def _served_version():
+    return (await backend_identity()).get("version")
+
+
+app = VersionHeaderMiddleware(BackendIdentityMiddleware(AccessMiddleware(
+    BearerAuthMiddleware(mcp.streamable_http_app()), mcp=True)),
+    adapter_version=ADAPTER_VERSION, backend_version=_served_version)

@@ -1,6 +1,7 @@
 """Actual local sockets: byte-preserving tunnels, refusals, chaining and cleanup."""
 
 import asyncio
+import socket
 
 import pytest
 
@@ -269,3 +270,29 @@ def test_a_standalone_gate_refuses_private_destinations():
     line, events = asyncio.run(run())
     assert b"403" in line
     assert events and events[-1]["reason"] == "network_policy:non_public_destination"
+
+
+def test_a_scoped_gate_records_why_the_destination_failed():
+    """1.11: a destination that does not resolve is an event the renderer can
+    report, not a silently closed connection."""
+    async def no_such_name(host, port):
+        raise socket.gaierror(-2, "Name or service not known")
+
+    async def run():
+        gate = Gate(connector=no_such_name)
+        url = await gate.start()
+        try:
+            host, port = url["server"].rsplit(":", 1)
+            reader, writer = await asyncio.open_connection(host.split("//")[1], int(port))
+            writer.write(b"CONNECT dead.example:443 HTTP/1.1\r\nHost: dead.example:443\r\n\r\n")
+            await writer.drain()
+            line = await asyncio.wait_for(reader.readline(), 5)
+            writer.close()
+            return line, list(gate.events)
+        finally:
+            await gate.close()
+
+    line, events = asyncio.run(run())
+    assert b"502" in line
+    assert events[-1] == {"kind": "connect_error", "domain": "dead.example",
+                          "reason": "target_unreachable:dns", "at": events[-1]["at"]}

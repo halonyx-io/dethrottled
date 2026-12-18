@@ -205,13 +205,13 @@ def test_selector_output_bounded_and_truncation_explicit():
 def test_invalid_selector_contract_is_422(client, selectors):
     assert (
         client.post(
-            "/extract", json={"urls": ["https://example.org"], "selectors": selectors}
+            "/fetch", json={"urls": ["https://example.org"], "selectors": selectors}
         ).status_code
         == 422
     )
 
 
-@pytest.mark.parametrize("path", ["/fetch", "/extract"])
+@pytest.mark.parametrize("path", ["/fetch"])
 def test_selectors_use_acquired_html_not_truncated_prose(client, monkeypatch, path):
     calls = []
 

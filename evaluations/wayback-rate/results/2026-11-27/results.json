@@ -1,0 +1,130 @@
+{
+ "rate_per_minute": 20,
+ "rows": [
+  {
+   "url": "https://www.bbc.com/news/articles/c0kgpxv4zz9o",
+   "status": 200,
+   "first_capture": "",
+   "s": 2.61
+  },
+  {
+   "url": "https://www.theguardian.com/environment/2025/jan/10/global-temperatures-2024",
+   "status": 403,
+   "first_capture": "",
+   "s": 4.41
+  },
+  {
+   "url": "https://arstechnica.com/science/2024/11/",
+   "status": 200,
+   "first_capture": "20241123",
+   "s": 1.36
+  },
+  {
+   "url": "https://www.nature.com/articles/d41586-024-03849-w",
+   "status": 200,
+   "first_capture": "",
+   "s": 1.25
+  },
+  {
+   "url": "https://www.reuters.com/technology/",
+   "status": 200,
+   "first_capture": "20071214",
+   "s": 5.13
+  },
+  {
+   "url": "https://docs.python.org/3/whatsnew/3.13.html",
+   "status": 200,
+   "first_capture": "20230523",
+   "s": 1.06
+  },
+  {
+   "url": "https://peps.python.org/pep-0703/",
+   "status": 200,
+   "first_capture": "20230110",
+   "s": 3.16
+  },
+  {
+   "url": "https://go.dev/blog/go1.22",
+   "status": 200,
+   "first_capture": "20240206",
+   "s": 1.57
+  },
+  {
+   "url": "https://blog.rust-lang.org/2024/11/28/Rust-1.83.0.html",
+   "status": 200,
+   "first_capture": "20241128",
+   "s": 5.39
+  },
+  {
+   "url": "https://kubernetes.io/blog/2024/12/11/kubernetes-v1-32-release/",
+   "status": 200,
+   "first_capture": "20241211",
+   "s": 2.6
+  },
+  {
+   "url": "https://www.postgresql.org/about/news/postgresql-17-released-2936/",
+   "status": 200,
+   "first_capture": "20240926",
+   "s": 1.52
+  },
+  {
+   "url": "https://lwn.net/Articles/990000/",
+   "status": 200,
+   "first_capture": "20240927",
+   "s": 3.16
+  },
+  {
+   "url": "https://en.wikipedia.org/wiki/Solar_power_in_Denmark",
+   "status": 200,
+   "first_capture": "20120831",
+   "s": 2.18
+  },
+  {
+   "url": "https://en.wikipedia.org/wiki/Ipoh",
+   "status": 200,
+   "first_capture": "20040313",
+   "s": 6.7
+  },
+  {
+   "url": "https://www.who.int/news-room/fact-sheets/detail/malaria",
+   "status": 200,
+   "first_capture": "20180426",
+   "s": 1.13
+  },
+  {
+   "url": "https://www.nasa.gov/missions/artemis/",
+   "status": 200,
+   "first_capture": "20230930",
+   "s": 2.4
+  },
+  {
+   "url": "https://www.iea.org/reports/renewables-2024",
+   "status": 200,
+   "first_capture": "20241009",
+   "s": 2.43
+  },
+  {
+   "url": "https://ourworldindata.org/energy",
+   "status": 200,
+   "first_capture": "20200218",
+   "s": 2.8
+  },
+  {
+   "url": "https://www.economist.com/leaders/2024/11/07/",
+   "status": 200,
+   "first_capture": "",
+   "s": 1.36
+  },
+  {
+   "url": "https://www.npr.org/sections/technology/",
+   "status": 200,
+   "first_capture": "20101111",
+   "s": 3.54
+  },
+  {
+   "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Sunset",
+   "error": "ConnectionError: HTTPSConnectionPool(host='web.archive.org', port=443): Max retries exceeded with url: /cdx/search/cdx?url=https%3A%2F%2F",
+   "s": 0.29
+  }
+ ]
+}

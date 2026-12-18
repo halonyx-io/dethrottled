@@ -9,7 +9,7 @@ import json
 import os
 import secrets
 import socket
-from pathlib import Path
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -18,13 +18,14 @@ from dethrottled_access import (
     CLAIMS,
     REQUEST_ID,
     AccessMiddleware,
+    VersionHeaderMiddleware,
     automatic_session,
 )
+from dethrottled_version import __version__ as ADAPTER_VERSION
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 BACKEND = os.getenv('MCP_BACKEND_URL', 'http://127.0.0.1:8787')
-TOKEN_FILE = Path('/etc/halonyx-api-gateway/token-hashes.json')
 MAX_BODY = 262_144
 MAX_URLS = 10
 MAX_QUERY = 500
@@ -38,13 +39,11 @@ POST_PATHS = {
     '/site/crawl',
     '/jobs/fetch', '/jobs/read', '/jobs/cancel', '/jobs/resume',
     '/drive',
-    '/extract',
     '/extract-with-links',
     '/fetch',
     '/research',
     '/search',
     '/v2/search',
-    '/search-and-extract',
     '/search-and-fetch',
 } | DPR_PATHS
 GET_PATHS = {
@@ -52,16 +51,43 @@ GET_PATHS = {
     '/corpus/stats',
     '/openapi.json',
     '/ready',
+    '/skill',
     '/stats',
     '/v2/capabilities',
+    '/v2/changelog',
     '/v2/status',
 }
-FETCH_PATHS = {'/jobs/fetch', '/fetch', '/extract', '/extract-with-links'}
-SEARCH_PATHS = {'/search', '/v2/search', '/search-and-fetch', '/search-and-extract'}
+FETCH_PATHS = {'/jobs/fetch', '/fetch', '/extract-with-links'}
+SEARCH_PATHS = {'/search', '/v2/search', '/search-and-fetch'}
+# Removed in 1.10 (deprecated aliases since 1.9.5): answered here with 410 and
+# the route to use, as the API does.
+REMOVED_PATHS = {'/extract': '/fetch', '/search-and-extract': '/search-and-fetch'}
+
+
+_BACKEND_VERSION = {"value": None, "at": 0.0}
+
+
+async def backend_version():
+    """The API build behind this gateway, rechecked at most every 10 s."""
+    now = time.monotonic()
+    if _BACKEND_VERSION["value"] and now - _BACKEND_VERSION["at"] < 10:
+        return _BACKEND_VERSION["value"]
+    try:
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+            response = await client.get(BACKEND + '/health')
+            observed = response.json().get('version') if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        observed = None
+    _BACKEND_VERSION.update(value=observed if isinstance(observed, str) else None, at=now)
+    return _BACKEND_VERSION["value"]
 
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(AccessMiddleware)
+# Added last, so it wraps everything: the gateway's own /health and its errors
+# are labelled as well as forwarded responses.
+app.add_middleware(VersionHeaderMiddleware, adapter_version=ADAPTER_VERSION,
+                   backend_version=backend_version)
 
 
 def token_namespace(request: Request) -> str | None:
@@ -97,6 +123,26 @@ def public_url(value: str) -> bool:
             type=socket.SOCK_STREAM)
         return bool(addresses) and all(
             ipaddress.ip_address(row[4][0]).is_global for row in addresses)
+    except (ValueError, OSError, UnicodeError):
+        return False
+
+
+def unresolvable(value: str) -> bool:
+    """A public-looking URL whose name does not resolve: a dead domain (1.11)."""
+    try:
+        parsed = urlsplit(value)
+        hostname = (parsed.hostname or '').rstrip('.').lower()
+        if parsed.scheme not in {'http', 'https'} or not hostname:
+            return False
+        try:
+            ipaddress.ip_address(hostname)
+            return False
+        except ValueError:
+            pass
+        socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+        return False
+    except socket.gaierror:
+        return True
     except (ValueError, OSError, UnicodeError):
         return False
 
@@ -169,8 +215,7 @@ async def upstream(
                              'limiter': 'rest_gateway', 'retryable': True}, status_code=429,
                             headers={'Retry-After': '5', 'X-Dethrottled-Limiter': 'rest_gateway'})
     try:
-        timeout = 600.0 if path in {'/research', '/search-and-fetch',
-                                  '/search-and-extract'} else 240.0
+        timeout = 600.0 if path in {'/research', '/search-and-fetch'} else 240.0
         if path == '/drive' and payload:
             timeout = max(timeout, float(payload.get('timeout_ms', 45_000)) / 1000 + 20)
         async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
@@ -191,10 +236,12 @@ async def upstream(
             except ValueError:
                 pass
         return Response(content, status_code=response.status_code,
-                        media_type='application/json', headers={
+                        media_type=(response.headers.get('content-type', 'application/json')
+                                    if path == '/skill' else 'application/json'), headers={
                             'Cache-Control': 'no-store',
                             **{name: response.headers[name] for name in
-                               ('Retry-After', 'X-Dethrottled-Limiter', 'X-Dethrottled-Version')
+                               ('Retry-After', 'X-Dethrottled-Limiter', 'X-Dethrottled-Version',
+                                'X-Dethrottled-Skill-Sha256')
                                if name in response.headers}})
     except httpx.HTTPError:
         return JSONResponse({'error': 'backend unavailable'}, status_code=502)
@@ -204,7 +251,7 @@ async def upstream(
 
 @app.get('/health')
 def health():
-    return {'status': 'ok', 'service': 'halonyx-api-gateway'}
+    return {'status': 'ok', 'service': 'dethrottled-rest-gateway'}
 
 
 @app.api_route('/{path:path}', methods=['GET', 'POST'])
@@ -222,6 +269,16 @@ async def dispatch(path: str, request: Request):
             if not 0 < len(query.strip()) <= MAX_QUERY:
                 return JSONResponse({'error': 'invalid query'}, status_code=400)
         return await upstream('GET', route, params=list(request.query_params.multi_items()))
+    if route in REMOVED_PATHS:
+        # The same body and RFC 9745/8594 headers as the API (1.11).
+        return JSONResponse({'error': 'route_removed', 'deprecated_in': '1.9.5',
+                             'removed_in': '1.10.0', 'use': REMOVED_PATHS[route],
+                             'changelog': '/v2/changelog'}, status_code=410,
+                            headers={'Deprecation': '@1794960000',
+                                     'Sunset': 'Thu, 26 Nov 2026 00:00:00 GMT',
+                                     'Link': ('<%s>; rel="successor-version", '
+                                              '</v2/changelog>; rel="deprecation"'
+                                              % REMOVED_PATHS[route])})
     if route not in POST_PATHS:
         return JSONResponse({'error': 'not found'}, status_code=404)
     body = await request.body()
@@ -252,8 +309,12 @@ async def dispatch(path: str, request: Request):
                 return JSONResponse({'error': 'invalid research queries'}, status_code=400)
             sources = payload.get('max_sources', 10)
             chars = payload.get('max_chars', 12000)
+            budget = payload.get('max_ms')
             if (type(sources) is not int or not 1 <= sources <= 20 or
-                    type(chars) is not int or not 500 <= chars <= 120000):
+                    type(chars) is not int or not 500 <= chars <= 120000 or
+                    (budget is not None and (type(budget) is not int
+                                             or not (budget == 0
+                                                     or 1000 <= budget <= 600000)))):
                 return JSONResponse({'error': 'invalid research limits'}, status_code=400)
     elif route in FETCH_PATHS | {'/site/crawl'}:
         if 'urls' not in payload and isinstance(payload.get('url'), str):
@@ -263,7 +324,13 @@ async def dispatch(path: str, request: Request):
         urls = payload.get('urls')
         if not isinstance(urls, list) or not 1 <= len(urls) <= MAX_URLS:
             return JSONResponse({'error': 'invalid URLs'}, status_code=400)
-        if any(not isinstance(url, str) or len(url) > 2048 or not public_url(url) for url in urls):
+        refused = [url for url in urls
+                   if not isinstance(url, str) or len(url) > 2048 or not public_url(url)]
+        if refused:
+            # A dead domain is not a private address: say which (1.11).
+            if all(isinstance(url, str) and unresolvable(url) for url in refused):
+                return JSONResponse({'error': 'host does not resolve',
+                                     'urls': refused[:MAX_URLS]}, status_code=400)
             return JSONResponse({'error': 'public HTTP(S) URLs required'}, status_code=400)
     elif route == '/drive':
         payload = dict(payload, public_only=True, evidence_namespace=namespace)
@@ -298,6 +365,6 @@ async def dispatch(path: str, request: Request):
             '/documents/read', '/documents/status', '/documents/image',
             '/documents/structure', '/site/crawl',
             '/jobs/read', '/jobs/cancel', '/jobs/resume', '/research',
-            '/search-and-fetch', '/search-and-extract'}:
+            '/search-and-fetch', '/search', '/v2/search'}:
         payload = dict(payload, evidence_namespace=namespace)
     return await upstream('POST', route, payload)

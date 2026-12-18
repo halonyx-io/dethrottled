@@ -52,6 +52,26 @@ def test_render_escalation_rejects_an_incompatible_warm_cache(monkeypatch, tmp_p
     assert len(calls) == 2
 
 
+def test_a_longer_render_delay_is_not_answered_by_a_shorter_rendered_copy(monkeypatch, tmp_path):
+    """Lumina's 1.11.1 repro, end to end through the cache: tuning must render."""
+    store = CacheView(Cache(tmp_path / "cache.sqlite"))
+    monkeypatch.setattr(fetch, "ENABLE_TLS", False)
+    monkeypatch.setattr(fetch, "RENDER_URL", "http://renderer")
+    monkeypatch.setattr(fetch, "_tier_direct", lambda url, *a: ({"html": ARTICLE}, "", url))
+    calls = []
+    monkeypatch.setattr(fetch, "_tier_render", lambda url: (
+        calls.append(url) or {"html": ARTICLE + "<p>RENDERED</p>"}, "", url))
+
+    def read(delay):
+        return fetch.fetch_and_extract("https://example.org/tuned", cache=store,
+                                       render_first=True, render_delay=delay)
+
+    assert not read(0.5)["cached"] and len(calls) == 1
+    assert read(0.5)["cached"] and len(calls) == 1      # same tuning: the cache answers
+    assert not read(3)["cached"] and len(calls) == 2    # longer delay: rendered again
+    assert read(1)["cached"] and len(calls) == 2        # a 3 s copy satisfies 1 s
+
+
 def test_selected_pdf_page_cache_does_not_replace_an_ordinary_read(monkeypatch, tmp_path):
     store = CacheView(Cache(tmp_path / "cache.sqlite"))
     monkeypatch.setattr(fetch, "ENABLE_TLS", False)
@@ -796,3 +816,41 @@ def test_concise_mixed_batch_compacts_pdf_tables_and_keeps_plain_rows():
     assert out[0]["extraction"]["native_pdf_table_count"] == 1
     assert out[1]["content"] == plain["content"] and out[1]["tokens_estimated"] > 0
     assert len(__import__("json").dumps(out)) < 5000
+
+
+FAILED_ROW_FIELDS = {"failure_kind", "warnings", "acquisition", "browser_recovery",
+                     "render_browser", "content_assessment"}
+
+
+def test_a_read_that_raises_in_a_job_is_a_full_failed_row(tmp_path):
+    """1.9.9 gave /fetch failures their diagnostic fields; a job read that
+    raised still came back as a bare row (1.10)."""
+    jobs = Jobs(tmp_path / "jobs.sqlite")
+    workers = ThreadPoolExecutor(max_workers=2)
+
+    def read(url):
+        raise RuntimeError("boom")
+    try:
+        identifier = jobs.submit("alice", {"urls": ["https://a.example/x"]}, "operation",
+                                 read, workers)
+        until = time.monotonic() + 3
+        while time.monotonic() < until and jobs.get("alice", identifier)["status"] != "completed":
+            time.sleep(0.01)
+        row = jobs.get("alice", identifier)["results"][0]
+        assert FAILED_ROW_FIELDS <= set(row) and row["failure_kind"] == "internal_error"
+        warning = row["warnings"][0]
+        assert warning.startswith("internal_error:") and "RuntimeError" in warning
+    finally:
+        jobs.pool.shutdown(wait=True)
+        workers.shutdown(wait=True)
+
+
+def test_a_read_that_raises_in_a_crawl_says_so():
+    from dethrottled import site
+
+    def read(url):
+        raise RuntimeError("boom")
+    out = site.crawl(["https://a.example/"], read, max_pages=1)
+    entry = out["sources"][0]
+    assert entry["failure_kind"] == "internal_error"
+    assert entry["warnings"][0].startswith("internal_error:")

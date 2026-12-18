@@ -18,3 +18,6 @@ os.environ.setdefault('DETHROTTLED_INDEX_DOORS', '')
 os.environ.setdefault('DETHROTTLED_GOOGLE_LAST_RESORT', '0')
 os.environ.setdefault('DETHROTTLED_MWMBL', '0')
 os.environ.setdefault('DETHROTTLED_DIRECT_DOORS', '0')
+# Internet Archive first-capture lookups for undated search rows (1.10); their
+# own tests turn them on with stubs.
+os.environ.setdefault('DETHROTTLED_WAYBACK_DATES', '0')

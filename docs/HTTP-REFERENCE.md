@@ -16,7 +16,6 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `POST /documents/status` | DocumentStatusBody | — |
 | `POST /documents/structure` | StructureBody | — |
 | `POST /drive` | DriveBody | — |
-| `POST /extract` | FetchBody | — |
 | `POST /extract-with-links` | FetchBody | — |
 | `POST /fetch` | FetchBody | — |
 | `GET /health` | — | — |
@@ -27,9 +26,9 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `GET /ready` | — | — |
 | `POST /research` | ResearchBody | — |
 | `POST /search` | SearchBody | — |
-| `POST /search-and-extract` | SearchFetchBody | — |
 | `POST /search-and-fetch` | SearchFetchBody | — |
 | `POST /site/crawl` | SiteBody | — |
+| `GET /skill` | — | — |
 | `GET /stats` | — | — |
 | `POST /v1/dpr/jobs` | BatchBody | — |
 | `POST /v1/dpr/jobs/cancel` | BatchReadBody | — |
@@ -38,6 +37,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `POST /v1/dpr/jobs/retry` | BatchRetryBody | — |
 | `POST /v1/dpr/resolve` | ResolveQueryBody | — |
 | `GET /v2/capabilities` | — | — |
+| `GET /v2/changelog` | — | since |
 | `POST /v2/search` | SearchBody | — |
 | `GET /v2/status` | — | — |
 
@@ -51,6 +51,12 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `mode` | "auto", "semantic", "lexical", "hybrid" | "auto" |  |
 | `domains` | string | "" |  |
 | `support` | "standard", "broad" | "standard" |  |
+
+## GET /v2/changelog
+
+| Query field | Type/choices | Required/default | Bounds |
+|---|---|---|---|
+| `since` | string | "" | maxLength=20; pattern=^(\d+\.\d+\.\d+)?$ |
 
 ## BatchBody
 
@@ -193,6 +199,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `page_start` | integer | 1 | minimum=1.0; maximum=100000.0 |
 | `page_end` | integer or null | factory/default; see runtime schema | minimum=1.0; maximum=100000.0 |
 | `recovery` | "auto", "manual" | "auto" |  |
+| `if_changed_from` | string or null | factory/default; see runtime schema | pattern=^[0-9a-f]{64}$ |
 | `profile` | "fast", "balanced", "thorough" | "balanced" |  |
 
 ## FetchJobBody
@@ -226,6 +233,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `page_start` | integer | 1 | minimum=1.0; maximum=100000.0 |
 | `page_end` | integer or null | factory/default; see runtime schema | minimum=1.0; maximum=100000.0 |
 | `recovery` | "auto", "manual" | "auto" |  |
+| `if_changed_from` | string or null | factory/default; see runtime schema | pattern=^[0-9a-f]{64}$ |
 | `profile` | "fast", "balanced", "thorough" | "balanced" |  |
 | `operation_id` | string | "" | maxLength=100; pattern=^[A-Za-z0-9._-]*$ |
 
@@ -256,6 +264,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `categories` | string | "" |  |
 | `response_format` | "detailed", "concise" | "detailed" |  |
 | `evidence_namespace` | string | "local" | maxLength=100 |
+| `max_ms` | integer or null | factory/default; see runtime schema | minimum=0.0; maximum=600000.0 |
 
 ## ResolveQueryBody
 
@@ -282,6 +291,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `categories` | "", "news", "academic" | "" |  |
 | `language` | string | "" |  |
 | `engines` | string | "" |  |
+| `evidence_namespace` | string | "local" | maxLength=100 |
 | `fresh` | boolean | false |  |
 | `cache_mode` | "use", "refresh", "bypass" | "use" |  |
 | `max_age` | number or null | factory/default; see runtime schema | minimum=0.0; maximum=1814400.0 |
@@ -307,6 +317,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `categories` | "", "news", "academic" | "" |  |
 | `language` | string | "" |  |
 | `engines` | string | "" |  |
+| `evidence_namespace` | string | "local" | maxLength=100 |
 | `fresh` | boolean | false |  |
 | `cache_mode` | "use", "refresh", "bypass" | "use" |  |
 | `max_age` | number or null | factory/default; see runtime schema | minimum=0.0; maximum=1814400.0 |
@@ -323,7 +334,6 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `document_mode` | "auto", "native", "layout" | "auto" |  |
 | `ocr_mode` | "auto", "always", "never" | "auto" |  |
 | `ocr_language` | string | "" | maxLength=100; pattern=^[a-z_]*(?:\+[a-z_]+)*$ |
-| `evidence_namespace` | string | "local" | maxLength=100 |
 | `render` | "auto", "always", "never" or boolean | "auto" |  |
 | `raw` | boolean | false |  |
 | `max_chars` | integer | 3000 | minimum=1.0; maximum=1000000.0 |

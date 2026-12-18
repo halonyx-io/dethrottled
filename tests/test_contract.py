@@ -126,7 +126,7 @@ def test_search_respects_the_result_limit(client):
 
 
 def test_extract_row_shape(client):
-    rows = client.post("/extract", json={"urls": ["https://example.com/a"]}).json()
+    rows = client.post("/fetch", json={"urls": ["https://example.com/a"]}).json()
     assert len(rows) == 1
     assert EXTRACT_ROW_FIELDS <= set(rows[0])
     assert rows[0]["quality"] == "ok"
@@ -138,18 +138,18 @@ def test_extract_reports_failure_without_raising(client, monkeypatch):
     URL in a batch must not lose the whole response."""
     monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
         "ok": False, "reason": "robots_disallow", "cached": False})
-    rows = client.post("/extract", json={"urls": ["https://example.com/a"]}).json()
+    rows = client.post("/fetch", json={"urls": ["https://example.com/a"]}).json()
     assert rows[0]["quality"] == "failed"
     assert rows[0]["failure_reason"]
     assert rows[0]["content"] == ""
 
 
 def test_extract_requires_a_nonempty_bounded_batch(client):
-    assert client.post("/extract", json={"urls": []}).status_code == 422
+    assert client.post("/fetch", json={"urls": []}).status_code == 422
 
 
 def test_search_and_extract_carries_both_shapes(client):
-    rows = client.post("/search-and-extract",
+    rows = client.post("/search-and-fetch",
                        json={"query": "anything", "num_results": 2}).json()
     assert rows
     for r in rows:
@@ -235,3 +235,125 @@ def test_corpus_capability_request_example_is_executable(client, monkeypatch):
     assert response['result_kind'] == 'retrieval_candidates'
     assert response['answer_support'] == 'unverified'
     assert 'not answer presence' in response['support_note']
+
+
+def test_a_failed_read_explains_itself_like_a_successful_one(client, monkeypatch):
+    """Lumina, 1.9.8: failed rows had warnings null, no acquisition, no
+    browser_recovery and no assessment scope."""
+    attempts = [
+        {"tier": "direct", "outcome": "failed", "reason": "http_404", "http_status": 404},
+        {"tier": "tls", "outcome": "failed", "reason": "tls_http_404", "http_status": 404},
+        {"tier": "render", "outcome": "failed", "reason": "render_target_http_404",
+         "render_browser": {"browser_reused": True, "browser_age_seconds": 30.0}}]
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
+        "ok": False, "cached": False, "tier": "render", "acquisition": {"rendered": True},
+        "reason": "direct:http_404 | tls:tls_http_404 | render:render_target_http_404",
+        "acquisition_attempts": attempts})
+    row = client.post("/fetch", json={"url": "https://shop.example.com/ip/1"}).json()[0]
+    assert row["quality"] == "failed" and row["failure_kind"] == "not_found"
+    assert row["warnings"][0].startswith("not_found: HTTP 404 on every tier tried, "
+                                         "including a real browser")
+    assert row["acquisition"] == {"rendered": True}
+    assert row["render_browser"] == {"browser_reused": True, "browser_age_seconds": 30.0}
+    assert "browser_recovery" in row and row["browser_recovery"] is None
+    assert row["content_assessment"]["assessment_scope"] == "no_content"
+
+
+@pytest.mark.parametrize("attempts,kind", [
+    ([{"tier": "headed", "outcome": "challenge", "provider": "cloudflare",
+       "reason": "headed_challenge_unresolved:cloudflare"}], "blocked"),
+    ([{"tier": "render", "outcome": "failed", "reason": "render_busy:memory"}],
+     "renderer_unavailable"),
+    ([{"tier": "direct", "outcome": "failed", "reason": "timeout"}], "timeout"),
+    ([{"tier": "render", "outcome": "failed", "reason": "render_empty"}], "unreadable"),
+])
+def test_failure_kinds(attempts, kind):
+    found, sentence = srv._failure_kind({"reason": ""}, attempts)
+    assert found == kind and sentence.startswith(kind + ":")
+
+
+def test_not_found_names_a_real_browser_only_when_one_got_the_404():
+    attempts = [{"tier": "direct", "outcome": "failed", "reason": "http_404", "http_status": 404},
+                {"tier": "render", "outcome": "failed", "reason": "render_target_http_error"}]
+    kind, sentence = srv._failure_kind({"reason": ""}, attempts)
+    assert kind == "not_found" and "real browser" not in sentence
+    attempts[1]["reason"] = "render_target_http_404"
+    assert "including a real browser" in srv._failure_kind({"reason": ""}, attempts)[1]
+
+
+def test_a_browser_404_past_a_challenge_is_not_found_not_blocked():
+    """1.10.0 live: the renderer met Stack Overflow's Cloudflare check (403),
+    the headed browser got past it and got the 404; the row said blocked."""
+    attempts = [
+        {"tier": "direct", "outcome": "skipped", "reason": "waymark:challenge x6"},
+        {"tier": "render", "outcome": "challenge", "reason": "render_target_http_403"},
+        {"tier": "headed", "outcome": "failed", "reason": "headed_target_http_404"}]
+    kind, sentence = srv._failure_kind({"reason": ""}, attempts)
+    assert kind == "not_found" and "got past the site's check" in sentence
+    # The other way round, a browser still refused at the end, stays blocked.
+    attempts[1:] = [
+        {"tier": "render", "outcome": "failed", "reason": "render_target_http_404"},
+        {"tier": "headed", "outcome": "challenge", "reason": "headed_target_http_403"}]
+    assert srv._failure_kind({"reason": ""}, attempts)[0] == "blocked"
+
+
+def test_if_changed_from_answers_without_the_page(client, monkeypatch):
+    """Nyx, 1.9.9: heartbeat jobs refetch whole pages to see whether they changed."""
+    seen = []
+    original = srv._extract_row
+
+    def watched(url, max_chars, **kwargs):
+        seen.append(kwargs.get("cache_mode"))
+        return original(url, max_chars, **kwargs)
+    monkeypatch.setattr(srv, "_extract_row", watched)
+
+    def read(url, **kwargs):
+        return {"ok": True, "text": "Stable page text. " * 40, "tier": "direct",
+                "extractor": "trafilatura", "url": url, "cached": False}
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", read)
+    first = client.post("/fetch", json={"url": "https://example.com/a"}).json()[0]
+    digest = first["document_sha256"]
+    same = client.post("/fetch", json={"url": "https://example.com/a",
+                                       "if_changed_from": digest}).json()[0]
+    assert same["unchanged"] is True and same["content"] == "" and seen[-1] == "refresh"
+    other = client.post("/fetch", json={"url": "https://example.com/a",
+                                        "if_changed_from": "0" * 64}).json()[0]
+    assert other["unchanged"] is False and other["content"]
+    assert other["warnings"][-1].startswith("change_check: compared with a direct")
+    bad = client.post("/fetch", json={"url": "https://example.com/a", "if_changed_from": "x"})
+    assert bad.status_code == 422
+
+
+def test_an_old_cached_read_is_flagged_stale(client, monkeypatch):
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
+        "ok": True, "text": "Cached page text. " * 40, "tier": "direct",
+        "extractor": "trafilatura", "url": url, "cached": True,
+        "cache_age_seconds": 8 * 86400, "produced_by_version": "unrecorded"})
+    row = client.post("/fetch", json={"url": "https://example.com/a"}).json()[0]
+    assert row["stale"] is True and row["warnings"][-1].startswith("stale_cache: a copy read 8.0")
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
+        "ok": True, "text": "Fresh page text. " * 40, "tier": "direct",
+        "extractor": "trafilatura", "url": url, "cached": False})
+    assert client.post("/fetch", json={"url": "https://example.com/b"}).json()[0]["stale"] is False
+
+
+def test_a_page_the_caller_read_dates_its_search_row_for_that_caller_only(client, monkeypatch,
+                                                                          tmp_path):
+    """1.10: an undated search result the caller has already read takes the
+    date the page itself declares; another caller's reads never show through."""
+    url = "https://example.com/report"
+    monkeypatch.setattr(fs, "search", lambda *a, **k: (
+        [{"url": url, "title": "A report on undated things", "snippet": "no date here",
+          "engine": "web-tls-ddg-lite"}], {"per_source": {"web": 1}}))
+    from dethrottled.evidence import Documents
+    store = Documents(tmp_path / "evidence.sqlite")
+    monkeypatch.setattr(srv, "_documents", store)
+    store.put("alice", url, "Report text. " * 50, {"published": "2026-03-04", "quality": "ok"})
+    mine = client.post("/v2/search", json={"query": "undated report",
+                                           "evidence_namespace": "alice"}).json()
+    row = mine["results"][0]
+    assert row["date_source"] == "page" and row["published_at"] == "2026-03-04"
+    assert row["date_from_document"]  # which retained document dated it
+    theirs = client.post("/v2/search", json={"query": "undated report",
+                                             "evidence_namespace": "bob"}).json()
+    assert theirs["results"][0]["published_at"] is None

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/hero.svg" alt="dethrottled: self-hosted web access for AI agents. Search, read, drive a browser and keep the evidence, with no API keys." width="100%">
+  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/hero.svg" alt="dethrottled: the web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys." width="100%">
 </p>
 
 <p align="center">
@@ -12,7 +12,8 @@
 
 # dethrottled
 
-**Self-hosted web access for AI agents. No API keys, no quotas, no per-call bill.**
+**The web, self-hosted, for AI agents.**
+**Search it. Read it. Drive it. Keep it. No API keys.**
 
 dethrottled gives an agent, or your own scripts, the web: it searches several
 engines, reads whatever the results point to (pages, PDFs, spreadsheets, slide
@@ -197,7 +198,9 @@ available, and your machine's timezone and language.
 sources in parallel and returns an evidence bundle: excerpts matched to your
 question, with the gaps it could not cover. Mirrors and duplicate copies are
 collapsed so the bundle contains distinct sources. No model writes an answer;
-your agent does that with the evidence in hand.
+your agent does that with the evidence in hand. It stops after 20 s by default
+(set `max_ms` for your own budget, `0` for none) and returns what it has read by
+then, listing the rest as unread.
 
 ```sh
 curl -sS http://127.0.0.1:8787/research \
@@ -227,11 +230,18 @@ into the first usable page. Five uncached pages take a few seconds.
   bounds.
 - **Field extraction.** Named CSS selectors pull exact values out of a page
   without a model.
+- **Change checks.** Pass the hash of an earlier read and `fetch` answers
+  `unchanged: true` without sending the page again.
+- **The skill comes with the server.** `GET /skill` (or the MCP resource
+  `dethrottled://skill`) returns the agent skill this build ships, with its
+  sha256, so an agent can check its copy without GitHub.
 - **Ad and tracker blocking.** [HaGeZi Multi PRO](https://github.com/halonyx-io/dethrottled/blob/main/docs/ADBLOCK.md) filtering is on by
   default across every fetcher and browser.
 - **Health you can read.** `/health` is liveness; `/ready` and `/v2/status` say
   `ok`, `degraded` (an engine was seen failing) or `initializing` (no search yet
-  since start-up).
+  since start-up), and `/v2/status` shows which search engines are resting. A
+  search is `degraded` only when an engine it asked failed (named in
+  `degraded_by`), not when one is resting after an earlier refusal.
 
 ## What a result looks like
 
@@ -255,9 +265,12 @@ A real `fetch` response, trimmed:
 }
 ```
 
-`truncated` is true because `focus` returned only the matching passages; the full
+`truncated` is true because `focus` returned only the matching passages, in the
+order they appear in the page with `[…]` marking each gap; the full
 30,118-character text is kept under `document_id`. When a read is incomplete,
-`workflow.next_actions` names the exact call to make next.
+`workflow.next_actions` names the exact call to make next. A failed read says
+why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
+`warnings` entry in plain words, and each step it tried in `acquisition_attempts`.
 
 ## Connect your agent
 
@@ -281,7 +294,8 @@ A real `fetch` response, trimmed:
   displays and are marked as inferred. A result that shows no address is matched to another
   engine's copy of the same page or listed under `unresolved`, never guessed.
   Where Tor is unavailable, the fallback reports itself down and searches go on
-  without it.
+  without it. Once another engine has answered, a search waits at most 20 s for
+  the chain and marks it `capped` rather than sitting out the onion deadline.
 - Search dates come from what engines show: a provider's own date where there is
   one, otherwise a lead from the snippet or a date in the page's URL, labelled as
   such. A result with none of those has no date.
@@ -328,7 +342,7 @@ working in a browser would. It is not a bulk crawler.
 Read [AGENTS.md](https://github.com/halonyx-io/dethrottled/blob/main/AGENTS.md) before changing code. It sets out the rules
 contributors (human or AI) follow here, and the checks a change must pass.
 
-This checkout is **1.9.8**. A running service reports its own version at `/health`.
+This checkout is **1.11.2**. A running service reports its own version at `/health`.
 
 ## License
 
