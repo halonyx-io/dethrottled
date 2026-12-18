@@ -1,6 +1,6 @@
 """Set the release version everywhere it is restated.
 
-    python scripts/bump_version.py 1.11.2
+    python scripts/bump_version.py X.Y.Z
 
 The number lives in src/dethrottled/__init__.py; these restate it and must
 agree (tests/test_review_fixes.py and scripts/check_docs.py fail when one does

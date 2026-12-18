@@ -79,12 +79,20 @@ def test_a_render_404_does_not_wake_the_headed_browser(monkeypatch):
     assert not f.fetch_and_extract("https://gone.example.com/x", max_chars=5000)["ok"]
 
 
-def test_old_setting_names_still_work(monkeypatch):
-    monkeypatch.delenv("DETHROTTLED_RENDER_TIMEOUT", raising=False)
-    monkeypatch.setenv("DETHROTTLED_CRAWL4AI_TIMEOUT", "40")
-    assert f._setting("DETHROTTLED_RENDER_TIMEOUT", "DETHROTTLED_CRAWL4AI_TIMEOUT", "25") == "40"
-    monkeypatch.setenv("DETHROTTLED_RENDER_TIMEOUT", "30")
-    assert f._setting("DETHROTTLED_RENDER_TIMEOUT", "DETHROTTLED_CRAWL4AI_TIMEOUT", "25") == "30"
+def test_the_renderer_reads_only_its_current_setting_names():
+    # Until 1.11.3 the guides said the 1.8 DETHROTTLED_CRAWL4AI_* names were still
+    # read. A test of the helper alone passed while every call site passed the new
+    # name twice, so test what the module actually reads, in a fresh process.
+    import os
+    import subprocess
+    import sys
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DETHROTTLED_RENDER")}
+    env.update(DETHROTTLED_CRAWL4AI_TIMEOUT="40", DETHROTTLED_CRAWL4AI_URL="http://old:11235",
+               DETHROTTLED_RENDER_PAGE_MS="9000")
+    out = subprocess.run([sys.executable, "-c", "from dethrottled import fetch as f; "
+                          "print(f.RENDER_TIMEOUT, repr(f.RENDER_URL), f.RENDER_PAGE_MS)"],
+                         env=env, capture_output=True, text=True, check=True).stdout.split()
+    assert out == ["25", "''", "9000"]
 
 
 def test_waymarks_saved_before_190_are_read_under_the_new_step_name():

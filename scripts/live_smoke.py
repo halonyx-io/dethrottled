@@ -8,7 +8,7 @@ if_changed_from), so each one is pinned here, with what the 1.10.1 reviews
 found on the wire (a dead domain called "the page answered", scripted 404s
 titled "not found" sent to the browser).
 
-    python scripts/live_smoke.py --api http://127.0.0.1:8787 --version 1.11.2 \
+    python scripts/live_smoke.py --api http://127.0.0.1:8787 --version X.Y.Z \
         [--mcp http://127.0.0.1:18184] [--rest http://127.0.0.1:18186]
 
 Exits 1 when any check fails. Reads public pages only; sends no credentials.

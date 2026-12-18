@@ -140,23 +140,17 @@ TLS_TIMEOUT = int(os.environ.get("DETHROTTLED_TLS_TIMEOUT", "8"))
 ENABLE_TLS = os.environ.get("DETHROTTLED_ENABLE_TLS", "1").strip() not in (
     "0", "false", "no", "off", "")
 
-def _setting(name: str, legacy: str, default: str) -> str:
-    """DETHROTTLED_RENDER_* setting; 1.8 names (DETHROTTLED_CRAWL4AI_*) still accepted."""
-    value = os.environ.get(name)
-    if value is None:
-        value = os.environ.get(legacy)
-    return default if value is None else value
-
-
 # The browser worker's render endpoint (POST /crawl). Empty means no render
 # tier: the ladder is one rung shorter, a smaller stack rather than a broken
-# one. `docker compose up` sets this to the DNB worker. Until 1.9.0 this was
-# DETHROTTLED_RENDER_URL, and the tier itself was called "render".
-RENDER_URL = _setting("DETHROTTLED_RENDER_URL", "DETHROTTLED_RENDER_URL", "").rstrip("/")
+# one. `docker compose up` sets this to the DNB worker. Until 1.9.0 the renderer
+# settings were DETHROTTLED_CRAWL4AI_* and the tier was "crawl4ai"; the old
+# setting names are not read (saved waymarks and DETHROTTLED_RESTABLE_TIERS still
+# translate the old tier name).
+RENDER_URL = os.environ.get("DETHROTTLED_RENDER_URL", "").rstrip("/")
 # 25 rather than 90. Measured: this tier solved 1 page in 75 across two
 # profiles. A ninety-second licence for a one-in-seventy-five tier means one
 # page can cost more than the other forty-nine together.
-RENDER_TIMEOUT = int(_setting("DETHROTTLED_RENDER_TIMEOUT", "DETHROTTLED_RENDER_TIMEOUT", "25"))
+RENDER_TIMEOUT = int(os.environ.get("DETHROTTLED_RENDER_TIMEOUT", "25"))
 
 # Whole-page admission budget, checked before each tier. Configured renderers
 # and headed recovery may need more time than direct HTTP; this bounds their
@@ -171,7 +165,7 @@ PAGE_BUDGET_BULK = float(os.environ.get("DETHROTTLED_PAGE_BUDGET_BULK", "25"))
 # so we hung up at 25s on a renderer we had just asked to work for 45 -- paying
 # the full wait, discarding the result, and leaving it rendering a page nobody
 # would collect. 20s of render inside a 25s wait leaves slack for transport.
-RENDER_PAGE_MS = int(_setting("DETHROTTLED_RENDER_PAGE_MS", "DETHROTTLED_RENDER_PAGE_MS", "20000"))
+RENDER_PAGE_MS = int(os.environ.get("DETHROTTLED_RENDER_PAGE_MS", "20000"))
 # Re-enabled 2026-08-26 after the worker was repaired.
 #
 # It was previously disabled because /render never returned: the service was
@@ -188,7 +182,7 @@ RENDER_PAGE_MS = int(_setting("DETHROTTLED_RENDER_PAGE_MS", "DETHROTTLED_RENDER_
 # Worker and 21,896 through the renderer.
 # Local rendering is bounded by concurrent work and a fair queue. A positive
 # legacy budget remains an explicit operator ceiling; zero disables rendering.
-RENDER_BUDGET = int(_setting("DETHROTTLED_RENDER_BUDGET", "DETHROTTLED_RENDER_BUDGET", "-1"))
+RENDER_BUDGET = int(os.environ.get("DETHROTTLED_RENDER_BUDGET", "-1"))
 from .admission import AdmissionError, FairQueue  # noqa: E402
 
 _RENDER_QUEUE = FairQueue(

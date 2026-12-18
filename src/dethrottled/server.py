@@ -189,7 +189,7 @@ def cache() -> Cache:
 
 
 app = FastAPI(title="dethrottled", version=VERSION,
-              description="Zero-API search, fetch and extraction")
+              description=__import__("dethrottled").__doc__.strip())
 
 
 @app.middleware("http")
