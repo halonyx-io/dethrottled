@@ -471,6 +471,7 @@ def test_deadline_covers_a_child_still_loading(runtime, tmp_path):
     assert not runner.busy and runner.pid is None and not _alive(spare)
 
 
+@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
 def test_warm_seconds_zero_keeps_no_spare(runtime, tmp_path, monkeypatch):
     monkeypatch.setenv("WORKER_WARM_SECONDS", "0")
     runner = runtime.Runner(str(_serve_child(tmp_path)), timeout=10, prewarm=True)
