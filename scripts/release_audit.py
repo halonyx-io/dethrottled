@@ -445,6 +445,26 @@ def record_adapters(mcp: str, rest: str, token: str) -> dict:
     return responses
 
 
+def check_images(version: str) -> list[str]:
+    """Run, offline, the same self-checks CI runs on the built images: the API
+    image's own verifier (pins, `pip check`, models, readers) and `pip check` in
+    the adapters image. A candidate that passes everything else can still ship
+    an image whose dependency closure is broken."""
+    problems = []
+    for image, command in ((f"dethrottled-api:{version}", ["python", "/app/verify_image.py"]),
+                           (f"dethrottled-adapters:{version}", ["python", "-m", "pip", "check"])):
+        result = subprocess.run(["docker", "run", "--rm", "--network", "none",
+                                 "--entrypoint", command[0], image, *command[1:]],
+                                capture_output=True, text=True)
+        print(f"image check {image}: exit {result.returncode}", file=sys.stderr)
+        if result.returncode:
+            lines = [line.strip() for line in (result.stdout + result.stderr).splitlines()
+                     if "FAIL" in line or "requires" in line or "has requirement" in line]
+            problems.append(f"{image} fails its self-check: "
+                            + ("; ".join(lines[:5]) or f"exit {result.returncode}"))
+    return problems
+
+
 def run_candidate(version: str, network: str, env_from: str, project: str) -> dict:
     """Start the built candidate beside a running stack's workers, record every
     shape through the API, MCP and REST, and remove everything it started."""
@@ -520,7 +540,8 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
         responses["corpus_search"] = sorted(shape(found))
         print(f"recorded corpus_search: {len(responses['corpus_search'])} paths",
               file=sys.stderr)
-        return {"api": api, "responses": responses, "problems": check_live(api)}
+        return {"api": api, "responses": responses,
+                "problems": check_images(version) + check_live(api)}
     finally:
         for name in names:
             run("rm", "-f", name, check=False)
