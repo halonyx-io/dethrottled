@@ -7,8 +7,18 @@ import sys
 from pathlib import Path
 
 repo = Path(__file__).resolve().parents[1]
-sys.path.insert(0, "/opt/dethrottled-access")
-spec = importlib.util.spec_from_file_location("validation_adapter", repo / "adapters/mcp_server.py")
+# The adapters image installs access, workflow and the version as flat modules;
+# here they come from the checkout itself, never from a copy on the host.
+sys.path.insert(0, str(repo / "src"))
+import dethrottled  # noqa: E402
+import dethrottled.access  # noqa: E402
+import dethrottled.workflow  # noqa: E402
+
+sys.modules.setdefault("dethrottled_access", dethrottled.access)
+sys.modules.setdefault("dethrottled_workflow", dethrottled.workflow)
+sys.modules.setdefault("dethrottled_version", dethrottled)
+spec = importlib.util.spec_from_file_location(
+    "validation_adapter", repo / "src/dethrottled/mcp_adapter.py")
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)

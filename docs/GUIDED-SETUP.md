@@ -15,6 +15,15 @@ another numbered option. At the end, review the whole plan before saving.
 Choose a new output path when revising a plan. The managed stack reuses its
 applied plan on subsequent starts.
 
+- **Light or full.** The first question. Light runs search, page reads (the
+  browser included), documents, research and batch jobs, and turns off the
+  optional work: the Ettin reranker, background corpus indexing, multilingual
+  E5 embeddings and search over Tor (whose container is then not started). It
+  uses the default reader profile. Full asks about each of those instead, plus
+  the optional speech and layout readers. The API and MCP surface is identical
+  in both: a light stack answers every route, and corpus search still reads
+  whatever was indexed before. Run setup again to switch; nothing is migrated.
+  Light is recommended when Docker has less than 8 GiB of memory.
 - **Clients and host use.** One local agent, several local clients, and remote
   clients have different concurrency needs. Separately say whether this host
   also runs important workloads. Remote clients use the [authenticated adapters](PUBLIC-ACCESS.md).
@@ -31,9 +40,11 @@ applied plan on subsequent starts.
   timeouts stay unchanged. When Linux exposes mixed CPU capacities, the
   recommendation accounts for them. The scheduler remains free to place
   threads across cores.
-- **Ranking and corpus.** Choose whether to enable the local Ettin reranker
-  and whether to index eligible reads automatically. Pausing indexing preserves
-  existing corpus data and its retention policy.
+- **Ranking and corpus.** In a full setup, choose whether to enable the local
+  Ettin reranker, whether to index eligible reads automatically, whether to add
+  multilingual E5 beside English MiniLM, and whether to keep the Tor search
+  fallback. Pausing indexing preserves existing corpus data and its retention
+  policy.
 - **Graphics.** A render device can be present without being accessible.
   When one is accessible, the GPU is the recommendation: Chrome
   then reports the real GPU instead of a software renderer and used about a

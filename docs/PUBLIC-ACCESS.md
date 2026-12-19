@@ -142,7 +142,7 @@ Install these files on the adapter Python path:
 | `src/dethrottled/access.py` | `dethrottled_access.py` for both adapters |
 | `src/dethrottled/__init__.py` | `dethrottled_version.py` beside MCP |
 | `src/dethrottled/workflow.py` | `dethrottled_workflow.py` beside MCP |
-| `adapters/mcp_server.py` | MCP ASGI application, commonly `server.py` |
+| `src/dethrottled/mcp_adapter.py` | MCP ASGI application, shipped as `server.py` (the same tools run over stdio as `dethrottled mcp`) |
 | `adapters/rest_gateway.py` | REST ASGI application, commonly `public_gateway.py` |
 
 Set `MCP_BACKEND_URL` and MCP's `MCP_ALLOWED_HOSTS`. Set

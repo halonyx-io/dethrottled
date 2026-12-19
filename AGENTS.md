@@ -24,7 +24,7 @@ for sets the task; this file sets the house rules.
 | `src/dethrottled/dpr*.py`, `jobs.py` | Durable batch reads and fetch jobs |
 | `browser-search/service.py` | Browser worker: search, `/drive` actions, settling and read-session lifetimes |
 | `experiments/dnb/` | DNB: the production browser service (rendering, scope, delegation) |
-| `adapters/` | Authenticated MCP server (`mcp_server.py`) and REST gateway (`rest_gateway.py`, shipped as `public_gateway`). Both validate requests themselves, separately from the API's models |
+| `adapters/`, `src/dethrottled/mcp_adapter.py` | The MCP tools (`mcp_adapter.py`: Streamable HTTP with bearer auth in the adapters image, stdio as `dethrottled mcp`) and the REST gateway (`adapters/rest_gateway.py`, shipped as `public_gateway`). Both validate requests themselves, separately from the API's models |
 | `docker-compose*.yml` | The default stack and optional overlays |
 | `evaluations/` | Dated measurements, release gates and their fixtures |
 | `docs/` | Current guides, generated references and the documentation inventory |
@@ -140,12 +140,17 @@ Things that catch people out:
   nothing reads), when `/v2/status` drops a field a worker reports, or when a
   guide names a response field that no recorded response has. Fix the code or
   the doc; there is no list of exceptions. Before a release, rerun it with
-  `--candidate <version>` beside a running stack: it starts the built API and
-  adapter images, records every response shape (API, MCP, REST, rare states)
-  and removes them again.
+  `--candidate <version>` beside a running stack: it runs CI's image
+  self-checks offline (pinned dependencies, `pip check`, packaged docs), starts the built API
+  and adapter images, records every response shape (API, MCP, REST, rare
+  states) and removes them again. A new package dependency also needs its
+  closure pinned in `requirements/docker-py312.txt`, or the API image lacks it.
 - `check_docs.py` validates every `curl` body in the guides against the real
   request models, and requires the README's `This checkout is **X**` line to match
   the package version.
+- A new top-level Markdown file must be listed in the Dockerfile's two root
+  `COPY` lines, `.dockerignore`, `MANIFEST.in` and `setup.py`'s `FILES`;
+  `tests/test_root_docs_packaged.py` fails until it is.
 - The documentation inventory is generated from Git's tracked files. `git add` a
   new file, then run `python scripts/documentation_inventory.py` to regenerate it.
 - Generated references (`docs/HTTP-REFERENCE.md`, `docs/MCP-REFERENCE.md`) come

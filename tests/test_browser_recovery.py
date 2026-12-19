@@ -151,7 +151,7 @@ def test_every_browser_action_is_reachable_through_the_mcp_schema():
         if isinstance(n, ast.Compare) and isinstance(n.left, ast.Name)
         and n.left.id == 'action' and len(n.ops) == 1 and isinstance(n.ops[0], ast.Eq)
         and isinstance(n.comparators[0], ast.Constant)}
-    adapter = ast.parse((ROOT / 'adapters/mcp_server.py').read_text())
+    adapter = ast.parse((ROOT / 'src/dethrottled/mcp_adapter.py').read_text())
     action = next(n for cls in adapter.body if isinstance(cls, ast.ClassDef)
         for n in cls.body if isinstance(n, ast.AnnAssign)
         and isinstance(n.target, ast.Name) and n.target.id == 'action')

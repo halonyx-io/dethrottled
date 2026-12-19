@@ -173,6 +173,29 @@ def test_stats_reports_tier_budgets(client):
     assert "tier_budget_used" in body
 
 
+def test_stats_counts_requests_by_route_template_and_loads_nothing(client):
+    """1.11.4: usage counters for tuning. Templates only, never concrete paths."""
+    client.get("/health")
+    client.get("/health")
+    client.get("/documents/no-such-document")
+    body = client.get("/stats").json()
+    routes = body["usage"]["routes"]
+    assert routes["/health"]["requests"] >= 2
+    assert not any("no-such-document" in route for route in routes)
+    assert body["usage"]["in_flight"] >= 1          # this /stats request itself
+    assert set(body["models"]) == {"rerank", "minilm", "e5"}
+    assert all(isinstance(m["loaded"], bool) for m in body["models"].values())
+    assert "started" in body["corpus_indexing"]
+
+
+def test_stats_counts_client_and_server_errors(client):
+    before = client.get("/stats").json()["usage"]["routes"].get("/fetch", {})
+    client.post("/fetch", json={})                  # invalid body: a client error
+    after = client.get("/stats").json()["usage"]["routes"]["/fetch"]
+    assert after["requests"] == before.get("requests", 0) + 1
+    assert after["client_errors"] == before.get("client_errors", 0) + 1
+
+
 def test_capabilities_advertise_canonical_corpus_routes(client):
     endpoints = client.get('/v2/capabilities').json()['corpus']['endpoints']
     assert endpoints == {'search': '/corpus/search', 'stats': '/corpus/stats'}

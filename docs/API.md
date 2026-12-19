@@ -155,7 +155,7 @@ page before URL deduplication. Bing/Brave/Google are not automatic web supplemen
 Provider order is the baseline. `rank=true`/`ranking="bm25"` selects lexical ranking;
 `ranking="fusion"` combines source and lexical order. `prefer_domains`, `recency`
 and stored `corpus` candidates are explicit refinements. Neural `rerank=true`
-is rejected as a request flag. Compose enables the local Ettin reranker by default.
+is rejected as a request flag. The local Ettin reranker is an opt-in (`DETHROTTLED_RERANK=1`).
 Check `ranking.rerank` in capabilities and `neural_score` and the ranking trace
 in search responses. Provider ordering remains available on model failure.
 Optional keyed engines require explicit selection.
@@ -413,7 +413,16 @@ establish recovery. Worker liveness is reported separately;
 `/v2/status` probes configured workers and backfill; `/v2/capabilities` publishes
 formats, providers and the agent contract. `/stats` includes cache/tier health,
 renderer and headed admission, waymark and engine-policy counts. Domain names in
-`domain_health` are shown only to the local operator; adapter callers get counts. No single green health route proves web coverage.
+`domain_health` are shown only to the local operator; adapter callers get counts.
+Since 1.11.4 it also reports `usage` (requests in flight, and per route template
+the requests, `client_errors` and `server_errors` since start-up; never concrete
+paths, bodies or callers), `models` (whether the reranker and the MiniLM and E5
+embedding models are loaded in this process; reading it loads nothing) and
+`corpus_indexing` (pending and running index jobs and whether the indexer is
+alive, or `started: false` before the corpus is first used). Indexing runs in
+the background after reads, so CPU use can continue for a while after a
+response; `corpus_indexing` shows it. No single green health route proves web coverage.
+<!-- wire-fields stats: usage models corpus_indexing version uptime_seconds cache tiers -->
 Record request IDs, exact controls, timing and returned warnings for a failed task.
 
 [Documentation home](README.md) · [Agent guide](AGENT-UPGRADES.md) · [API](API.md) · [Evidence](EVIDENCE.md)

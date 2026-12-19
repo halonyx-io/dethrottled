@@ -160,12 +160,14 @@ def recommend(machine, usage, shared_host, profile):
     threads = max(value for value in (1, 2, 4) if value <= budget)
     half = max(1, cpus // 2)
     return {"concurrency": concurrency, "threads": threads, "rerank_threads": half,
-            "ocr_threads": min(8, half), "rerank": ram >= 6,
+            # Off: a blind test found it no better than provider order (1.11.4).
+            "ocr_threads": min(8, half), "rerank": False,
             "index": ram >= 6}
 
 
 def override(project, port, profile, concurrency, threads, rerank, index, gpu, *,
-             rerank_threads, ocr_threads=None, timezone="", lang="", network="native"):
+             rerank_threads, ocr_threads=None, timezone="", lang="", network="native",
+             shape=None, multilingual=None, tor=None):
     settings = {
         "DETHROTTLED_RENDER_CONCURRENCY": str(concurrency),
         "DETHROTTLED_RERANK": str(int(rerank)),
@@ -175,6 +177,11 @@ def override(project, port, profile, concurrency, threads, rerank, index, gpu, *
     }
     if ocr_threads is not None:
         settings["DETHROTTLED_OCR_THREADS"] = str(ocr_threads)
+    # 1.11.4: written only when chosen, so plans saved earlier still load unchanged.
+    if multilingual is not None:
+        settings["DETHROTTLED_MULTILINGUAL_CORPUS"] = str(int(multilingual))
+    if tor is not None:
+        settings["DETHROTTLED_TOR"] = str(int(tor))
     browser = {"environment": {"DETHROTTLED_RENDER_CONCURRENCY": str(concurrency),
                                "DETHROTTLED_BROWSER_GRAPHICS": "auto" if gpu else "mesa",
                                "DETHROTTLED_BROWSER_NETWORK": network}}
@@ -184,15 +191,20 @@ def override(project, port, profile, concurrency, threads, rerank, index, gpu, *
         browser["environment"]["DETHROTTLED_BROWSER_LANG"] = lang
     if gpu:
         browser.update(**gpu_devices(gpu))
-    return {
-        PLAN_KEY: {"version": 1, "project": project, "port": port, "profile": profile},
-        "services": {
-            "dethrottled": {"environment": settings},
-            "dnb": browser,
-            **{name: {"environment": {"OMP_NUM_THREADS": str(threads)}}
-               for name in ("media-worker", "docling-worker")},
-        },
+    meta = {"version": 1, "project": project, "port": port, "profile": profile}
+    if shape is not None:
+        meta["shape"] = shape
+    services = {
+        "dethrottled": {"environment": settings},
+        "dnb": browser,
+        **{name: {"environment": {"OMP_NUM_THREADS": str(threads)}}
+           for name in ("media-worker", "docling-worker")},
     }
+    if tor is False:
+        # Search over Tor is off, so its container is not started either. It is
+        # behind a profile rather than removed: `--profile tor` brings it back.
+        services["tor"] = {"profiles": ["tor"]}
+    return {PLAN_KEY: meta, "services": services}
 
 
 def load(path):
@@ -228,11 +240,21 @@ def load(path):
             or not 1 <= concurrency <= 2 or not 1 <= threads <= 8 or rerank_threads < 1
             or (ocr_threads is not None and not 1 <= ocr_threads <= 8)):
         raise ValueError("Guided Setup port, profile, concurrency or thread count is invalid.")
+    shape = meta.get("shape")
+    if shape not in {None, "light", "full"}:
+        raise ValueError("Guided Setup shape must be light or full.")
+    flags = {}
+    for key, name in (("DETHROTTLED_MULTILINGUAL_CORPUS", "multilingual"),
+                      ("DETHROTTLED_TOR", "tor")):
+        if key in api:
+            if api[key] not in {"0", "1"}:
+                raise ValueError(f"Guided Setup {key} must be 0 or 1.")
+            flags[name] = api[key] == "1"
     expected = override(meta["project"], port, profile, concurrency, threads,
                         api["DETHROTTLED_RERANK"] == "1",
                         api["DETHROTTLED_CORPUS_AUTOINDEX"] == "1", gpu,
                         rerank_threads=rerank_threads, ocr_threads=ocr_threads,
-                        timezone=timezone, lang=lang, network=network)
+                        timezone=timezone, lang=lang, network=network, shape=shape, **flags)
     if plan != expected:
         raise ValueError("Expected a Guided Setup override with matching service limits.")
     return expected
@@ -285,6 +307,14 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
     def pick(title, explanation, options, recommended):
         return choose(title, explanation, options, recommended, ask)
 
+    shape = pick("Light or full?",
+                 "Light runs search, page reads (browser included), documents, research and "
+                 "batch jobs, with no reranker, no background corpus indexing, no multilingual "
+                 "embeddings and no Tor search: the lowest idle memory. Full adds them. The API "
+                 "is the same either way; run setup again to switch, nothing is migrated.",
+                 {"light": "Light", "full": "Full"},
+                 previous.get("guided", {}).get(PLAN_KEY, {}).get("shape")
+                 or ("light" if (machine["docker_ram"] or 0) < 8 * GIB else "full"))
     usage = pick("How will you use Dethrottled?",
                  "More clients may benefit from parallel reads. Remote clients need authenticated "
                  "REST or MCP. This plan keeps the raw API on loopback.",
@@ -294,12 +324,15 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                 "Leave room for local models, other services or everyday desktop work.",
                 {"shared": "Yes, leave headroom", "dedicated": "Mostly dedicated to Dethrottled"},
                 "shared")
-    profile = pick("Which readers do you need?",
-                   "All profiles include web, browser, and the standard document reader. "
-                   "Advanced layout and speech may download model weights on first use.",
-                   {"default": "Default", "media": "Add speech transcription",
-                    "layout": "Add advanced PDF layout", "full": "Add both"},
-                   args.profile or previous.get("profile", "default"))
+    if shape == "light":
+        profile = "default"
+    else:
+        profile = pick("Which readers do you need?",
+                       "All profiles include web, browser, and the standard document reader. "
+                       "Advanced layout and speech may download model weights on first use.",
+                       {"default": "Default", "media": "Add speech transcription",
+                        "layout": "Add advanced PDF layout", "full": "Add both"},
+                       args.profile or previous.get("profile", "default"))
     disk = machine["disk_free"]
     estimate = DISK_GIB[profile]
     print(f"Allow roughly {estimate} GiB free for a fresh {profile} build. "
@@ -317,9 +350,13 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                    "Fewer threads leave CPU for other requests.",
                    {1: "One thread", 2: "Two threads", 4: "Four threads", 8: "Eight threads"},
                    advice["threads"])
-    rerank = pick("Use the local search reranker?",
-                  "Ettin improves candidate ordering when it loads and adds local inference work.",
-                  {True: "Enable Ettin", False: "Use provider ranking"}, advice["rerank"])
+    light = shape == "light"
+    rerank = False if light else pick(
+        "Use the local search reranker?",
+        "Ettin reorders search results two and three and adds local inference work and "
+        "about 290 MB of memory. In a blind test it picked the better page no more often "
+        "than the provider's own order did (evaluations/rerank-shortlist).",
+        {True: "Enable Ettin", False: "Use provider ranking"}, advice["rerank"])
     rerank_threads = advice["rerank_threads"]
     if rerank:
         options = {n: f"{n} threads" for n in sorted({1, 2, 4, 8, rerank_threads})
@@ -332,10 +369,20 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                        "Docling keeps its own worker budget.",
                        {n: f"{n} threads" for n in sorted({1, 2, 4, 8, advice["ocr_threads"]})
                         if n <= (machine["cpus"] or 1)}, advice["ocr_threads"])
-    index = pick("Automatically add eligible public reads to the corpus?",
-                 "This adds background indexing. Turning it off preserves the existing corpus "
-                 "and its normal retention policy.",
-                 {True: "Index eligible reads", False: "Pause automatic indexing"}, advice["index"])
+    index = False if light else pick(
+        "Automatically add eligible public reads to the corpus?",
+        "This adds background indexing after reads. Turning it off preserves the existing "
+        "corpus and its normal retention policy.",
+        {True: "Index eligible reads", False: "Pause automatic indexing"}, advice["index"])
+    multilingual = False if light else pick(
+        "Index the corpus with multilingual E5 as well as English MiniLM?",
+        "E5 found far more answers in testing, across languages too (evaluations/corpus-v2). "
+        "It roughly triples indexing work and adds a 465 MB model.",
+        {True: "MiniLM and E5", False: "MiniLM only"}, True)
+    tor = False if light else pick(
+        "Keep search over Tor as a last fallback?",
+        "It is used only when every direct search route fails; its container idles at about "
+        "50 MB.", {True: "Keep the Tor fallback", False: "No Tor"}, True)
     gpu = next((node for node in machine["gpu_nodes"] if node["accessible"]), None)
     if gpu and pick("Use the GPU for the browser?",
                     "Chrome reports the real GPU instead of a software renderer and used about a "
@@ -367,7 +414,8 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                     port = int(value)
     plan = override(args.project, port, profile, concurrency, threads, rerank, index, gpu,
                     rerank_threads=rerank_threads, ocr_threads=ocr_threads,
-                    network=network, **identity)
+                    network=network, shape=shape, multilingual=multilingual, tor=tor,
+                    **identity)
     if previous.get("guided"):
         print("\nCurrent saved settings:")
         print(json.dumps(previous["guided"], indent=2))

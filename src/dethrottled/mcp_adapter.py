@@ -15,25 +15,46 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
-from dethrottled_access import (
-    CALLER_AUTHORIZATION,
-    CLAIMS,
-    REQUEST_ID,
-    AccessMiddleware,
-    VersionHeaderMiddleware,
-    automatic_session,
-    require_scope,
-)
-from dethrottled_version import __version__ as ADAPTER_VERSION
-from dethrottled_workflow import INSTRUCTIONS as AGENT_WORKFLOW
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import JSONResponse
 
+# One tool surface, two transports. The adapters image runs this file as
+# server.py beside flat copies of access, workflow and the version (Streamable
+# HTTP, bearer auth); the PyPI package runs it as `dethrottled mcp` (stdio,
+# mcp_stdio.py). Same tools, same checks, so the two cannot drift.
+try:
+    from dethrottled_access import (
+        CALLER_AUTHORIZATION,
+        CLAIMS,
+        REQUEST_ID,
+        AccessMiddleware,
+        VersionHeaderMiddleware,
+        automatic_session,
+        require_scope,
+    )
+    from dethrottled_version import __version__ as ADAPTER_VERSION
+    from dethrottled_workflow import INSTRUCTIONS as AGENT_WORKFLOW
+except ModuleNotFoundError:
+    from dethrottled import __version__ as ADAPTER_VERSION
+    from dethrottled.access import (
+        CALLER_AUTHORIZATION,
+        CLAIMS,
+        REQUEST_ID,
+        AccessMiddleware,
+        VersionHeaderMiddleware,
+        automatic_session,
+        require_scope,
+    )
+    from dethrottled.workflow import INSTRUCTIONS as AGENT_WORKFLOW
+
 # Keep the default backend local; Compose supplies its private service address.
 MCP_BACKEND_URL = os.getenv("MCP_BACKEND_URL", "http://127.0.0.1:8787").rstrip("/")
+# Set only by `dethrottled mcp` pointed at a REST gateway: the gateway checks the
+# bearer and overrides the namespace and public-only flags with its own.
+MCP_BACKEND_TOKEN = os.getenv("MCP_BACKEND_TOKEN", "")
 KEYS_PATH = Path(os.getenv("MCP_KEYS_PATH", "/etc/dethrottled-mcp/keys.json"))
 REQUEST_TIMEOUT = float(os.getenv("MCP_REQUEST_TIMEOUT", "90"))
 MAX_URLS = int(os.getenv("MCP_MAX_URLS", "10"))
@@ -248,6 +269,15 @@ def _private_session_id(namespace: str, session: str) -> str:
     return f"{prefix}{namespace[:12]}-{digest}"
 
 
+def _backend_headers():
+    headers = {"X-Request-ID": REQUEST_ID.get(),
+               "X-Dethrottled-Caller-Authorization": CALLER_AUTHORIZATION.get()}
+    if MCP_BACKEND_TOKEN:
+        headers["Authorization"] = "Bearer " + MCP_BACKEND_TOKEN
+        headers["User-Agent"] = f"dethrottled-mcp/{ADAPTER_VERSION}"
+    return headers
+
+
 def _backend_result(response):
     if response.status_code == 422:
         detail = response.json().get("detail", [])
@@ -270,8 +300,7 @@ async def _backend_get(path: str, params: dict[str, Any] | None = None) -> Any:
     require_scope("corpus" if path.startswith("/corpus/") else "web")
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
         response = await client.get(f"{MCP_BACKEND_URL}{path}", params=params,
-                                    headers={"X-Request-ID": REQUEST_ID.get(),
-                          "X-Dethrottled-Caller-Authorization": CALLER_AUTHORIZATION.get()})
+                                    headers=_backend_headers())
         return _backend_result(response)
 
 
@@ -297,8 +326,7 @@ async def _backend_post(
         timeout=timeout or REQUEST_TIMEOUT, trust_env=False
     ) as client:
         response = await client.post(f"{MCP_BACKEND_URL}{path}", json=payload,
-                                     headers={"X-Request-ID": REQUEST_ID.get(),
-                          "X-Dethrottled-Caller-Authorization": CALLER_AUTHORIZATION.get()})
+                                     headers=_backend_headers())
         return _backend_result(response)
 
 
@@ -420,7 +448,7 @@ async def skill_resource() -> str:
     """The skill as the backend serves it (GET /skill), so it matches the build."""
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
         response = await client.get(f"{MCP_BACKEND_URL}/skill",
-                                    headers={"X-Request-ID": REQUEST_ID.get()})
+                                    headers=_backend_headers())
         response.raise_for_status()
         return response.text
 
@@ -432,7 +460,7 @@ async def changelog_resource() -> str:
     """The running build's changelog, so a client sees what changed, not just a hash."""
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, trust_env=False) as client:
         response = await client.get(f"{MCP_BACKEND_URL}/v2/changelog",
-                                    headers={"X-Request-ID": REQUEST_ID.get()})
+                                    headers=_backend_headers())
         response.raise_for_status()
         return response.text
 

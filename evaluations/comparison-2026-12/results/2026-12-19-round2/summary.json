@@ -1,0 +1,35 @@
+{
+ "by_tool": {
+  "playwright_mcp": {
+   "correct": 2,
+   "false_ok": 3
+  },
+  "crawl4ai": {
+   "correct": 3,
+   "honest_fail": 2
+  },
+  "jina": {
+   "correct": 3,
+   "false_ok": 2
+  },
+  "dethrottled": {
+   "correct": 4,
+   "honest_fail": 1
+  }
+ },
+ "versions": {
+  "dethrottled": "1.11.3",
+  "crawl4ai": "0.9.6",
+  "playwright_mcp": "0.0.88",
+  "playwright_mcp_image": "mcr.microsoft.com/playwright/mcp@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3",
+  "jina": "hosted r.jina.ai, keyless tier (no version exposed)"
+ },
+ "pages": [
+  "js-rendered",
+  "pdf",
+  "long-docs",
+  "datacenter-blocking",
+  "bot-challenge"
+ ],
+ "recorded_at": "2026-12-19T06:47:56Z"
+}

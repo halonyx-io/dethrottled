@@ -4,8 +4,9 @@
 
 The number lives in src/dethrottled/__init__.py; these restate it and must
 agree (tests/test_review_fixes.py and scripts/check_docs.py fail when one does
-not): pyproject.toml, the README's "This checkout is" line, and every
-`${DETHROTTLED_VERSION:-X}` image default in the compose files.
+not): pyproject.toml, the README's "This checkout is" line, every
+`${DETHROTTLED_VERSION:-X}` image default in the compose files, and the server
+and package versions in server.json (the MCP registry entry).
 
 It does not write release notes. Add the release to src/dethrottled/changelog.py
 (tests/test_changelog.py requires an entry for the new version), then run
@@ -41,6 +42,8 @@ def main(argv):
         "README.md": replace(ROOT / "README.md", r"This checkout is \*\*[^*]+\*\*",
                              f"This checkout is **{version}**", 1),
     }
+    changed["server.json"] = replace(ROOT / "server.json", r'^(\s*)"version": "[^"]+"',
+                                     r'\1"version": "%s"' % version, 2)
     for path in sorted(ROOT.glob("docker-compose*.yml")):
         text = path.read_text(encoding="utf-8")
         if "${DETHROTTLED_VERSION:-" in text:

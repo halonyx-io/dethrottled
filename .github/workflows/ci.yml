@@ -232,6 +232,9 @@ jobs:
           "$cli" stack up --project dethrottled-wheel-ci --port 19088 --timeout 180
           "$cli" stack status --project dethrottled-wheel-ci > /tmp/release-gates/wheel-stack.json
           python3 -c 'import json; r=json.load(open("/tmp/release-gates/wheel-stack.json")); assert r["ready"] and r["services"]["dnb"]["state"] == "ready"'
+          # The installed wheel's `dethrottled mcp`, driven by a real MCP client.
+          PATH=/tmp/dethrottled-wheel/bin:$PATH /tmp/dethrottled-wheel/bin/python \
+            "$GITHUB_WORKSPACE/scripts/verify_mcp_stdio.py" http://127.0.0.1:19088
       - name: Preserve release gate observations and negative results
         if: always()
         uses: actions/upload-artifact@v4

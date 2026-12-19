@@ -96,6 +96,15 @@ def check_versions() -> list[str]:
         for found in re.findall(r"\$\{DETHROTTLED_VERSION:-([^}]+)\}", path.read_text()):
             if found != version:
                 problems.append(f"{path.name}: image default {found}, not {version}")
+    registry = json.loads((ROOT / "server.json").read_text())
+    for where, found in [("version", registry.get("version"))] + [
+            (f"packages[{i}].version", p.get("version"))
+            for i, p in enumerate(registry.get("packages", []))]:
+        if found != version:
+            problems.append(f"server.json {where} is {found}, not {version}")
+    if f"mcp-name: {registry.get('name')}" not in (ROOT / "README.md").read_text():
+        problems.append(f"README.md lacks 'mcp-name: {registry.get('name')}', which the "
+                        "MCP registry needs to verify the PyPI package")
     if not RELEASES or RELEASES[0]["version"] != version:
         problems.append(f"src/dethrottled/changelog.py: newest release is not {version}")
     if f"## {version} (" not in (ROOT / "docs/CHANGELOG.md").read_text():
@@ -262,6 +271,7 @@ CALLS = [
     ("capabilities", "GET", "/v2/capabilities", None),
     ("changelog", "GET", "/v2/changelog?since=1.9.8", None),
     ("corpus_stats", "GET", "/corpus/stats", None),
+    ("stats", "GET", "/stats", None),
     ("search", "POST", "/v2/search", {"query": "python dataclasses tutorial", "limit": 10}),
     ("search_news", "POST", "/v2/search", {"query": "technology", "profile": "news",
                                            "limit": 5}),
@@ -435,6 +445,30 @@ def record_adapters(mcp: str, rest: str, token: str) -> dict:
     return responses
 
 
+def check_images(version: str) -> list[str]:
+    """Run, offline, the same self-checks CI runs on the built images: the API
+    image's own verifier (pins, `pip check`, models, readers), its packaged
+    documentation checks, and `pip check` in the adapters image. A candidate
+    that passes everything else can still ship an image that fails these."""
+    problems = []
+    api = f"dethrottled-api:{version}"
+    for image, command in ((api, ["python", "/app/verify_image.py"]),
+                           (api, ["python", "/app/scripts/docs_reference.py", "--check"]),
+                           (api, ["python", "/app/scripts/check_docs.py"]),
+                           (f"dethrottled-adapters:{version}", ["python", "-m", "pip", "check"])):
+        result = subprocess.run(["docker", "run", "--rm", "--network", "none",
+                                 "--entrypoint", command[0], image, *command[1:]],
+                                capture_output=True, text=True)
+        print(f"image check {image} {command[-1]}: exit {result.returncode}", file=sys.stderr)
+        if result.returncode:
+            lines = [line.strip() for line in (result.stdout + result.stderr).splitlines()
+                     if any(word in line for word in ("FAIL", "requires", "has requirement",
+                                                      "missing", "Error"))]
+            problems.append(f"{image} fails {' '.join(command[1:])}: "
+                            + ("; ".join(lines[:5]) or f"exit {result.returncode}"))
+    return problems
+
+
 def run_candidate(version: str, network: str, env_from: str, project: str) -> dict:
     """Start the built candidate beside a running stack's workers, record every
     shape through the API, MCP and REST, and remove everything it started."""
@@ -510,7 +544,8 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
         responses["corpus_search"] = sorted(shape(found))
         print(f"recorded corpus_search: {len(responses['corpus_search'])} paths",
               file=sys.stderr)
-        return {"api": api, "responses": responses, "problems": check_live(api)}
+        return {"api": api, "responses": responses,
+                "problems": check_images(version) + check_live(api)}
     finally:
         for name in names:
             run("rm", "-f", name, check=False)

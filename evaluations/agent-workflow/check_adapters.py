@@ -6,7 +6,16 @@ import sys
 from pathlib import Path
 
 repo = Path(__file__).resolve().parents[2]
-sys.path.insert(0, "/opt/dethrottled-access")
+# The adapters image installs access, workflow and the version as flat modules;
+# here they come from the checkout itself, never from a copy on the host.
+sys.path.insert(0, str(repo / "src"))
+import dethrottled  # noqa: E402
+import dethrottled.access  # noqa: E402
+import dethrottled.workflow  # noqa: E402
+
+sys.modules.setdefault("dethrottled_access", dethrottled.access)
+sys.modules.setdefault("dethrottled_workflow", dethrottled.workflow)
+sys.modules.setdefault("dethrottled_version", dethrottled)
 
 
 def load(name, path):
@@ -17,7 +26,7 @@ def load(name, path):
     return module
 
 
-m = load("eval_mcp_adapter", repo / "adapters/mcp_server.py")
+m = load("eval_mcp_adapter", repo / "src/dethrottled/mcp_adapter.py")
 r = load("eval_rest_adapter", repo / "adapters/rest_gateway.py")
 for module, url_attr, host_attr in [
     (m, "_public_url", "_public_hostname"),

@@ -12,9 +12,12 @@ DNB handles browser discovery, JavaScript rendering and interaction. Optional pr
 Authenticated remote adapters are a separate overlay. The API image already contains native readers, Tesseract and
 corpus weights; a source install requires explicit dependencies and setup.
 
-Ettin is enabled by default in both Compose installation paths. Set
-`DETHROTTLED_RERANK=0` to opt out before starting either stack. The API seeds its
-project cache on first startup. Search retains its prior
+Ettin is off by default (since 1.11.4). In a blind test on 60 fresh queries it
+picked the better of results two and three no more often than the search
+provider's own order did, while costing about 290 MB of memory
+([measured](../evaluations/rerank-shortlist/README.md)). Set `DETHROTTLED_RERANK=1`
+before starting either stack to use it; the API then seeds its project cache on
+first startup. Search retains its prior
 ordering if the model is unavailable or cannot score the full batch. The
 `ranking` trace records `neural_rerank_unavailable` or `neural_rerank_fallback`.
 By default the first-stage winner keeps its slot and Ettin orders positions
@@ -51,7 +54,7 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_BIND`, `DETHROTTLED_PORT` | `127.0.0.1`, `8787` | Host API publication |
 | `DETHROTTLED_CHAIN_PATIENCE` | `20` | Seconds a search waits on the web chain (DDG Lite, the index doors, the browser, the onion doors, Google) once another engine has rows. Past it the search returns what it has, and says so: the `web` entry in `attempts` has `status: capped` with `capped_after_seconds`, and `discovery.providers.web.status` is `capped`; the chain finishes in the background and caches what it finds. With nothing else answered, and always for profile `thorough`, the chain is waited for in full. `0` always waits |
 | `DETHROTTLED_CHEAP_DISCOVERY` | `1` in Compose | Static DDG Lite probe before browser fallback; standalone default 0 |
-| `DETHROTTLED_LAYOUT_WARM_SECONDS` | `600` | Layout worker: seconds a loaded docling child waits for the next PDF after a conversion. It holds about 620 MB of process memory while it waits and saves about 6 s of imports and model loading on each conversion it serves; the first PDF after a quiet spell starts cold. Each child still converts one document and exits. `0` starts every conversion cold ([measured](../evaluations/layout-prewarm/README.md)). `/v2/status` shows it working: `workers.layout.metrics.spare` is `standby` while a child waits (`none` otherwise), with `warm_starts`, `cold_starts`, `spares_expired` and `warm_seconds` beside it |
+| `DETHROTTLED_LAYOUT_WARM_SECONDS` | `180` | Layout worker: seconds a loaded docling child waits for the next PDF after a conversion (600 until 1.11.4; a home deployment held a spare for 10 minutes after each lone PDF and never used one in 12 hours, while PDFs read together arrive seconds apart). It holds about 620 MB of process memory while it waits and saves about 6 s of imports and model loading on each conversion it serves; the first PDF after a quiet spell starts cold. Each child still converts one document and exits. `0` starts every conversion cold ([measured](../evaluations/layout-prewarm/README.md)). `/v2/status` shows it working: `workers.layout.metrics.spare` is `standby` while a child waits (`none` otherwise), with `warm_starts`, `cold_starts`, `spares_expired` and `warm_seconds` beside it |
 | `DETHROTTLED_INDEX_DOORS` | `yahoo,bing` | Result pages read directly, in order, when DDG Lite refuses or answers thinly; each is paced and rested on its own for half an hour after a refusal or decoy page. Empty turns them off |
 | `DETHROTTLED_TOR` | `1` | Search over Tor: DuckDuckGo's onion service, then Brave's, asked only when every door from this server's address has refused. `0` switches it off in the API and stops the `tor` container from connecting to Tor at all. Also honoured by `dethrottled stack up` |
 | `DETHROTTLED_TOR_SOCKS`, `DETHROTTLED_TOR_CONTROL` | `tor:9050`, `/run/tor-control/control` in Compose | Where the API reaches the `tor` service; unset outside Compose, which leaves the door `not_configured` |
@@ -122,9 +125,10 @@ through a local override:
 | `DETHROTTLED_CACHE_MAINTENANCE_EVERY` | `200` | API: writes between expiry/size maintenance runs; `0` disables automatic runs |
 | `DETHROTTLED_BROWSER_IDLE_SECONDS` | `900` | browser worker: close the separate render browser after this many idle seconds; `0` keeps it warm. A cold start adds about 2 s to the next rendered read; keeping it open costs about 300-500 MB |
 | `DETHROTTLED_MEMORY_PRESSURE` | `1` | browser worker: ask Chrome to release caches after crawl/drive; `0` disables |
-| `MCP_TOOL_PROFILE` | `full` | MCP adapter: `core` exposes six high-use tools; `full` exposes all 20 |
+| `MCP_TOOL_PROFILE` | `full` | MCP adapter: `core` exposes six high-use tools; `full` exposes all 21 (`dethrottled mcp --tools`) |
+| `MCP_BACKEND_TOKEN` | unset | Set by `dethrottled mcp` from `DETHROTTLED_TOKEN`: the bearer it sends to a REST gateway |
 | `DETHROTTLED_SEARCH_FANOUT` | `0` | API: one extra intent-aware query variant; extra upstream requests |
-| `DETHROTTLED_RERANK` | `1` in Compose, `0` in standalone Python | API: use the local Ettin 68M fp32 ONNX reranker when `DETHROTTLED_RERANK_MODEL` is set |
+| `DETHROTTLED_RERANK` | `0` (Compose `1` until 1.11.4) | API: use the local Ettin 68M fp32 ONNX reranker when `DETHROTTLED_RERANK_MODEL` is set |
 | `DETHROTTLED_RERANK_MODEL` | empty | Directory produced by `scripts/fetch-rerank-model.sh`: Ettin 68M fp32 `model.onnx`, `tokenizer.json`, `config.json` and the `2_Dense`/`3_LayerNorm`/`4_Dense` modules |
 | `DETHROTTLED_RERANK_MAX_TOKENS` | `512` | Tokenizer truncation length, clamped to the model maximum |
 | `DETHROTTLED_RERANK_TEXT_CHARS` | `3000` | Characters of labelled title, URL and snippet or passage before token truncation |
@@ -158,7 +162,7 @@ Source installs do not discover network services unless explicitly enabled.
 | Worker | Defaults and prerequisites |
 |---|---|
 | Media | Faster-Whisper `small`, CPU int8, 3 GiB container cap, one active conversion, 50 MiB input, 30 minutes audio, 570-second supervisor deadline; cached weights in media-models |
-| Layout | Docling 2.145.0/CPU PyTorch, 8 GiB/four CPUs, one active conversion, 50 MiB, up to 100 selected pages, 180-second deadline; layout-models volume; a pre-loaded child waits 10 minutes after each conversion (`DETHROTTLED_LAYOUT_WARM_SECONDS`) |
+| Layout | Docling 2.145.0/CPU PyTorch, 8 GiB/four CPUs, one active conversion, 50 MiB, up to 100 selected pages, 180-second deadline; layout-models volume; a pre-loaded child waits 3 minutes after each conversion (`DETHROTTLED_LAYOUT_WARM_SECONDS`) |
 | Formats | Tika 3.3.3 for MSG/XLSB only, 2 GiB/two CPUs, 1 GiB Java heap, 50 MiB, one conversion, 60-second deadline |
 
 Media/layout can need an initial model download. Their `/ready` and `/metrics`
@@ -200,7 +204,7 @@ mapped. Change them against recorded coverage and failure cases, not just latenc
 | `DETHROTTLED_BROWSER_RECOVERY` | `auto` | Browser worker: observed host-scoped navigation recipes and bounded readiness; `off` disables them. Forwarded by base Compose. |
 | `DETHROTTLED_THIN_CHARS` | `600` | HTML threshold; structured short documents differ |
 | `DETHROTTLED_SHELL_MAX_TEXT`, `DETHROTTLED_SHELL_HTML_RATIO` | `2048`, `20` | A direct/TLS HTML read with less text than this and at least this many HTML bytes per text character is an application shell: it is kept only as a fallback and rendering tiers are tried |
-| `DETHROTTLED_PAGE_BUDGET`, `DETHROTTLED_PAGE_BUDGET_BULK` | `60`, `25` seconds | Soft ladder budgets; a known recovery case can receive a bounded headed attempt afterward |
+| `DETHROTTLED_PAGE_BUDGET`, `DETHROTTLED_PAGE_BUDGET_BULK` | `60`, `25` seconds | Ladder budgets for one read and for each read of a search-and-fetch or research. Checked before each step, and during a direct or TLS download: past the budget a download continues only while it is on course to finish within twice the budget (judged from its length and rate), otherwise it stops with `failure_kind: timeout` (`download_timeout` in the attempt). A known recovery case can receive a bounded headed attempt afterward |
 | `DETHROTTLED_CONNECT_TIMEOUT` | `2` seconds | Direct/TLS connection establishment per attempt/address; does not shorten direct response reads. Resolver time and multiple addresses can exceed this; workers retain their own deadlines. |
 | `DETHROTTLED_TLS_TIMEOUT` | `8` seconds | TLS streaming low-speed allowance; its connect allowance is bounded by `DETHROTTLED_CONNECT_TIMEOUT`. |
 | `DETHROTTLED_RENDER_TIMEOUT`, `DETHROTTLED_RENDER_PAGE_MS` | `25` seconds, `20000` ms | Renderer transport/browser timing |
@@ -287,7 +291,7 @@ change that adds a setting without a row here.
 | `DETHROTTLED_ADMISSION_DB` | `/var/lib/dethrottled-access/admission.sqlite` | Adapters: the shared admission state |
 | `DETHROTTLED_CLIENT_CONCURRENCY`, `DETHROTTLED_GLOBAL_CONCURRENCY`, `DETHROTTLED_REQUESTS_PER_MINUTE` | `3`, `8`, `120` | Adapters: calls at once per client and in total, and calls a minute per client |
 | `DETHROTTLED_MCP_PORT`, `DETHROTTLED_REST_PORT` | `18184`, `18186` | Adapters overlay: loopback host ports |
-| `DETHROTTLED_URL`, `DETHROTTLED_TOKEN` | `http://127.0.0.1:8787`, unset | DPR command line: the server and an optional bearer token |
+| `DETHROTTLED_URL`, `DETHROTTLED_TOKEN` | `http://127.0.0.1:8787`, unset | DPR command line and `dethrottled mcp`: the server and an optional bearer token (sent only over HTTPS or to this machine) |
 
 ### Reading
 

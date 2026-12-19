@@ -79,7 +79,7 @@ inspection. A wrapper that exposes only flat text can hide document continuation
 and recovery even when the server supports them.
 
 Use canonical parameter names: `categories`, not `category`, and
-`format="html"`/`format="links"`, not MCP `raw`/`links` aliases. All 20 tools
+`format="html"`/`format="links"`, not MCP `raw`/`links` aliases. All 21 tools
 reject unexpected fields. A client that discards a field before transmission
 remains outside server-side validation. [MCP reference](MCP-REFERENCE.md) lists
 source-derived tool parameters; the connected server's schemas are authoritative.

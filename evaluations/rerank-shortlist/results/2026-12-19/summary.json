@@ -1,0 +1,19 @@
+{
+ "queries": 60,
+ "with_three_rows": 60,
+ "agree": 32,
+ "disagree": 28,
+ "judged": 28,
+ "ettin_wins": 13,
+ "provider_wins": 11,
+ "ties": 4,
+ "ettin_only_readable": 0,
+ "provider_only_readable": 0,
+ "neither_readable": 0,
+ "net_ettin_minus_provider_ci95": [
+  -0.286,
+  0.429
+ ],
+ "judge": "deepseek-v4.1-flash:cloud",
+ "version": "1.11.3"
+}

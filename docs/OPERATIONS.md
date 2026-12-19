@@ -71,8 +71,10 @@ current guides while leaving dated test records intact. Build the candidate
 API and adapter images (`docker compose -f docker-compose.yml -f
 docker-compose.agents.yml build dethrottled mcp` with `DETHROTTLED_VERSION` set
 to the new version) and run `python scripts/release_audit.py --candidate
-<version>` beside the running stack. It starts the candidate API, MCP and REST
-next to the stack's workers, checks the version and workers, records the real
+<version>` beside the running stack. It first runs, offline, the same image
+self-checks CI runs (the API image's `verify_image.py`, including `pip check`,
+its packaged-documentation checks, and `pip check` in the adapters image), then starts the candidate API, MCP and
+REST next to the stack's workers, checks the version and workers, records the real
 response shapes (API, MCP, REST, and rare states such as a capped chain through
 the real routes with only the network stubbed) into
 `tests/fixtures/wire-shapes.json`, removes what it started, and fails on any
@@ -227,6 +229,16 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.11.4, rebuild the API and adapter images; keep all volumes. The local Ettin
+reranker is now off by default: a deployment that sets `DETHROTTLED_RERANK=1`
+keeps it, and one that relied on the Compose default loses it (about 290 MB less
+memory; set `DETHROTTLED_RERANK=1` to keep it). The layout worker's warm window
+defaults to 180 s (`DETHROTTLED_LAYOUT_WARM_SECONDS=600` for the old one). A slow
+download now stops at about the page budget with `failure_kind: timeout`. The
+adapters image copies `src/dethrottled/mcp_adapter.py` (it was
+`adapters/mcp_server.py`); a host-managed adapter must install that file as
+`server.py`. `/stats` adds `usage`, `models` and `corpus_indexing`.
 
 For 1.11.3, rebuild the API image; keep all volumes. `/v2/status` now shows
 the layout worker's warm window and the browser worker's service name and
@@ -548,7 +560,7 @@ results; distinguish missing source evidence from a transport or limiter failure
 
 ## Tor search door
 
-The `tor` service is a Tor client (Alpine's C `tor`, about 30 MB of memory) for
+The `tor` service is a Tor client (Alpine's C `tor`, about 50 MB of memory) for
 one job: searching from other addresses when DuckDuckGo, Yahoo, Bing and the
 browser's DuckDuckGo race have all refused this server's address. It asks two
 onion services in turn, within one deadline:

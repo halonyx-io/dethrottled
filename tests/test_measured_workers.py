@@ -483,3 +483,12 @@ def test_warm_seconds_zero_keeps_no_spare(runtime, tmp_path, monkeypatch):
     assert asyncio.run(run())["body"] == "cold"
     assert runner.spare is None and runner.counts["cold_starts"] == 1
     assert runner.metrics()["warm_seconds"] == 0
+
+
+def test_warm_window_defaults_to_three_minutes(runtime, monkeypatch):
+    """1.11.4: 180 s (was 600). PDFs read together arrive seconds apart; a lone
+    PDF no longer holds a ~620 MB spare for ten minutes."""
+    monkeypatch.delenv("WORKER_WARM_SECONDS", raising=False)
+    assert runtime._warm_seconds() == 180.0
+    monkeypatch.setenv("WORKER_WARM_SECONDS", "not-a-number")
+    assert runtime._warm_seconds() == 180.0

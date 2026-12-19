@@ -9,6 +9,9 @@ def main():
     if sys.argv[1:2] == ['routes']:
         from .routes_cli import main as routes_main
         raise SystemExit(routes_main(sys.argv[2:]))
+    if sys.argv[1:2] == ['mcp']:
+        from .mcp_stdio import main as mcp_main
+        raise SystemExit(mcp_main(sys.argv[2:]))
     if sys.argv[1:2] == ['dpr']:
         from .dpr_cli import main as dpr_main
         raise SystemExit(dpr_main(sys.argv[2:]))

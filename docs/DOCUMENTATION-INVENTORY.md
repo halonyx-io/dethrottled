@@ -9,15 +9,15 @@ must be classified; unknown paths fail generation/checking.
 
 | Lifecycle | Files |
 |---|---:|
-| current-guide | 29 |
+| current-guide | 31 |
 | dependency-input | 4 |
 | generated | 5 |
-| harness-guide | 21 |
-| historical-evidence | 221 |
+| harness-guide | 24 |
+| historical-evidence | 222 |
 | planned-work | 3 |
-| source-contract | 182 |
+| source-contract | 184 |
 | third-party-notice | 4 |
-| visual | 6 |
+| visual | 7 |
 
 ## current-guide
 
@@ -28,6 +28,8 @@ Change author: reconcile current behaviour, examples and navigation.
 | [.github/pull_request_template.md](https://github.com/halonyx-io/dethrottled/blob/main/.github/pull_request_template.md) |
 | [AGENTS.md](../AGENTS.md) |
 | [README.md](../README.md) |
+| [ROADMAP.md](../ROADMAP.md) |
+| [SECURITY.md](../SECURITY.md) |
 | [SKILL-dethrottled.md](../SKILL-dethrottled.md) |
 | [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) |
 | [docs/ADBLOCK.md](ADBLOCK.md) |
@@ -88,18 +90,21 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | [evaluations/agent-search/README.md](../evaluations/agent-search/README.md) |
 | [evaluations/agent-workflow/README.md](../evaluations/agent-workflow/README.md) |
 | [evaluations/compact-discovery/README.md](../evaluations/compact-discovery/README.md) |
+| [evaluations/comparison-2026-12/README.md](../evaluations/comparison-2026-12/README.md) |
 | [evaluations/content-validity/README.md](../evaluations/content-validity/README.md) |
 | [evaluations/corpus-lifetimes/README.md](../evaluations/corpus-lifetimes/README.md) |
 | [evaluations/corpus-v2/README.md](../evaluations/corpus-v2/README.md) |
 | [evaluations/ddg-recovery/README.md](../evaluations/ddg-recovery/README.md) |
 | [evaluations/dependable/README.md](../evaluations/dependable/README.md) |
 | [evaluations/drive-recovery/README.md](../evaluations/drive-recovery/README.md) |
+| [evaluations/efficiency/README.md](../evaluations/efficiency/README.md) |
 | [evaluations/fetch-edge-cases/README.md](../evaluations/fetch-edge-cases/README.md) |
 | [evaluations/install-showcase/README.md](../evaluations/install-showcase/README.md) |
 | [evaluations/layout-prewarm/README.md](../evaluations/layout-prewarm/README.md) |
 | [evaluations/post160-review/README.md](../evaluations/post160-review/README.md) |
 | [evaluations/read-loop/README.md](../evaluations/read-loop/README.md) |
 | [evaluations/release/README.md](../evaluations/release/README.md) |
+| [evaluations/rerank-shortlist/README.md](../evaluations/rerank-shortlist/README.md) |
 | [evaluations/retrieval-metadata/README.md](../evaluations/retrieval-metadata/README.md) |
 | [evaluations/retrieval-review/README.md](../evaluations/retrieval-review/README.md) |
 | [evaluations/scoped-retrieval/README.md](../evaluations/scoped-retrieval/README.md) |
@@ -134,6 +139,7 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/ddg-recovery/results/2026-11-06/REPORT.md](../evaluations/ddg-recovery/results/2026-11-06/REPORT.md) |
 | [evaluations/dependable/results/2026-11-01/REPORT.md](../evaluations/dependable/results/2026-11-01/REPORT.md) |
 | [evaluations/drive-recovery/results/2026-11-02/REPORT.md](../evaluations/drive-recovery/results/2026-11-02/REPORT.md) |
+| [evaluations/efficiency/results/2026-12-19/REPORT.md](../evaluations/efficiency/results/2026-12-19/REPORT.md) |
 | [evaluations/fetch-edge-cases/results/2026-11-06/REPORT.md](../evaluations/fetch-edge-cases/results/2026-11-06/REPORT.md) |
 | [evaluations/install-showcase/results/2026-11-04/ISSUES.md](../evaluations/install-showcase/results/2026-11-04/ISSUES.md) |
 | [evaluations/install-showcase/results/2026-11-04/PUBLICATION.md](../evaluations/install-showcase/results/2026-11-04/PUBLICATION.md) |
@@ -357,7 +363,6 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/Dockerfile) |
 | [MANIFEST.in](https://github.com/halonyx-io/dethrottled/blob/main/MANIFEST.in) |
 | [adapters/Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/adapters/Dockerfile) |
-| [adapters/mcp_server.py](https://github.com/halonyx-io/dethrottled/blob/main/adapters/mcp_server.py) |
 | [adapters/rest_gateway.py](https://github.com/halonyx-io/dethrottled/blob/main/adapters/rest_gateway.py) |
 | [browser-search/Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/browser-search/Dockerfile) |
 | [browser-search/recovery.py](https://github.com/halonyx-io/dethrottled/blob/main/browser-search/recovery.py) |
@@ -451,6 +456,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/stress_state.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/stress_state.py) |
 | [scripts/verify_adapter.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/verify_adapter.py) |
 | [scripts/verify_image.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/verify_image.py) |
+| [scripts/verify_mcp_stdio.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/verify_mcp_stdio.py) |
 | [scripts/verify_searxng.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/verify_searxng.py) |
 | [scripts/verify_stack_package.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/verify_stack_package.py) |
 | [setup.py](https://github.com/halonyx-io/dethrottled/blob/main/setup.py) |
@@ -503,6 +509,8 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/identity.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/identity.py) |
 | [src/dethrottled/jobs.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/jobs.py) |
 | [src/dethrottled/layout.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/layout.py) |
+| [src/dethrottled/mcp_adapter.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/mcp_adapter.py) |
+| [src/dethrottled/mcp_stdio.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/mcp_stdio.py) |
 | [src/dethrottled/media.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/media.py) |
 | [src/dethrottled/netfilter.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/netfilter.py) |
 | [src/dethrottled/ocr.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/ocr.py) |
@@ -556,3 +564,4 @@ Documentation maintainer: check source data, labels, units and embedding.
 | [docs/assets/live-outcomes.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/live-outcomes.svg) |
 | [docs/assets/profiles.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/profiles.svg) |
 | [docs/assets/resources.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/resources.svg) |
+| [docs/assets/social-preview.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/social-preview.svg) |

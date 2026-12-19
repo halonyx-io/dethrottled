@@ -192,13 +192,47 @@ app = FastAPI(title="dethrottled", version=VERSION,
               description=__import__("dethrottled").__doc__.strip())
 
 
+# Per-route request counters for /stats (1.11.4). Keys are route templates
+# ("/documents/{document_id}"), never concrete paths, bodies or callers.
+_USAGE_LOCK = threading.Lock()
+_USAGE = {"in_flight": 0, "routes": {}}
+
+
+def _count(route: str, status: int) -> None:
+    with _USAGE_LOCK:
+        entry = _USAGE["routes"].setdefault(
+            route, {"requests": 0, "client_errors": 0, "server_errors": 0})
+        entry["requests"] += 1
+        if 400 <= status < 500:
+            entry["client_errors"] += 1
+        elif status >= 500:
+            entry["server_errors"] += 1
+
+
+def usage_stats() -> dict:
+    with _USAGE_LOCK:
+        return {"in_flight": _USAGE["in_flight"],
+                "routes": {route: dict(entry) for route, entry
+                           in sorted(_USAGE["routes"].items())}}
+
+
 @app.middleware("http")
 async def request_trace(request, call_next):
     incoming = request.headers.get("x-request-id", "")
     valid = len(incoming) == 32 and all(c in "0123456789abcdef" for c in incoming)
     trace = incoming if valid else (
         uuid.uuid4().hex)
-    response = await call_next(request)
+    with _USAGE_LOCK:
+        _USAGE["in_flight"] += 1
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+    finally:
+        with _USAGE_LOCK:
+            _USAGE["in_flight"] -= 1
+        route = getattr(request.scope.get("route"), "path", None) or "unmatched"
+        _count(route, status)
     response.headers["X-Request-ID"] = trace
     # Every response names the build that served it (lists like /fetch have no
     # envelope to carry a version field).
@@ -759,6 +793,10 @@ def _failure_kind(result: dict, attempts: list) -> tuple:
                                "Check the address; the site may be down or gone."
                                % ("its name does not resolve" if dns
                                   else "the connection was refused or failed"))
+    if "download_timeout" in reasons:
+        return "timeout", ("timeout: the server sent the file too slowly to finish within this "
+                           "read's page budget, so the download was stopped. Retry later, or "
+                           "use another copy of the file.")
     if "timeout" in reasons or "timed out" in reasons:
         return "timeout", "timeout: the page did not answer in time on the tiers tried."
     return "unreadable", ("unreadable: the page answered but no readable text was extracted "
@@ -2426,7 +2464,37 @@ def stats():
             "tiers": fetcher.tier_stats(),
             "tier_budget_used": fetcher.budget_state(),
             "tier_budgets": {"render": fetcher.RENDER_BUDGET,
-                             "window_seconds": fetcher.BUDGET_WINDOW}}
+                             "window_seconds": fetcher.BUDGET_WINDOW},
+            # Since this process started; route templates only (1.11.4).
+            "usage": usage_stats(),
+            "models": _model_state(),
+            "corpus_indexing": _indexing_state()}
+
+
+def _model_state() -> dict:
+    """Which local models this process has loaded; reading this loads nothing."""
+    import sys
+    corpus_module = sys.modules.get("dethrottled.corpus")
+    loaded = getattr(corpus_module, "_LOADED", {}) if corpus_module else {}
+    return {"rerank": {"loaded": rerank._MODEL is not None},
+            "minilm": {"loaded": "minilm" in loaded},
+            "e5": {"loaded": "e5" in loaded}}
+
+
+def _indexing_state() -> dict:
+    """The corpus index queue, without creating the corpus just to report on it."""
+    import sys
+    corpus_module = sys.modules.get("dethrottled.corpus")
+    shared = getattr(corpus_module, "_SHARED_CORPUS", None) if corpus_module else None
+    if shared is None or not hasattr(shared, "db"):
+        return {"started": False}
+    with shared.lock:
+        jobs = dict(shared.db.execute(
+            "SELECT state,count(*) FROM index_jobs GROUP BY state"))
+    worker = getattr(shared, "worker", None)
+    return {"started": True, "pending": jobs.get("pending", 0),
+            "running": jobs.get("running", 0),
+            "worker_alive": bool(worker and worker.is_alive())}
 
 
 def main():

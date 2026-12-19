@@ -1,4 +1,4 @@
-"""Build the README hero and escalation illustrations (Halonyx house style).
+"""Build the README hero, escalation and social-preview images (Halonyx house style).
 
     python scripts/build_readme_art.py --fonts DIR
 
@@ -7,6 +7,10 @@ Inter-SemiBold.ttf, SpaceGrotesk-SemiBold.ttf, SpaceGrotesk-Bold.ttf); see
 https://halonyx.io/style/. GitHub shows SVGs as images, which cannot load web
 fonts, so each file embeds a WOFF2 subset of exactly the glyphs it uses.
 Needs fontTools and brotli. Palette and type follow the kit's tokens.json.
+
+social-preview.svg is the repository's GitHub social preview (1280x640, set
+under Settings > General > Social preview, which takes a PNG). The PNG beside
+it, docs/assets/social-preview.png, is that SVG rendered by Chromium at 1280x640.
 """
 
 from __future__ import annotations
@@ -142,6 +146,43 @@ def hero(fonts):
     return c.save("hero.svg", fonts)
 
 
+def social(fonts):
+    """GitHub's link card: 1280x640, everything inside a 40 px safe margin."""
+    c = Canvas(1280, 640, "dethrottled: the web, self-hosted, for AI agents. "
+               "Search it. Read it. Drive it. Keep it. No API keys.")
+    c.text(88, 132, "THE WEB, SELF-HOSTED, FOR AI AGENTS", size=18,
+           family="hx-inter-semibold", fill=CYAN, spacing=1.5)
+    c.text(82, 250, "dethrottled", size=118, family="hx-grotesk-bold")
+    c.text(88, 320, "Search it. Read it. Drive it. Keep it.", size=38, family="hx-grotesk")
+    c.text(88, 378, "Results that say exactly what they got,", size=24, fill=MUTED)
+    c.text(88, 412, "and what to try next.", size=24, fill=MUTED)
+    x = 88
+    for label in ("No API keys", "MCP + REST", "AMD64 + ARM64", "MIT licensed"):
+        x = c.chip(x, 470, label)
+    left, top, width = 88, 540, 480
+    c.raw(f'<rect x="{left}" y="{top}" width="{width}" height="48" rx="10" '
+          f'fill="{CARD}" stroke="{RULE}"/>')
+    c.spans(left + 22, top + 31, [("$ ", MUTED), ("uvx dethrottled mcp", OFFWHITE)], size=20)
+
+    left, top, width, height = 812, 132, 380, 336
+    c.card(left, top, width, height)
+    c.text(left + 28, top + 44, "POST /fetch", size=15, family="hx-inter-semibold",
+           fill=CYAN, spacing=0.9)
+    c.raw(f'<path d="M{left + 28} {top + 64}H{left + width - 28}" stroke="{RULE}"/>')
+    rows = [("quality", "ok"), ("content_status", "complete"), ("published", "2026-08-25"),
+            ("date_source", "page"), ("warnings", None)]
+    y = top + 102
+    c.spans(left + 28, y, [("{", OFFWHITE)], size=19)
+    for index, (key, value) in enumerate(rows):
+        y += 34
+        tail = "," if index < len(rows) - 1 else ""
+        shown = [("[]", OFFWHITE)] if value is None else [(f'"{value}"', CYAN)]
+        c.spans(left + 46, y, [(f'"{key}"', MUTED), (": ", OFFWHITE), *shown,
+                                (tail, OFFWHITE)], size=19)
+    c.spans(left + 28, y + 34, [("}", OFFWHITE)], size=19)
+    return c.save("social-preview.svg", fonts)
+
+
 def escalation(fonts):
     c = Canvas(1280, 760, "How a read escalates: plain HTTP, a browser-compatible client, a "
                "JavaScript renderer, then a real browser. The result is assessed after "
@@ -204,7 +245,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--fonts", type=Path, required=True)
     args = parser.parse_args()
-    for build in (hero, escalation):
+    for build in (hero, escalation, social):
         print(build.__name__, build(args.fonts), "bytes")
 
 

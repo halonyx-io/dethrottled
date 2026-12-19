@@ -9,7 +9,16 @@ from pathlib import Path
 import httpx
 
 repo = Path(__file__).resolve().parents[1]
-sys.path.insert(0, "/opt/dethrottled-access")
+# The adapters image installs access, workflow and the version as flat modules;
+# here they come from the checkout itself, never from a copy on the host.
+sys.path.insert(0, str(repo / "src"))
+import dethrottled  # noqa: E402
+import dethrottled.access  # noqa: E402
+import dethrottled.workflow  # noqa: E402
+
+sys.modules.setdefault("dethrottled_access", dethrottled.access)
+sys.modules.setdefault("dethrottled_workflow", dethrottled.workflow)
+sys.modules.setdefault("dethrottled_version", dethrottled)
 
 
 async def run():

@@ -47,6 +47,8 @@ examples/
 !README.md
 !AGENTS.md
 !SKILL-dethrottled.md
+!SECURITY.md
+!ROADMAP.md
 !THIRD-PARTY-NOTICES.md
 !docs/*.md
 !docs/**/*.md

@@ -15,8 +15,8 @@ DIRECTORIES = ('src', 'requirements', 'browser-search', 'workers', 'format-worke
                'scripts', 'docs', 'evaluations')
 LOCAL_SCRIPTS = {'bootstrap', 'ensure-dnb-keys', 'seed-model-cache',
                  'worker-idle-stop', 'worker-wake-proxy'}
-FILES = ('Dockerfile', 'README.md', 'AGENTS.md', 'SKILL-dethrottled.md', 'LICENSE',
-         'THIRD-PARTY-NOTICES.md',
+FILES = ('Dockerfile', 'README.md', 'AGENTS.md', 'SKILL-dethrottled.md', 'SECURITY.md',
+         'ROADMAP.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md',
          'pyproject.toml', 'setup.py', 'MANIFEST.in', '.dockerignore')
 
 

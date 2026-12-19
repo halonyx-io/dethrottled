@@ -53,6 +53,16 @@
       "review": "Change author: reconcile current behaviour, examples and navigation."
     },
     {
+      "path": "ROADMAP.md",
+      "lifecycle": "current-guide",
+      "review": "Change author: reconcile current behaviour, examples and navigation."
+    },
+    {
+      "path": "SECURITY.md",
+      "lifecycle": "current-guide",
+      "review": "Change author: reconcile current behaviour, examples and navigation."
+    },
+    {
       "path": "SKILL-dethrottled.md",
       "lifecycle": "current-guide",
       "review": "Change author: reconcile current behaviour, examples and navigation."
@@ -64,11 +74,6 @@
     },
     {
       "path": "adapters/Dockerfile",
-      "lifecycle": "source-contract",
-      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
-    },
-    {
-      "path": "adapters/mcp_server.py",
       "lifecycle": "source-contract",
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },
@@ -368,6 +373,11 @@
       "review": "Documentation maintainer: check source data, labels, units and embedding."
     },
     {
+      "path": "docs/assets/social-preview.svg",
+      "lifecycle": "visual",
+      "review": "Documentation maintainer: check source data, labels, units and embedding."
+    },
+    {
       "path": "docs/benchmarks/2026-11-01-findings/README.md",
       "lifecycle": "historical-evidence",
       "review": "Evidence maintainer: preserve observations; append explicit corrections."
@@ -463,6 +473,11 @@
       "review": "Evidence maintainer: preserve observations; append explicit corrections."
     },
     {
+      "path": "evaluations/comparison-2026-12/README.md",
+      "lifecycle": "harness-guide",
+      "review": "Harness maintainer: check runnable commands and label dated assumptions."
+    },
+    {
       "path": "evaluations/content-validity/README.md",
       "lifecycle": "harness-guide",
       "review": "Harness maintainer: check runnable commands and label dated assumptions."
@@ -519,6 +534,16 @@
     },
     {
       "path": "evaluations/drive-recovery/results/2026-11-02/REPORT.md",
+      "lifecycle": "historical-evidence",
+      "review": "Evidence maintainer: preserve observations; append explicit corrections."
+    },
+    {
+      "path": "evaluations/efficiency/README.md",
+      "lifecycle": "harness-guide",
+      "review": "Harness maintainer: check runnable commands and label dated assumptions."
+    },
+    {
+      "path": "evaluations/efficiency/results/2026-12-19/REPORT.md",
       "lifecycle": "historical-evidence",
       "review": "Evidence maintainer: preserve observations; append explicit corrections."
     },
@@ -656,6 +681,11 @@
       "path": "evaluations/release/results/2026-11-02/REPORT.md",
       "lifecycle": "historical-evidence",
       "review": "Evidence maintainer: preserve observations; append explicit corrections."
+    },
+    {
+      "path": "evaluations/rerank-shortlist/README.md",
+      "lifecycle": "harness-guide",
+      "review": "Harness maintainer: check runnable commands and label dated assumptions."
     },
     {
       "path": "evaluations/retrieval-metadata/README.md",
@@ -1968,6 +1998,11 @@
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },
     {
+      "path": "scripts/verify_mcp_stdio.py",
+      "lifecycle": "source-contract",
+      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
+    },
+    {
       "path": "scripts/verify_searxng.py",
       "lifecycle": "source-contract",
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
@@ -2231,6 +2266,16 @@
       "path": "src/dethrottled/licenses/HAGEZI-GPL-3.0.txt",
       "lifecycle": "third-party-notice",
       "review": "Artifact maintainer: preserve required attribution."
+    },
+    {
+      "path": "src/dethrottled/mcp_adapter.py",
+      "lifecycle": "source-contract",
+      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
+    },
+    {
+      "path": "src/dethrottled/mcp_stdio.py",
+      "lifecycle": "source-contract",
+      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },
     {
       "path": "src/dethrottled/media.py",
