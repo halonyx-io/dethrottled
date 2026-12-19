@@ -141,13 +141,16 @@ Things that catch people out:
   guide names a response field that no recorded response has. Fix the code or
   the doc; there is no list of exceptions. Before a release, rerun it with
   `--candidate <version>` beside a running stack: it runs CI's image
-  self-checks offline (pinned dependencies, `pip check`), starts the built API
+  self-checks offline (pinned dependencies, `pip check`, packaged docs), starts the built API
   and adapter images, records every response shape (API, MCP, REST, rare
   states) and removes them again. A new package dependency also needs its
   closure pinned in `requirements/docker-py312.txt`, or the API image lacks it.
 - `check_docs.py` validates every `curl` body in the guides against the real
   request models, and requires the README's `This checkout is **X**` line to match
   the package version.
+- A new top-level Markdown file must be listed in the Dockerfile's two root
+  `COPY` lines, `.dockerignore`, `MANIFEST.in` and `setup.py`'s `FILES`;
+  `tests/test_root_docs_packaged.py` fails until it is.
 - The documentation inventory is generated from Git's tracked files. `git add` a
   new file, then run `python scripts/documentation_inventory.py` to regenerate it.
 - Generated references (`docs/HTTP-REFERENCE.md`, `docs/MCP-REFERENCE.md`) come

@@ -447,20 +447,24 @@ def record_adapters(mcp: str, rest: str, token: str) -> dict:
 
 def check_images(version: str) -> list[str]:
     """Run, offline, the same self-checks CI runs on the built images: the API
-    image's own verifier (pins, `pip check`, models, readers) and `pip check` in
-    the adapters image. A candidate that passes everything else can still ship
-    an image whose dependency closure is broken."""
+    image's own verifier (pins, `pip check`, models, readers), its packaged
+    documentation checks, and `pip check` in the adapters image. A candidate
+    that passes everything else can still ship an image that fails these."""
     problems = []
-    for image, command in ((f"dethrottled-api:{version}", ["python", "/app/verify_image.py"]),
+    api = f"dethrottled-api:{version}"
+    for image, command in ((api, ["python", "/app/verify_image.py"]),
+                           (api, ["python", "/app/scripts/docs_reference.py", "--check"]),
+                           (api, ["python", "/app/scripts/check_docs.py"]),
                            (f"dethrottled-adapters:{version}", ["python", "-m", "pip", "check"])):
         result = subprocess.run(["docker", "run", "--rm", "--network", "none",
                                  "--entrypoint", command[0], image, *command[1:]],
                                 capture_output=True, text=True)
-        print(f"image check {image}: exit {result.returncode}", file=sys.stderr)
+        print(f"image check {image} {command[-1]}: exit {result.returncode}", file=sys.stderr)
         if result.returncode:
             lines = [line.strip() for line in (result.stdout + result.stderr).splitlines()
-                     if "FAIL" in line or "requires" in line or "has requirement" in line]
-            problems.append(f"{image} fails its self-check: "
+                     if any(word in line for word in ("FAIL", "requires", "has requirement",
+                                                      "missing", "Error"))]
+            problems.append(f"{image} fails {' '.join(command[1:])}: "
                             + ("; ".join(lines[:5]) or f"exit {result.returncode}"))
     return problems
 

@@ -73,7 +73,7 @@ docker-compose.agents.yml build dethrottled mcp` with `DETHROTTLED_VERSION` set
 to the new version) and run `python scripts/release_audit.py --candidate
 <version>` beside the running stack. It first runs, offline, the same image
 self-checks CI runs (the API image's `verify_image.py`, including `pip check`,
-and `pip check` in the adapters image), then starts the candidate API, MCP and
+its packaged-documentation checks, and `pip check` in the adapters image), then starts the candidate API, MCP and
 REST next to the stack's workers, checks the version and workers, records the real
 response shapes (API, MCP, REST, and rare states such as a capped chain through
 the real routes with only the network stubbed) into
