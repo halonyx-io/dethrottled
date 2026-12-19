@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.halonyx-io/dethrottled",
+  "title": "dethrottled",
+  "description": "Self-hosted, keyless web for agents: search, read pages and files, drive a browser, keep evidence.",
+  "repository": {
+    "url": "https://github.com/halonyx-io/dethrottled",
+    "source": "github"
+  },
+  "websiteUrl": "https://halonyx.io/dethrottled/",
+  "version": "1.11.4",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "dethrottled",
+      "version": "1.11.4",
+      "runtimeHint": "uvx",
+      "transport": {"type": "stdio"},
+      "packageArguments": [
+        {"type": "positional", "value": "mcp"}
+      ],
+      "environmentVariables": [
+        {
+          "name": "DETHROTTLED_URL",
+          "description": "Your running dethrottled API, or a REST gateway's HTTPS address (default http://127.0.0.1:8787)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "DETHROTTLED_TOKEN",
+          "description": "Bearer token, only when DETHROTTLED_URL is an authenticated REST gateway",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

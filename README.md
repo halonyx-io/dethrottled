@@ -1,3 +1,4 @@
+<!-- mcp-name: io.github.halonyx-io/dethrottled -->
 <p align="center">
   <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/hero.svg" alt="dethrottled: the web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys." width="100%">
 </p>
@@ -28,12 +29,13 @@ as a success.
 
 ## Why dethrottled
 
-- **Keyless, end to end.** Search, rendering, OCR, speech, embeddings and
-  reranking run locally or against public pages. No account, key or paid
+- **Keyless, end to end.** Search, rendering, OCR, speech and embeddings run
+  locally or against public pages. No account, key or paid
   service is needed; metered providers exist only as explicit opt-ins.
 - **Search that keeps working.** When one engine is unavailable, the next one
   answers by itself, and every result lists the engines that found it. As a last
-  fallback, search uses the onion services DuckDuckGo and Brave publish for Tor.
+  fallback, search uses the onion services DuckDuckGo and Brave publish for Tor
+  (a small container idling at about 50 MB; it can be switched off).
 - **Reads modern pages, not just static HTML.** Each read goes only as far as the
   page needs: plain HTTP, a browser-compatible HTTPS client, a JavaScript
   renderer, a real browser.
@@ -48,7 +50,7 @@ as a success.
   goes into a local searchable corpus for 90 days, and the server learns which
   read steps work for each site.
 
-### Resilient across every dimension
+### What can fail, and what it does about it
 
 | What can fail | What dethrottled does about it |
 |---|---|
@@ -59,6 +61,35 @@ as a success.
 | A page that disappears | Documents kept for follow-up reads, and a local evidence corpus that keeps public evidence for 90 days |
 | Your hardware | The same stack on AMD64 and ARM64 |
 | A paid provider | None needed: no API key, account or subscription anywhere in the default stack |
+
+## What a result looks like
+
+A real `fetch` response, trimmed:
+
+```json
+{
+  "url": "https://sqlite.org/wal.html",
+  "quality": "ok",
+  "tier": "direct/trafilatura",
+  "content_status": "complete",
+  "page_type": "article",
+  "published": "2026-08-25",
+  "date_source": "page",
+  "content": "In its default configuration, SQLite will checkpoint the WAL file at the conclusion of any transaction when the WAL file is more than 1000 pages long...",
+  "content_chars": 30118,
+  "truncated": true,
+  "document_id": "doc_8a903f5c0b48492fb6fcf21d236245fc",
+  "warnings": [],
+  "tokens_estimated": 150
+}
+```
+
+`truncated` is true because `focus` returned only the matching passages, in the
+order they appear in the page with `[…]` marking each gap; the full
+30,118-character text is kept under `document_id`. When a read is incomplete,
+`workflow.next_actions` names the exact call to make next. A failed read says
+why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
+`warnings` entry in plain words, and each step it tried in `acquisition_attempts`.
 
 ## Quick start
 
@@ -90,6 +121,16 @@ curl -sS http://127.0.0.1:8787/fetch \
 
 `/fetch` takes one page as `url` or up to ten as `urls`.
 
+To give an MCP client on the same machine (Claude Code, Claude Desktop, Codex,
+Cursor and others) all 21 tools, add the stdio server, for example:
+
+```sh
+claude mcp add dethrottled -- uvx dethrottled mcp
+```
+
+Other clients take the same command in their JSON configuration
+([examples](https://github.com/halonyx-io/dethrottled/blob/main/docs/QUICKSTART.md#connect-an-mcp-client)).
+
 Prefer not to clone? With Python 3.10+ and Docker:
 
 ```sh
@@ -101,6 +142,13 @@ dethrottled stack status
 
 `dethrottled stack up` detects your CPU, memory, GPU, timezone and language, and
 [Guided Setup](https://github.com/halonyx-io/dethrottled/blob/main/docs/GUIDED-SETUP.md) shows the plan before applying it.
+
+**Start light; the full stack is already inside.** Guided Setup's first question
+is Light or Full. Light leaves out the reranker, background corpus indexing,
+multilingual embeddings and Tor: a fresh Light stack idled at about 1.1 GB across
+its four containers and held about 2 GB after a few reads
+([measured](https://github.com/halonyx-io/dethrottled/blob/main/evaluations/efficiency/results/2026-12-19/REPORT.md)). The API is the same
+either way, so switching is a re-run of setup, with nothing to migrate.
 
 > [!IMPORTANT]
 > The raw API on `127.0.0.1:8787` has no authentication and is meant for the
@@ -129,7 +177,7 @@ last. Alongside that chain:
   `engines` lists every engine that found it.
 - **The Tor fallback is on by default** and is almost never used: it runs only
   when every route above is unavailable, so it costs a small idle `tor`
-  container (about 30 MB of memory). It reaches only those onion services, never
+  container (about 50 MB of memory). It reaches only those onion services, never
   general sites, and a provider that keeps declining is given a cool-down. Set
   `DETHROTTLED_TOR=0` to switch it off completely (nothing then connects to
   Tor); `/v2/status` shows its state under `components.tor_search`.
@@ -145,8 +193,8 @@ last. Alongside that chain:
 | `news` | Dated news engines first (DuckDuckGo News, Google News, Qwant News, Reuters, Bing News), freshest first |
 | `academic` | Adds Crossref, OpenAlex and arXiv |
 
-A local Ettin reranker refines the top of the list, and you can restrict,
-exclude or prefer domains.
+You can restrict, exclude or prefer domains, and opt in to a local Ettin
+reranker for the top of the list.
 
 ### Read almost anything
 
@@ -243,43 +291,15 @@ into the first usable page. Five uncached pages take a few seconds.
   search is `degraded` only when an engine it asked failed (named in
   `degraded_by`), not when one is resting after an earlier refusal.
 
-## What a result looks like
-
-A real `fetch` response, trimmed:
-
-```json
-{
-  "url": "https://sqlite.org/wal.html",
-  "quality": "ok",
-  "tier": "direct/trafilatura",
-  "content_status": "complete",
-  "page_type": "article",
-  "published": "2026-08-25",
-  "date_source": "page",
-  "content": "In its default configuration, SQLite will checkpoint the WAL file at the conclusion of any transaction when the WAL file is more than 1000 pages long...",
-  "content_chars": 30118,
-  "truncated": true,
-  "document_id": "doc_8a903f5c0b48492fb6fcf21d236245fc",
-  "warnings": [],
-  "tokens_estimated": 150
-}
-```
-
-`truncated` is true because `focus` returned only the matching passages, in the
-order they appear in the page with `[…]` marking each gap; the full
-30,118-character text is kept under `document_id`. When a read is incomplete,
-`workflow.next_actions` names the exact call to make next. A failed read says
-why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
-`warnings` entry in plain words, and each step it tried in `acquisition_attempts`.
-
 ## Connect your agent
 
 | You use | Connect with |
 |---|---|
-| An MCP client (Claude, Codex, Cursor and others) | The [MCP adapter](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md): Streamable HTTP at `/mcp` with a bearer token |
+| An MCP client on the same machine (Claude, Codex, Cursor and others) | `uvx dethrottled mcp`: the same tools over stdio ([setup](https://github.com/halonyx-io/dethrottled/blob/main/docs/QUICKSTART.md#connect-an-mcp-client)) |
+| An MCP client elsewhere | The [MCP adapter](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md): Streamable HTTP at `/mcp` with a bearer token |
 | Your own code, remotely | The authenticated [REST gateway](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md), same routes as the [HTTP API](https://github.com/halonyx-io/dethrottled/blob/main/docs/API.md) |
 | Python | The [Python package](https://github.com/halonyx-io/dethrottled/blob/main/docs/PYTHON.md) |
-| A coding agent that reads skills | The [agent skill](https://github.com/halonyx-io/dethrottled/blob/main/SKILL-dethrottled.md) and the [client playbook](https://github.com/halonyx-io/dethrottled/blob/main/docs/AGENT-PLAYBOOK.md) |
+| A coding agent that reads skills | The [agent skill](https://github.com/halonyx-io/dethrottled/blob/main/SKILL-dethrottled.md) and the [client playbook](https://github.com/halonyx-io/dethrottled/blob/main/docs/AGENT-PLAYBOOK.md); MCP clients can also read the skill from the server itself as the `dethrottled://skill` resource |
 | A shell script | The `dethrottled` CLI and [DPR](https://github.com/halonyx-io/dethrottled/blob/main/docs/DPR.md) for batches |
 
 ## Honest limits
@@ -306,6 +326,36 @@ why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
   crawler and you are responsible for how you use it. Use the [authenticated adapters](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md) and network
   isolation when anyone else can reach it.
 
+## Who this is not for
+
+- **Teams that want zero operations.** dethrottled is a Docker stack you run,
+  update and watch. A hosted API is less work.
+- **Getting past bot protection.** It solves no CAPTCHA, buys no proxies and
+  gets past no paywall or login. A blocked read is reported as blocked.
+- **Bulk scraping.** It reads like a person researching: polite per-site
+  spacing, a handful of pages per question. It is not a crawler farm.
+
+## How it compares
+
+dethrottled is young and has one maintainer; the tools below are more mature
+and more widely used. What it offers is all of these jobs in one keyless,
+self-hosted stack, with every result reporting how good it is.
+
+| Tool | What it covers | Keys and hosting |
+|---|---|---|
+| [Firecrawl](https://docs.firecrawl.dev/contributing/open-source-or-cloud) | Scraping and crawling to markdown | Hosted API with a key, or self-host the AGPL-3.0 core |
+| [Jina Reader](https://jina.ai/reader) | One page to clean text | Hosted; works without a key at a low [rate limit](https://jina.ai/api-dashboard/rate-limit/) |
+| [Crawl4AI](https://github.com/unclecode/crawl4ai) | Crawling and extraction library | Self-hosted, Apache-2.0 based |
+| [Playwright MCP](https://github.com/microsoft/playwright-mcp) | Browser control for agents | Self-hosted, Apache-2.0; no search or document reading |
+| [Browserbase](https://www.browserbase.com/pricing) | Hosted browsers | API key, billed by use |
+| dethrottled | Search, page and document reads, a real browser, an evidence corpus | Self-hosted, MIT, no keys |
+
+On five fixed pages, read twice in one window beside Jina Reader, Crawl4AI and
+Playwright MCP, dethrottled read 8 of 10 correctly and reported the other two
+(a DataDome challenge) as blocked. It never returned a block page as a success,
+and it was the slowest on pages that needed a browser or a PDF reader
+([method and raw results](https://github.com/halonyx-io/dethrottled/blob/main/evaluations/comparison-2026-12/README.md)).
+
 ## Responsible use
 
 dethrottled is built to read the web on behalf of a person or an agent doing
@@ -321,7 +371,7 @@ working in a browser would. It is not a bulk crawler.
 - **Your responsibility.** Follow the terms of the sites you read and the laws
   that apply to you. Do not use it to overload a site, to collect personal data
   at scale, or to get past logins or paywalls you are not entitled to use.
-- **Security issues:** see [SECURITY.md](https://github.com/halonyx-io/.github/blob/main/SECURITY.md).
+- **Security issues:** see [SECURITY.md](https://github.com/halonyx-io/dethrottled/blob/main/SECURITY.md).
 
 ## Documentation
 
@@ -342,7 +392,10 @@ working in a browser would. It is not a bulk crawler.
 Read [AGENTS.md](https://github.com/halonyx-io/dethrottled/blob/main/AGENTS.md) before changing code. It sets out the rules
 contributors (human or AI) follow here, and the checks a change must pass.
 
-This checkout is **1.11.3**. A running service reports its own version at `/health`.
+What comes next is in the [roadmap](https://github.com/halonyx-io/dethrottled/blob/main/ROADMAP.md);
+bugs and ideas go in [issues](https://github.com/halonyx-io/dethrottled/issues).
+
+This checkout is **1.11.4**. A running service reports its own version at `/health`.
 
 ## License
 

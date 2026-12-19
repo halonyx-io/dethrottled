@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest a capability or a change in behaviour.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        dethrottled stays keyless: the default stack needs no account, API key,
+        model API or paid service. Requests to defeat CAPTCHAs, paywalls or other
+        bot protection, or to add a hosted-reader fallback, will be declined
+        (see [ROADMAP.md](https://github.com/halonyx-io/dethrottled/blob/main/ROADMAP.md)).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do, and where dethrottled fell short. A concrete query, URL or task helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: The behaviour, field, route or MCP tool you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+      description: Current options or workarounds you used, and why they were not enough.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The `version` from `GET /health`, if you are running it.

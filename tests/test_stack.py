@@ -183,21 +183,22 @@ def test_guided_setup_saves_portable_plan_without_starting(tmp_path, monkeypatch
     mini = {**edge, "cpus": 16, "docker_ram": 30 * guided.GIB}
     assert guided.recommend(edge, "remote", True, "full") == {
         "concurrency": 1, "threads": 2, "rerank_threads": 4, "ocr_threads": 4,
-        "rerank": True, "index": True}
+        "rerank": False, "index": True}
     assert guided.recommend(mini, "remote", True, "full") == {
         "concurrency": 2, "threads": 4, "rerank_threads": 8, "ocr_threads": 8,
-        "rerank": True, "index": True}
+        "rerank": False, "index": True}
     hybrid = {**mini, "cpus": 8, "cpu_capacities": [382] * 4 + [889] * 3 + [1024]}
     assert guided.recommend(hybrid, "remote", True, "full") == {
         "concurrency": 1, "threads": 2, "rerank_threads": 4, "ocr_threads": 4,
-        "rerank": True, "index": True}
+        "rerank": False, "index": True}
     monkeypatch.setenv("DETHROTTLED_STACK_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(stack, "prerequisites", dict)
     monkeypatch.setattr(stack, "containers", lambda *a, **k: [])
     monkeypatch.setattr(stack, "check_port", lambda _: None)
     monkeypatch.setattr(guided, "inspect", lambda *a: edge)
     original = guided.run_guided
-    responses = iter(["3", "", "", "", "", "", "", "", "", "", "y"])
+    # The reranker is recommended off (1.11.4), so its thread question is not asked.
+    responses = iter(["", "3", "", "", "", "", "", "", "", "", "", "", "y"])
     monkeypatch.setattr(guided, "run_guided",
                         lambda *a: original(*a, ask=lambda _: next(responses)))
     output = tmp_path / "plan.json"
@@ -209,6 +210,7 @@ def test_guided_setup_saves_portable_plan_without_starting(tmp_path, monkeypatch
     assert plan["services"]["dnb"]["environment"]["DETHROTTLED_RENDER_CONCURRENCY"] == "1"
     api = plan["services"]["dethrottled"]["environment"]
     assert api["DETHROTTLED_RERANK_THREADS"] == api["DETHROTTLED_OCR_THREADS"] == "4"
+    assert api["DETHROTTLED_RERANK"] == "0"
     assert api["DETHROTTLED_EMBED_THREADS"] == "2"
     assert plan["services"]["dnb"]["environment"]["DETHROTTLED_BROWSER_NETWORK"] == "native"
     assert "authenticated REST/MCP separately" in capsys.readouterr().out
@@ -224,6 +226,50 @@ def test_guided_setup_saves_portable_plan_without_starting(tmp_path, monkeypatch
     assert applied["services"]["dnb"]["environment"] == plan["services"]["dnb"]["environment"]
     settings = json.loads((context.parent / "project.json").read_text())
     assert settings["port"] == 19096 and settings["guided"] == plan
+
+
+def test_a_light_plan_turns_off_optional_work_and_round_trips(tmp_path, monkeypatch):
+    """1.11.4: Light is one answer; the API surface is unchanged, only work is skipped."""
+    from dethrottled import guided
+
+    small = {"cpus": 4, "docker_ram": 6 * guided.GIB, "host_ram": 6 * guided.GIB,
+             "available_ram": 5 * guided.GIB, "disk_free": 100 * guided.GIB,
+             "native": True, "gpu_nodes": []}
+    monkeypatch.setenv("DETHROTTLED_STACK_HOME", str(tmp_path / "state"))
+    monkeypatch.setattr(stack, "prerequisites", dict)
+    monkeypatch.setattr(stack, "containers", lambda *a, **k: [])
+    monkeypatch.setattr(stack, "check_port", lambda _: None)
+    monkeypatch.setattr(guided, "inspect", lambda *a: small)
+    original = guided.run_guided
+    # Light is recommended under 8 GiB: Enter accepts it; then usage, host,
+    # render slots, threads, OCR threads, network, save.
+    responses = iter(["", "", "", "", "", "", "", "y"])
+    monkeypatch.setattr(guided, "run_guided",
+                        lambda *a: original(*a, ask=lambda _: next(responses)))
+    output = tmp_path / "light.json"
+    assert stack.main(["configure", "--project", "light-test", "--output", str(output)]) == 0
+    plan = guided.load(output)
+    api = plan["services"]["dethrottled"]["environment"]
+    assert plan[guided.PLAN_KEY]["shape"] == "light"
+    assert plan[guided.PLAN_KEY]["profile"] == "default"
+    assert (api["DETHROTTLED_RERANK"], api["DETHROTTLED_CORPUS_AUTOINDEX"],
+            api["DETHROTTLED_MULTILINGUAL_CORPUS"], api["DETHROTTLED_TOR"]) == ("0",) * 4
+    assert plan["services"]["tor"] == {"profiles": ["tor"]}
+
+
+def test_a_plan_saved_before_light_existed_still_loads(tmp_path):
+    from dethrottled import guided
+
+    old = guided.override("p", 8787, "default", 1, 2, True, True, None, rerank_threads=4)
+    assert "shape" not in old[guided.PLAN_KEY] and "tor" not in old["services"]
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(old))
+    assert guided.load(path) == old
+    bad = json.loads(path.read_text())
+    bad["services"]["dethrottled"]["environment"]["DETHROTTLED_TOR"] = "maybe"
+    path.write_text(json.dumps(bad))
+    with pytest.raises(ValueError):
+        guided.load(path)
 
 
 def test_guided_setup_detects_the_machines_timezone_and_language(monkeypatch):

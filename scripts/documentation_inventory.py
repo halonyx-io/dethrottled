@@ -17,6 +17,8 @@ CURRENT = {
     "AGENTS.md",
     "SKILL-dethrottled.md",
     "THIRD-PARTY-NOTICES.md",
+    "SECURITY.md",
+    "ROADMAP.md",
     ".github/pull_request_template.md",
     *(
         "docs/" + name + ".md"

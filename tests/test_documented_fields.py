@@ -74,6 +74,8 @@ def response_for(name, client, monkeypatch):
         return body if name == "research" else body["summary"]
     if name == "status-components":
         return client.get("/v2/status").json()["components"]
+    if name == "stats":
+        return client.get("/stats").json()
     if name == "capabilities-contract":
         return client.get("/v2/capabilities").json()["client_contract"]
     raise AssertionError("docs/API.md marks %r but this test has no fixture for it" % name)

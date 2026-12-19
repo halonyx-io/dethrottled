@@ -96,6 +96,15 @@ def check_versions() -> list[str]:
         for found in re.findall(r"\$\{DETHROTTLED_VERSION:-([^}]+)\}", path.read_text()):
             if found != version:
                 problems.append(f"{path.name}: image default {found}, not {version}")
+    registry = json.loads((ROOT / "server.json").read_text())
+    for where, found in [("version", registry.get("version"))] + [
+            (f"packages[{i}].version", p.get("version"))
+            for i, p in enumerate(registry.get("packages", []))]:
+        if found != version:
+            problems.append(f"server.json {where} is {found}, not {version}")
+    if f"mcp-name: {registry.get('name')}" not in (ROOT / "README.md").read_text():
+        problems.append(f"README.md lacks 'mcp-name: {registry.get('name')}', which the "
+                        "MCP registry needs to verify the PyPI package")
     if not RELEASES or RELEASES[0]["version"] != version:
         problems.append(f"src/dethrottled/changelog.py: newest release is not {version}")
     if f"## {version} (" not in (ROOT / "docs/CHANGELOG.md").read_text():
@@ -262,6 +271,7 @@ CALLS = [
     ("capabilities", "GET", "/v2/capabilities", None),
     ("changelog", "GET", "/v2/changelog?since=1.9.8", None),
     ("corpus_stats", "GET", "/corpus/stats", None),
+    ("stats", "GET", "/stats", None),
     ("search", "POST", "/v2/search", {"query": "python dataclasses tutorial", "limit": 10}),
     ("search_news", "POST", "/v2/search", {"query": "technology", "profile": "news",
                                            "limit": 5}),

@@ -21,6 +21,60 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.11.4", "date": "2026-12-19", "changes": [
+        _c("fixed", "fetch",
+           "A server that sends a file slowly could hold a read far past its page budget: "
+           "the budget was checked only between steps, and a read timeout never fires while "
+           "bytes keep arriving. A 1.8 MB PDF sent at about 10 KB/s held one "
+           "search-and-fetch for 311 s against its 25 s budget. A direct or TLS download "
+           "past the budget now continues only while it is on course to finish within "
+           "twice the budget; otherwise it stops with `failure_kind: timeout` "
+           "(`download_timeout:` in the attempt). The same PDF stops at 26 s."),
+        _c("changed", "search ranking",
+           "The local Ettin reranker is off by default (`DETHROTTLED_RERANK=0`; Compose "
+           "had `1`). In a blind test on 60 fresh queries it picked the better of results "
+           "two and three 13 times against the provider's 11, with 4 ties: no measurable "
+           "gain for about 290 MB of memory (evaluations/rerank-shortlist). Set "
+           "`DETHROTTLED_RERANK=1` to keep it; `ranking.rerank` in capabilities says "
+           "which is in use."),
+        _c("added", "dethrottled mcp",
+           "The MCP tools over stdio for an MCP client on the same machine "
+           "(`uvx dethrottled mcp`): the same code the adapters image serves over "
+           "Streamable HTTP, with all 21 tools (`--tools core` for six). Reads ask for "
+           "public targets only, as they do remotely. With `--url https://...` and "
+           "`DETHROTTLED_TOKEN` it uses a REST gateway and that token's scopes. The MCP "
+           "SDK and httpx are now base dependencies."),
+        _c("added", "MCP registry",
+           "Listed in the official MCP registry as `io.github.halonyx-io/dethrottled` "
+           "(`server.json`), published by the release workflow after PyPI."),
+        _c("added", "/stats",
+           "`usage` (requests, client errors and server errors per route template, and "
+           "requests in flight), `models` (whether the reranker and the MiniLM and E5 "
+           "corpus models are loaded) and `corpus_indexing` (queue length and whether the "
+           "indexer is working). Counts only: no paths, bodies or callers."),
+        _c("added", "guided setup",
+           "The first question is Light or Full. Light leaves out the reranker, background "
+           "corpus indexing, multilingual E5 and Tor: a fresh Light stack idled at about "
+           "1.1 GB across its four containers and held about 2 GB after reads "
+           "(evaluations/efficiency). The API is the same in both."),
+        _c("changed", "layout worker",
+           "`DETHROTTLED_LAYOUT_WARM_SECONDS` defaults to 180 (was 600): twelve hours of "
+           "live counters showed no warm start and two expired spares."),
+        _c("changed", "adapters",
+           "The MCP adapter moved from `adapters/mcp_server.py` to "
+           "`src/dethrottled/mcp_adapter.py`, so the package and the adapters image ship "
+           "one copy. The image is built the same way; a host-managed adapter installs "
+           "the new path as `server.py`."),
+        _c("added", "documentation",
+           "SECURITY.md (reporting and scope), ROADMAP.md and issue templates. The README "
+           "gains \"Who this is not for\", \"How it compares\" with a measured five-page "
+           "comparison (evaluations/comparison-2026-12) and a stdio MCP setup."),
+        _c("fixed", "documentation",
+           "Two current guides said 20 MCP tools; there are 21."),
+        _c("fixed", "evaluations",
+           "Three adapter evaluation scripts loaded a host copy of the access module (from "
+           "1.8.0) instead of the checkout's."),
+    ]},
     {"version": "1.11.3", "date": "2026-12-18", "changes": [
         _c("fixed", "/v2/status",
            "`workers.layout.metrics` carries the layout worker's warm window: `spare` "

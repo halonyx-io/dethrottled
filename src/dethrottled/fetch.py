@@ -17,6 +17,7 @@ The fetch ladder does not request or consult robots.txt.
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import threading
@@ -524,6 +525,43 @@ TLS_HEDGE_SECONDS = float(os.environ.get("DETHROTTLED_TLS_HEDGE_SECONDS", "3"))
 _DIRECT_RESPONDED = ContextVar("direct_responded", default=None)
 _HEDGE_POOL = None
 
+# The page budget, as (monotonic start, seconds), for the read in progress.
+# The ladder checks the budget before each tier and lets a running tier finish,
+# so as not to throw away a download about to complete. A server that trickles
+# its body never fails a per-read timeout, though: a 1.8 MB PDF sent at 9.5 KB/s
+# held one search-and-fetch for 311 s against a 25 s budget (2026-12-19). So a
+# body download past the budget goes on only while it is on course to finish
+# within twice the budget, and never beyond that.
+_BODY_WINDOW = ContextVar("body_window", default=None)
+
+
+def _body_overdue(download_started: float, received: int, expected: int | None) -> str:
+    """Why a streaming body must stop now, or "" while it may continue."""
+    window = _BODY_WINDOW.get()
+    if window is None:
+        return ""
+    began, budget = window
+    now = time.monotonic()
+    elapsed = now - began
+    if elapsed <= budget:
+        return ""
+    if elapsed <= 2 * budget:
+        if not expected:
+            return ""  # no length to judge by: allow up to twice the budget
+        rate = received / max(now - download_started, 1e-3)
+        if rate > 0 and elapsed + (expected - received) / rate <= 2 * budget:
+            return ""
+    return ("download_timeout:%d of %s bytes in %.0fs (page budget %.0fs)"
+            % (received, expected if expected else "unknown", elapsed, budget))
+
+
+def _content_length(response) -> int | None:
+    try:
+        value = int(response.headers.get("Content-Length", ""))
+    except (TypeError, ValueError, AttributeError):
+        return None
+    return value if value > 0 else None
+
 
 def _hedge_pool():
     global _HEDGE_POOL
@@ -614,11 +652,19 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
                         reason, final_url)
             return "", reason, final_url
         ctype = response.headers.get("Content-Type", "")
+        download_started = time.monotonic()
         # Read the first chunk before choosing a parser. A server's header or
         # the URL can lie in either direction: a PDF may be served as HTML, and
         # an HTML error page may arrive with a spreadsheet Content-Type.
-        chunks = iter(response.iter_content(65536))
-        first = next(chunks, b"")
+        # 16 KB reads, so a slow body is checked against the page budget every
+        # few seconds; the parser is still chosen from the first 64 KB.
+        chunks = iter(response.iter_content(16384))
+        first = b""
+        while len(first) < 65536:
+            piece = next(chunks, b"")
+            if not piece:
+                break
+            first += piece
         head = first[:1024].lstrip().lower()
         is_html = head.startswith((b"<!doctype", b"<html"))
         from . import formats
@@ -627,6 +673,7 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
         if binary_kind and not is_html:
             data, size = [], 0
             ceiling = PDF_MAX_BYTES if binary_kind == "pdf" else DOC_MAX_BYTES
+            expected = _content_length(response)
             for chunk in chain((first,), chunks):
                 size += len(chunk)
                 if size > ceiling:
@@ -634,6 +681,9 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
                         response.close()
                     return {}, "document_too_large", str(response.url)
                 data.append(chunk)
+                overdue = _body_overdue(download_started, size, expected)
+                if overdue:
+                    return {}, overdue, str(response.url)
             payload, reason, final = _binary_payload(
                 b"".join(data), str(response.url), ctype, allow_ocr, filename)
             if isinstance(payload, dict) and payload:
@@ -642,12 +692,16 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
         if not is_html and "html" not in ctype and "xml" not in ctype:
             return "", "content_type:%s" % ctype[:30], url
         html_chunks, size, clipped = [], 0, False
+        expected = _content_length(response)
         for chunk in chain((first,), chunks):
             html_chunks.append(chunk)
             size += len(chunk)
             if size > MAX_BYTES:
                 clipped = True
                 break
+            overdue = _body_overdue(download_started, size, expected)
+            if overdue:
+                return {}, overdue, str(response.url)
         html = decode_html(b"".join(html_chunks), ctype)
         # Truncation used to be invisible. It has to be reported, because the
         # symptom is a short article rather than a failure, and a short article
@@ -1056,11 +1110,15 @@ def _tier_tls_once(url: str, *, get=None) -> tuple:
         return {}, reason, url
     try:
         chunks, size = [], 0
+        download_started, expected = time.monotonic(), _content_length(response)
         for chunk in response.iter_content(65536):
             size += len(chunk)
             if size > max(DOC_MAX_BYTES, PDF_MAX_BYTES):
                 return {}, "tls_document_too_large", str(response.url)
             chunks.append(chunk)
+            overdue = _body_overdue(download_started, size, expected)
+            if overdue:
+                return {}, "tls_" + overdue, str(response.url)
         blob = b"".join(chunks)
         text = decode_html(blob[:MAX_BYTES], response.headers.get("Content-Type", ""))
         if response.status_code >= 400:
@@ -1205,6 +1263,19 @@ def _clip(out: dict, max_chars: int) -> dict:
     return clipped
 
 
+def _fresh_body_window(function):
+    """Each read gets its own page-budget window and leaves none behind."""
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        token = _BODY_WINDOW.set(None)
+        try:
+            return function(*args, **kwargs)
+        finally:
+            _BODY_WINDOW.reset(token)
+    return wrapper
+
+
+@_fresh_body_window
 def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAULT_TIMEOUT,
                       cache=None,
                       allow_render: bool = True,
@@ -1346,6 +1417,7 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
     reasons, best = [], None
     budget = PAGE_BUDGET if page_budget is None else page_budget
     budget_started = time.time()
+    _BODY_WINDOW.set((time.monotonic(), budget))  # reset by _fresh_body_window
 
     attempts = []
     # Waymarks: steps this site has repeatedly failed while a later one worked,

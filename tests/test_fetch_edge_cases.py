@@ -249,3 +249,90 @@ def test_product_pages_get_a_short_cache_lifetime():
     old = dict(product, retrieved_at=(datetime.now(timezone.utc)
                                       - timedelta(days=2)).isoformat())
     assert not f._within_current_lifetime(old, product["url"])
+
+
+# ── a trickling body stops at the page budget (2026-12-19: 311 s on a 25 s budget) ──
+
+class _Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def _streamed_pdf(clock, chunk_bytes, seconds_per_chunk, total, consumed):
+    def chunks(_size):
+        sent = 0
+        while sent < total:
+            clock.now += seconds_per_chunk
+            piece = (b"%PDF-1.7\n" if sent == 0 else b"") + b"x" * chunk_bytes
+            piece = piece[:total - sent]
+            sent += len(piece)
+            consumed.append(len(piece))
+            yield piece
+    return lambda url, **kw: SimpleNamespace(
+        status_code=200, url=url, close=lambda: None, iter_content=chunks,
+        headers={"Content-Type": "application/pdf", "Content-Length": str(total)})
+
+
+def _read_within_budget(monkeypatch, clock, get, budget=25.0):
+    monkeypatch.setattr(fetch.time, "monotonic", clock)
+    monkeypatch.setattr(fetch, "_throttle", lambda *a: None)
+    monkeypatch.setattr(fetch, "_binary_payload",
+                        lambda blob, url, *a: ({"text": "parsed", "bytes": len(blob)}, "", url))
+    token = fetch._BODY_WINDOW.set((clock.now, budget))
+    try:
+        return fetch._tier_direct_once("https://slow.example/paper.pdf", 20, get=get)
+    finally:
+        fetch._BODY_WINDOW.reset(token)
+
+
+def test_a_trickling_download_stops_at_the_page_budget(monkeypatch):
+    consumed, clock = [], _Clock()
+    get = _streamed_pdf(clock, 10_000, 1.0, 1_866_601, consumed)  # ~10 KB/s, like Stanford's
+    payload, reason, _ = _read_within_budget(monkeypatch, clock, get)
+    assert payload == {} and reason.startswith("download_timeout:")
+    assert "page budget 25s" in reason
+    assert sum(consumed) < 300_000  # stopped near the budget, not after three minutes
+
+
+def test_a_fast_large_download_past_the_budget_still_finishes(monkeypatch):
+    consumed = []
+    clock = _Clock()
+    total = 20 * 1024 * 1024  # 0.5 MB/s: 40 s in all, inside twice the 25 s budget
+    get = _streamed_pdf(clock, 512 * 1024, 1.0, total, consumed)
+    payload, reason, _ = _read_within_budget(monkeypatch, clock, get)
+    assert not reason and payload["text"] == "parsed" and sum(consumed) == total
+
+
+def test_a_direct_read_outside_the_ladder_has_no_body_deadline(monkeypatch):
+    consumed = []
+    clock = _Clock()
+    monkeypatch.setattr(fetch.time, "monotonic", clock)
+    monkeypatch.setattr(fetch, "_throttle", lambda *a: None)
+    monkeypatch.setattr(fetch, "_binary_payload",
+                        lambda blob, url, *a: ({"text": "parsed"}, "", url))
+    get = _streamed_pdf(clock, 10_000, 1.0, 200_000, consumed)
+    payload, reason, _ = fetch._tier_direct_once("https://slow.example/a.pdf", 20, get=get)
+    assert not reason and sum(consumed) == 200_000
+
+
+def test_each_read_gets_a_fresh_window_and_leaves_none_behind():
+    seen = []
+
+    @fetch._fresh_body_window
+    def read():
+        fetch._BODY_WINDOW.set((1.0, 25.0))
+        seen.append(fetch._BODY_WINDOW.get())
+
+    read()
+    assert seen == [(1.0, 25.0)] and fetch._BODY_WINDOW.get() is None
+
+
+def test_a_stopped_download_is_reported_as_a_timeout():
+    from dethrottled.server import _failure_kind
+    kind, sentence = _failure_kind({}, [{
+        "tier": "direct", "outcome": "failed",
+        "reason": "download_timeout:240000 of 1866601 bytes in 26s (page budget 25s)"}])
+    assert kind == "timeout" and "too slowly" in sentence

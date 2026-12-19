@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dethrottled"
-version = "1.11.3"
+version = "1.11.4"
 description = "The web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys."
 readme = "README.md"
 license = { text = "MIT" }
@@ -38,6 +38,11 @@ dependencies = [
     "selectolax>=0.3.21",
     "fastapi>=0.110",
     "uvicorn>=0.27",
+    # `dethrottled mcp`: the MCP tools over stdio. In the base install so that
+    # `uvx dethrottled mcp` works as the MCP registry lists it (a registry
+    # entry cannot name an extra). It adds little beside FastAPI and Uvicorn.
+    "mcp>=1.30,<2",
+    "httpx>=0.27",
 ]
 
 [project.urls]

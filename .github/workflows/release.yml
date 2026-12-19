@@ -66,6 +66,7 @@ jobs:
           /tmp/fresh/bin/pip install --quiet dist/*.whl
           /tmp/fresh/bin/python -c "import dethrottled; print(dethrottled.__version__)"
           /tmp/fresh/bin/dethrottled --help > /dev/null
+          /tmp/fresh/bin/dethrottled mcp --help > /dev/null
           cd /tmp
           /tmp/fresh/bin/dethrottled stack --help > /dev/null
 
@@ -100,3 +101,44 @@ jobs:
       - name: Publish to PyPI
         if: github.event_name == 'release' || inputs.target == 'pypi'
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  # List the release in the official MCP Registry (registry.modelcontextprotocol.io)
+  # as io.github.halonyx-io/dethrottled, pointing at the PyPI package just published.
+  # GitHub OIDC is the only login that can publish to an organization namespace;
+  # the registry checks that the PyPI README carries the matching mcp-name marker.
+  mcp-registry:
+    needs: publish
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+      # From registry_1.8.1_checksums.txt in that release.
+      MCP_PUBLISHER_SHA256: a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait until PyPI serves this version
+        # The registry validates the package against PyPI, which can lag the upload.
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('server.json'))['version'])")
+          for attempt in $(seq 1 30); do
+            curl -fsS "https://pypi.org/pypi/dethrottled/$version/json" > /dev/null && exit 0
+            sleep 10
+          done
+          echo "PyPI does not serve dethrottled $version yet" >&2
+          exit 1
+
+      - name: Install mcp-publisher (pinned, checksum verified)
+        run: |
+          curl -fsSL -o mcp-publisher.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+
+      - name: Publish to the MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

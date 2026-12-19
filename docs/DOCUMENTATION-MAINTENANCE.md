@@ -31,7 +31,7 @@ report explicitly before adding it to Git or a packaged deployment context.
 | What changed | Source/contract surfaces | Read and reconcile |
 |---|---|---|
 | HTTP route, field, type, default or validation | `api_models.py`, `server.py`, OpenAPI, REST allowlists | API, HTTP reference, limits, client playbook, agent guide, quick start examples |
-| MCP tool/argument/result/image handling | `adapters/mcp_server.py`, SDK lock, adapter verifier | MCP reference, public access, client playbook, workflow and client integration |
+| MCP tool/argument/result/image handling | `src/dethrottled/mcp_adapter.py`, `mcp_stdio.py`, SDK lock, adapter verifier | MCP reference, public access, client playbook, workflow and client integration |
 | Agent workflow or automatic recovery | `workflow.py`, read planner, fetch, browser recovery | Agent guide/playbook, read planner, pipeline, drive, reading/evidence and capability descriptions |
 | Search providers, profiles, caps or ranking | search/discovery/rank, workflow limits, SearXNG settings | API, limits, agent playbook, pipeline, configuration, README claims and ranking evidence |
 | File readers, OCR, tables, retained documents | document parsers, evidence, OCR, format/layout/media workers | Reading/evidence, features, API/MCP references, worker setup and format limitations |

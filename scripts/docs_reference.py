@@ -119,7 +119,7 @@ def http_reference(schema):
 
 
 def mcp_reference():
-    tree = ast.parse((ROOT / "adapters/mcp_server.py").read_text())
+    tree = ast.parse((ROOT / "src/dethrottled/mcp_adapter.py").read_text())
     tools = [
         n
         for n in tree.body

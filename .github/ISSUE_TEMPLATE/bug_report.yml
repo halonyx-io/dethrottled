@@ -1,0 +1,87 @@
+name: Bug report
+description: Something dethrottled did differs from what its documentation says.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Suspected security problems go through
+        [private vulnerability reporting](https://github.com/halonyx-io/dethrottled/security/advisories/new), not here.
+
+        Remove bearer tokens, cookies, private hostnames and private addresses
+        from everything you paste below.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The `version` from `GET /health` on the service you called, and how you installed it (Compose stack, `pip install`, Git checkout).
+      placeholder: "1.11.4, Docker Compose from a checkout"
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: How you called it
+      options:
+        - Raw API (port 8787)
+        - REST adapter
+        - MCP adapter
+        - Python package / CLI
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: health
+    attributes:
+      label: /health output
+      description: Output of `GET /health`, with any tokens removed.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: /v2/capabilities output
+      description: Output of `GET /v2/capabilities`, with any tokens removed. Trim it if it is long, but keep the version fields.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Request
+      description: The route and the exact request body (or MCP tool arguments).
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: response
+    attributes:
+      label: Response
+      description: The response you got, including `warnings` and `quality` (and `status`, provenance and any partial or truncated flags). Trim long text, but keep those fields.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened instead, and where the documentation says so if it does.
+    validations:
+      required: true
+  - type: dropdown
+    id: fresh
+    attributes:
+      label: 'Does it reproduce with "fresh": true?'
+      description: 'Repeat the request with `"fresh": true` so the cache is refreshed rather than served.'
+      options:
+        - "Yes, it still happens with fresh: true"
+        - "No, it goes away with fresh: true"
+        - "Not tried / not applicable"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Architecture, enabled Compose profiles or overlays, the `X-Request-ID` header, and whether it happens every time.

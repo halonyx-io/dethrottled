@@ -10,7 +10,7 @@ started with ``--serve``: it loads, writes ``READY`` on a line of its own, reads
 one job as a JSON line on stdin, answers it and exits, exactly like a cold
 child. The difference is only when it starts: after each job the runner starts
 the next child straight away, so the following job finds it loaded. A spare
-nobody uses is stopped after ``WORKER_WARM_SECONDS`` (default 600; 0 turns
+nobody uses is stopped after ``WORKER_WARM_SECONDS`` (default 180; 0 turns
 pre-warming off), so an idle worker returns to its small parent footprint. The
 first job after a quiet spell starts its child cold, as before.
 """
@@ -30,9 +30,9 @@ READY = b"READY\n"
 
 def _warm_seconds():
     try:
-        return max(0.0, float(os.getenv("WORKER_WARM_SECONDS", "600")))
+        return max(0.0, float(os.getenv("WORKER_WARM_SECONDS", "180")))
     except ValueError:
-        return 600.0
+        return 180.0
 
 
 class Runner:

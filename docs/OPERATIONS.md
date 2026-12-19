@@ -228,6 +228,16 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
+For 1.11.4, rebuild the API and adapter images; keep all volumes. The local Ettin
+reranker is now off by default: a deployment that sets `DETHROTTLED_RERANK=1`
+keeps it, and one that relied on the Compose default loses it (about 290 MB less
+memory; set `DETHROTTLED_RERANK=1` to keep it). The layout worker's warm window
+defaults to 180 s (`DETHROTTLED_LAYOUT_WARM_SECONDS=600` for the old one). A slow
+download now stops at about the page budget with `failure_kind: timeout`. The
+adapters image copies `src/dethrottled/mcp_adapter.py` (it was
+`adapters/mcp_server.py`); a host-managed adapter must install that file as
+`server.py`. `/stats` adds `usage`, `models` and `corpus_indexing`.
+
 For 1.11.3, rebuild the API image; keep all volumes. `/v2/status` now shows
 the layout worker's warm window and the browser worker's service name and
 network lane. No `DETHROTTLED_CRAWL4AI_*` name is read any more (the fetcher
@@ -548,7 +558,7 @@ results; distinguish missing source evidence from a transport or limiter failure
 
 ## Tor search door
 
-The `tor` service is a Tor client (Alpine's C `tor`, about 30 MB of memory) for
+The `tor` service is a Tor client (Alpine's C `tor`, about 50 MB of memory) for
 one job: searching from other addresses when DuckDuckGo, Yahoo, Bing and the
 browser's DuckDuckGo race have all refused this server's address. It asks two
 onion services in turn, within one deadline:

@@ -24,7 +24,7 @@ for sets the task; this file sets the house rules.
 | `src/dethrottled/dpr*.py`, `jobs.py` | Durable batch reads and fetch jobs |
 | `browser-search/service.py` | Browser worker: search, `/drive` actions, settling and read-session lifetimes |
 | `experiments/dnb/` | DNB: the production browser service (rendering, scope, delegation) |
-| `adapters/` | Authenticated MCP server (`mcp_server.py`) and REST gateway (`rest_gateway.py`, shipped as `public_gateway`). Both validate requests themselves, separately from the API's models |
+| `adapters/`, `src/dethrottled/mcp_adapter.py` | The MCP tools (`mcp_adapter.py`: Streamable HTTP with bearer auth in the adapters image, stdio as `dethrottled mcp`) and the REST gateway (`adapters/rest_gateway.py`, shipped as `public_gateway`). Both validate requests themselves, separately from the API's models |
 | `docker-compose*.yml` | The default stack and optional overlays |
 | `evaluations/` | Dated measurements, release gates and their fixtures |
 | `docs/` | Current guides, generated references and the documentation inventory |

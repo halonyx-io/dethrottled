@@ -149,6 +149,33 @@ schedule/state/change comparison; Dethrottled does not create one automatically.
 machine-readable schema. See the [API guide](API.md), [exact request fields](HTTP-REFERENCE.md)
 and [agent/client playbook](AGENT-PLAYBOOK.md) for controls and continuations.
 
+## Connect an MCP client
+
+`dethrottled mcp` serves the same 21 MCP tools as the authenticated adapter, over
+stdio, for your own MCP client. Most clients take a command; with `uvx` there is
+nothing to install first:
+
+```json
+{"mcpServers": {"dethrottled": {"command": "uvx", "args": ["dethrottled", "mcp"]}}}
+```
+
+In Claude Code, the same command:
+
+```sh
+claude mcp add dethrottled -- uvx dethrottled mcp
+```
+
+Or, with the package installed (`pip install dethrottled`), run `dethrottled mcp`.
+The tools need a running stack to talk to (see the top of this page).
+
+It calls the API at `http://127.0.0.1:8787` (or `--url`, or `DETHROTTLED_URL`) as
+the local caller. Fetch, crawl, drive and document reads still accept public
+targets only, as through the remote adapter, so a page an agent reads cannot steer
+it into your private network. `--tools core` keeps six tools. To use a REST
+gateway on another machine, pass its HTTPS address as `--url` and the bearer in
+`DETHROTTLED_TOKEN`; the gateway's scopes then apply. A token is never sent over
+plain HTTP to another machine.
+
 ## Shutdown and updates
 
 ```sh

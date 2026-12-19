@@ -1,0 +1,128 @@
+{
+ "version": "1.11.3",
+ "plan": {
+  "x-dethrottled-guided": {
+   "version": 1,
+   "project": "dethrottled-efflight",
+   "port": 19192,
+   "profile": "default",
+   "shape": "light"
+  },
+  "services": {
+   "dethrottled": {
+    "environment": {
+     "DETHROTTLED_RENDER_CONCURRENCY": "1",
+     "DETHROTTLED_RERANK": "0",
+     "DETHROTTLED_RERANK_THREADS": "4",
+     "DETHROTTLED_EMBED_THREADS": "2",
+     "DETHROTTLED_CORPUS_AUTOINDEX": "0",
+     "DETHROTTLED_MULTILINGUAL_CORPUS": "0",
+     "DETHROTTLED_TOR": "0"
+    }
+   },
+   "dnb": {
+    "environment": {
+     "DETHROTTLED_RENDER_CONCURRENCY": "1",
+     "DETHROTTLED_BROWSER_GRAPHICS": "mesa",
+     "DETHROTTLED_BROWSER_NETWORK": "native"
+    }
+   },
+   "media-worker": {
+    "environment": {
+     "OMP_NUM_THREADS": "2"
+    }
+   },
+   "docling-worker": {
+    "environment": {
+     "OMP_NUM_THREADS": "2"
+    }
+   },
+   "tor": {
+    "profiles": [
+     "tor"
+    ]
+   }
+  }
+ },
+ "services": [
+  "searxng",
+  "dethrottled",
+  "dnb",
+  "format-worker"
+ ],
+ "idle": {
+  "dnb": {
+   "memory_mib": 773,
+   "anon_mib": 633
+  },
+  "dethrottled": {
+   "memory_mib": 91,
+   "anon_mib": 79
+  },
+  "format-worker": {
+   "memory_mib": 39,
+   "anon_mib": 30
+  },
+  "searxng": {
+   "memory_mib": 171,
+   "anon_mib": 143
+  },
+  "total": {
+   "memory_mib": 1074,
+   "anon_mib": 885
+  }
+ },
+ "burst": {
+  "seconds": 55.1,
+  "outcomes": [
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ "after_burst": {
+  "dnb": {
+   "memory_mib": 1837,
+   "anon_mib": 1396
+  },
+  "dethrottled": {
+   "memory_mib": 515,
+   "anon_mib": 496
+  },
+  "format-worker": {
+   "memory_mib": 39,
+   "anon_mib": 30
+  },
+  "searxng": {
+   "memory_mib": 189,
+   "anon_mib": 160
+  },
+  "total": {
+   "memory_mib": 2580,
+   "anon_mib": 2082
+  }
+ },
+ "after_300s": {
+  "dnb": {
+   "memory_mib": 1268,
+   "anon_mib": 907
+  },
+  "dethrottled": {
+   "memory_mib": 515,
+   "anon_mib": 496
+  },
+  "format-worker": {
+   "memory_mib": 39,
+   "anon_mib": 30
+  },
+  "searxng": {
+   "memory_mib": 189,
+   "anon_mib": 160
+  },
+  "total": {
+   "memory_mib": 2011,
+   "anon_mib": 1593
+  }
+ }
+}

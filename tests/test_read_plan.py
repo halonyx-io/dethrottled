@@ -207,9 +207,9 @@ def test_reserved_read_handles_share_adapters_but_isolate_callers():
     assert automatic_session('alice', alias) != automatic_session('bob', alias)
     root = Path(__file__).resolve().parents[1]
     results = []
-    for file, name in [('mcp_server.py', '_private_session_id'),
-                       ('rest_gateway.py', 'private_session_id')]:
-        tree = ast.parse((root / 'adapters' / file).read_text())
+    for file, name in [('src/dethrottled/mcp_adapter.py', '_private_session_id'),
+                       ('adapters/rest_gateway.py', 'private_session_id')]:
+        tree = ast.parse((root / file).read_text())
         node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
         scope = {'automatic_session': automatic_session, 'hashlib': hashlib}
         exec(compile(ast.Module(body=[node], type_ignores=[]), file, 'exec'), scope)

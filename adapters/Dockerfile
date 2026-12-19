@@ -8,7 +8,7 @@ COPY src/dethrottled/access.py ./dethrottled_access.py
 COPY src/dethrottled/workflow.py ./dethrottled_workflow.py
 COPY src/dethrottled/__init__.py ./dethrottled_version.py
 COPY scripts/verify_adapter.py ./verify_adapter.py
-COPY adapters/mcp_server.py ./server.py
+COPY src/dethrottled/mcp_adapter.py ./server.py
 COPY adapters/rest_gateway.py ./public_gateway.py
 USER adapter
 ENV DETHROTTLED_ADMISSION_DB=/state/admission.sqlite \

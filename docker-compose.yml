@@ -24,7 +24,7 @@ name: dethrottled
 services:
   dethrottled:
     build: .
-    image: dethrottled-api:${DETHROTTLED_VERSION:-1.11.3}
+    image: dethrottled-api:${DETHROTTLED_VERSION:-1.11.4}
     ulimits:
       core: 0
     restart: unless-stopped
@@ -47,7 +47,7 @@ services:
       DETHROTTLED_DNB: "1"
       DETHROTTLED_DNB_PUBLIC_KEY: /trust/issuer.pub
       MALLOC_ARENA_MAX: "2"
-      DETHROTTLED_RERANK: "${DETHROTTLED_RERANK:-1}"
+      DETHROTTLED_RERANK: "${DETHROTTLED_RERANK:-0}"
       DETHROTTLED_RERANK_DEPTH: "${DETHROTTLED_RERANK_DEPTH:-3}"
       DETHROTTLED_RERANK_KEEP_FIRST: "${DETHROTTLED_RERANK_KEEP_FIRST:-1}"
       DETHROTTLED_RERANK_MAX_TOKENS: "${DETHROTTLED_RERANK_MAX_TOKENS:-512}"
@@ -125,7 +125,7 @@ services:
       context: .
       dockerfile: browser-search/Dockerfile
       target: dnb
-    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.11.3}
+    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.11.4}
     group_add: ["10001"]
     init: true
     restart: unless-stopped
@@ -211,7 +211,7 @@ services:
     build:
       context: .
       dockerfile: docker/tor/Dockerfile
-    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.11.3}
+    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.11.4}
     restart: unless-stopped
     init: true
     read_only: true
@@ -233,7 +233,7 @@ services:
     build:
       context: .
       dockerfile: docling-worker/Dockerfile
-    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.11.3}
+    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.11.4}
     ulimits:
       core: 0
     init: true
@@ -242,7 +242,7 @@ services:
       OMP_NUM_THREADS: "${DETHROTTLED_WORKER_THREADS:-4}"
       # Seconds a loaded child waits for the next PDF after a conversion: ~620 MB
       # while it waits, ~6 s saved on each conversion it serves. 0: always cold.
-      WORKER_WARM_SECONDS: "${DETHROTTLED_LAYOUT_WARM_SECONDS:-600}"
+      WORKER_WARM_SECONDS: "${DETHROTTLED_LAYOUT_WARM_SECONDS:-180}"
     volumes: [layout-models:/models]
     expose: ["19891"]
     mem_limit: 8g
@@ -252,7 +252,7 @@ services:
     build:
       context: .
       dockerfile: format-worker/Dockerfile
-    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.11.3}
+    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.11.4}
     ulimits:
       core: 0
     init: true
@@ -266,7 +266,7 @@ services:
     build:
       context: .
       dockerfile: media-worker/Dockerfile
-    image: dethrottled-media:${DETHROTTLED_VERSION:-1.11.3}
+    image: dethrottled-media:${DETHROTTLED_VERSION:-1.11.4}
     ulimits:
       core: 0
     init: true

@@ -33,7 +33,7 @@ def audit(root):
             + ", unknown="
             + repr(sorted(listed - routes))
         )
-    tree = ast.parse((root / "adapters/mcp_server.py").read_text())
+    tree = ast.parse((root / "src/dethrottled/mcp_adapter.py").read_text())
     tools = {
         node.name
         for node in tree.body

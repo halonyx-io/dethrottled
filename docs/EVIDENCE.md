@@ -15,6 +15,9 @@ follows the [news-profile evaluation](../evaluations/news-profile/results/2026-1
 
 | Scope | Report and raw data | Interpretation |
 |---|---|---|
+| API efficiency and the Light shape | [1.11.3 report](../evaluations/efficiency/results/2026-12-19/REPORT.md), [method](../evaluations/efficiency/README.md) | Seven configurations, two allocator options and a fresh Light stack; most options showed no gain; found the slow-download bug fixed in 1.11.4 |
+| Reranker quality | [1.11.3 blind test](../evaluations/rerank-shortlist/README.md) | 60 fresh queries: Ettin 13, provider 11, 4 ties; no measurable gain, so off by default from 1.11.4; judge verdicts are a proxy |
+| Comparison with other tools | [Five pages, two rounds](../evaluations/comparison-2026-12/README.md) | Beside Jina Reader, Crawl4AI and Playwright MCP; written by the maintainer; a snapshot, not a benchmark |
 | News profile and SearXNG 2026.11.6 (1.8.7) | [14 November report](../evaluations/news-profile/results/2026-11-14/REPORT.md), [runner](../evaluations/news-profile/run.py) | 20 current-events queries, live against candidate in two alternating rounds; dated, recent and landing-page shares, no gold labels |
 | Fetch edge cases and scheduling (1.7.1) | [6 November investigation](../evaluations/fetch-edge-cases/results/2026-11-06/REPORT.md), [reproduction](../evaluations/fetch-edge-cases/README.md) | Connection waits, selector DOMs, response warnings, redirect links, malformed caches and controlled batch timings; no additional hostile-source read demonstrated |
 | Public Corpus v2 and retrieval support | [Controlled comparison](../evaluations/corpus-v2/results/2026-11-05/REPORT.md), [reproduction](../evaluations/corpus-v2/README.md) | Deep facts, multilingual/model ablation, standard versus broad retrieval and native package/lifecycle gates; preserves false positives and misses |
