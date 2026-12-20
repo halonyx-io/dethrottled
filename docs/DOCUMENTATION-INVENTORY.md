@@ -12,7 +12,7 @@ must be classified; unknown paths fail generation/checking.
 | current-guide | 31 |
 | dependency-input | 4 |
 | generated | 5 |
-| harness-guide | 26 |
+| harness-guide | 27 |
 | historical-evidence | 226 |
 | planned-work | 3 |
 | source-contract | 184 |
@@ -89,6 +89,7 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | [evaluations/adblock/README.md](../evaluations/adblock/README.md) |
 | [evaluations/agent-search/README.md](../evaluations/agent-search/README.md) |
 | [evaluations/agent-workflow/README.md](../evaluations/agent-workflow/README.md) |
+| [evaluations/benchmarks-2026-12/README.md](../evaluations/benchmarks-2026-12/README.md) |
 | [evaluations/compact-discovery/README.md](../evaluations/compact-discovery/README.md) |
 | [evaluations/comparison-2026-12/README.md](../evaluations/comparison-2026-12/README.md) |
 | [evaluations/content-validity/README.md](../evaluations/content-validity/README.md) |

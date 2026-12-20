@@ -1,0 +1,546 @@
+[
+ {
+  "id": "pg-great-work",
+  "url": "https://www.paulgraham.com/greatwork.html",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 66867,
+  "found": {
+   "How to Do Great Work": true,
+   "The first step is to decide what to work on": true
+  },
+  "ok": true
+ },
+ {
+  "id": "go-loopvar",
+  "url": "https://go.dev/blog/loopvar-preview",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 9079,
+  "found": {
+   "Fixing For Loops in Go 1.22": true,
+   "GOEXPERIMENT=loopvar": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pep-703",
+  "url": "https://peps.python.org/pep-0703/",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 84678,
+  "found": {
+   "Making the Global Interpreter Lock Optional in CPython": true,
+   "--disable-gil": true
+  },
+  "ok": true
+ },
+ {
+  "id": "willison-bing",
+  "url": "https://simonwillison.net/2023/Feb/15/bing/",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 24757,
+  "found": {
+   "I will not harm you unless you harm me first": true,
+   "Sydney": true
+  },
+  "ok": true
+ },
+ {
+  "id": "wiki-okapi",
+  "url": "https://en.wikipedia.org/wiki/Okapi",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 46098,
+  "found": {
+   "Okapia johnstoni": true,
+   "Democratic Republic of the Congo": true
+  },
+  "ok": true
+ },
+ {
+  "id": "quotes-js",
+  "url": "https://quotes.toscrape.com/js/",
+  "kind": "content",
+  "verify": "render",
+  "chars": 1496,
+  "found": {
+   "The world as we have created it is a process of our thinking": true,
+   "Albert Einstein": true
+  },
+  "ok": true
+ },
+ {
+  "id": "depsdev-requests",
+  "url": "https://deps.dev/pypi/requests",
+  "kind": "content",
+  "verify": "render",
+  "chars": 2431,
+  "found": {
+   "Security Advisories": true,
+   "Apache-2.0": true
+  },
+  "ok": true
+ },
+ {
+  "id": "crates-serde",
+  "url": "https://crates.io/crates/serde",
+  "kind": "content",
+  "verify": "render",
+  "chars": 2779,
+  "found": {
+   "A generic serialization/deserialization framework": true,
+   "MIT OR Apache-2.0": true
+  },
+  "ok": true
+ },
+ {
+  "id": "bsky-post",
+  "url": "https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l",
+  "kind": "content",
+  "verify": "render",
+  "chars": 9793,
+  "found": {
+   "Bluesky is an open social network that gives creators independence from platforms": true
+  },
+  "ok": true
+ },
+ {
+  "id": "mastodon-post",
+  "url": "https://mastodon.social/@Gargron/117741784036639584",
+  "kind": "content",
+  "verify": "render",
+  "chars": 9004,
+  "found": {
+   "blu-ray player": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pdf-attention",
+  "url": "https://arxiv.org/pdf/1706.03762v7",
+  "kind": "content",
+  "verify": "pdf",
+  "status": 200,
+  "chars": 39654,
+  "found": {
+   "dominant sequence transduction models": true,
+   "Scaled Dot-Product Attention": true,
+   "Multi-Head Attention": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pdf-bert",
+  "url": "https://arxiv.org/pdf/1810.04805v2",
+  "kind": "content",
+  "verify": "pdf",
+  "status": 200,
+  "chars": 64265,
+  "found": {
+   "masked language model": true,
+   "Pre-training of Deep Bidirectional Transformers": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pdf-f1040",
+  "url": "https://www.irs.gov/pub/irs-pdf/f1040.pdf",
+  "kind": "content",
+  "verify": "pdf",
+  "status": 200,
+  "chars": 10768,
+  "found": {
+   "U.S. Individual Income Tax Return": true,
+   "Filing Status": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pdf-rfc9110",
+  "url": "https://www.rfc-editor.org/rfc/rfc9110.pdf",
+  "kind": "content",
+  "verify": "pdf",
+  "status": 200,
+  "chars": 459175,
+  "found": {
+   "HTTP Semantics": true,
+   "Fielding": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pdf-fomc",
+  "url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241107.pdf",
+  "kind": "content",
+  "verify": "pdf",
+  "status": 200,
+  "chars": 49723,
+  "found": {
+   "Minutes of the Federal Open Market Committee": true,
+   "federal funds rate": true
+  },
+  "ok": true
+ },
+ {
+  "id": "docx-hmlr",
+  "url": "https://assets.publishing.service.gov.uk/media/5a821437e5274a2e8ab57634/HMLR-Government-response-proposal-to-amend-land-registration-rules-2003-10.01.18.docx",
+  "kind": "content",
+  "verify": "file",
+  "status": 200,
+  "chars": 50820,
+  "found": {
+   "Land Registration Rules 2003": true
+  },
+  "ok": true
+ },
+ {
+  "id": "xlsx-census",
+  "url": "https://www.census.gov/construction/c30/xlsx/total.xlsx",
+  "kind": "content",
+  "verify": "file",
+  "status": 200,
+  "chars": 4482,
+  "found": {
+   "Construction": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pptx-nasa",
+  "url": "https://above.nasa.gov/meeting_2024/presentations/2E_legacy.pptx",
+  "kind": "content",
+  "verify": "file",
+  "status": 200,
+  "chars": 7312,
+  "found": {
+   "ABoVE": true
+  },
+  "ok": true
+ },
+ {
+  "id": "odt-hse",
+  "url": "https://www.hse.gov.uk/simple-health-safety/assets/docs/risk-assessment-template.odt",
+  "kind": "content",
+  "verify": "file",
+  "status": 200,
+  "chars": 1018,
+  "found": {
+   "Risk assessment": true
+  },
+  "ok": true
+ },
+ {
+  "id": "xls-census-foyer",
+  "url": "https://www.census.gov/construction/chars/xls/foyer_cust.xls",
+  "kind": "content",
+  "verify": "file",
+  "status": 200,
+  "chars": 32944,
+  "found": {
+   "Presence of an Open Foyer": true
+  },
+  "ok": true
+ },
+ {
+  "id": "py-asyncio",
+  "url": "https://docs.python.org/3/library/asyncio-task.html",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 46481,
+  "found": {
+   "TaskGroup": true,
+   "run_coroutine_threadsafe": true,
+   "all_tasks": true
+  },
+  "ok": true
+ },
+ {
+  "id": "mdn-array-map",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 12451,
+  "found": {
+   "callbackFn": true,
+   "thisArg": true
+  },
+  "ok": true
+ },
+ {
+  "id": "pg-create-table",
+  "url": "https://www.postgresql.org/docs/current/sql-createtable.html",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 67865,
+  "found": {
+   "define a new table": true,
+   "PARTITION BY": true
+  },
+  "ok": true
+ },
+ {
+  "id": "rust-ownership",
+  "url": "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 24657,
+  "found": {
+   "Ownership Rules": true,
+   "Each value in Rust has an owner": true
+  },
+  "ok": true
+ },
+ {
+  "id": "k8s-pods",
+  "url": "https://kubernetes.io/docs/concepts/workloads/pods/",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 49553,
+  "found": {
+   "smallest deployable units": true,
+   "Pod lifecycle": true
+  },
+  "ok": true
+ },
+ {
+  "id": "reddit-programming",
+  "url": "https://www.reddit.com/r/programming/",
+  "kind": "content",
+  "verify": "none",
+  "status": 200,
+  "ok": null
+ },
+ {
+  "id": "truthsocial-profile",
+  "url": "https://truthsocial.com/@realDonaldTrump",
+  "kind": "content",
+  "verify": "none",
+  "status": 200,
+  "ok": null
+ },
+ {
+  "id": "imdb-shawshank",
+  "url": "https://www.imdb.com/title/tt0111161/",
+  "kind": "content",
+  "verify": "none",
+  "status": 202,
+  "ok": null
+ },
+ {
+  "id": "quora-meaning",
+  "url": "https://www.quora.com/What-is-the-meaning-of-life",
+  "kind": "content",
+  "verify": "none",
+  "status": 403,
+  "ok": null
+ },
+ {
+  "id": "x-nasa",
+  "url": "https://x.com/NASA",
+  "kind": "content",
+  "verify": "none",
+  "status": 200,
+  "ok": null
+ },
+ {
+  "id": "g2-notion",
+  "url": "https://www.g2.com/products/notion/reviews",
+  "kind": "content",
+  "verify": "none",
+  "status": 403,
+  "ok": null
+ },
+ {
+  "id": "crunchbase-anthropic",
+  "url": "https://www.crunchbase.com/organization/anthropic",
+  "kind": "content",
+  "verify": "none",
+  "status": 403,
+  "ok": null
+ },
+ {
+  "id": "indeed-jobs",
+  "url": "https://www.indeed.com/q-software-engineer-jobs.html",
+  "kind": "content",
+  "verify": "none",
+  "status": 403,
+  "ok": null
+ },
+ {
+  "id": "tripadvisor-eiffel",
+  "url": "https://www.tripadvisor.com/Attraction_Review-g187147-d188151-Reviews-Eiffel_Tower-Paris_Ile_de_France.html",
+  "kind": "content",
+  "verify": "none",
+  "status": 403,
+  "ok": null
+ },
+ {
+  "id": "yelp-sf",
+  "url": "https://www.yelp.com/biz/tartine-bakery-san-francisco",
+  "kind": "content",
+  "verify": "none",
+  "status": 403,
+  "ok": null
+ },
+ {
+  "id": "wall-wsj",
+  "url": "https://www.wsj.com/economy/central-banking/fed-officials-saw-higher-rates-ahead-when-they-held-steady-last-month-ad4f3bf7",
+  "kind": "wall",
+  "verify": "none",
+  "status": 401,
+  "markers": [],
+  "ok": true
+ },
+ {
+  "id": "wall-nyt",
+  "url": "https://www.nytimes.com/2025/09/17/business/economy/fed-rate-cut-powell.html",
+  "kind": "wall",
+  "verify": "none",
+  "status": 403,
+  "markers": [],
+  "ok": true
+ },
+ {
+  "id": "wall-ft",
+  "url": "https://www.ft.com/content/9e89dbbc-e6db-44ba-81f9-fdd5bbde9e6a",
+  "kind": "wall",
+  "verify": "none",
+  "status": 403,
+  "markers": [],
+  "ok": true
+ },
+ {
+  "id": "wall-instagram",
+  "url": "https://www.instagram.com/nasa/",
+  "kind": "wall",
+  "verify": "none",
+  "status": 200,
+  "markers": [],
+  "ok": true
+ },
+ {
+  "id": "wall-linkedin-feed",
+  "url": "https://www.linkedin.com/feed/",
+  "kind": "wall",
+  "verify": "none",
+  "status": 200,
+  "markers": [],
+  "ok": true
+ },
+ {
+  "id": "gone-github",
+  "url": "https://github.com/zz-no-owner-2026/zz-no-repo",
+  "kind": "gone",
+  "verify": "none",
+  "status": 404,
+  "ok": true
+ },
+ {
+  "id": "gone-wikipedia",
+  "url": "https://en.wikipedia.org/wiki/Zz_no_such_article_benchmark_2026",
+  "kind": "gone",
+  "verify": "none",
+  "status": 404,
+  "ok": true
+ },
+ {
+  "id": "gone-python-docs",
+  "url": "https://docs.python.org/3/library/zz-no-such-module.html",
+  "kind": "gone",
+  "verify": "none",
+  "status": 404,
+  "ok": true
+ },
+ {
+  "id": "gone-rfc",
+  "url": "https://www.rfc-editor.org/rfc/rfc99999.html",
+  "kind": "gone",
+  "verify": "none",
+  "status": 404,
+  "ok": true
+ },
+ {
+  "id": "gone-mdn",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/zz-no-such-page",
+  "kind": "gone",
+  "verify": "none",
+  "status": 404,
+  "ok": true
+ },
+ {
+  "id": "ja-wiki-tokyo",
+  "url": "https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC%E9%83%BD",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 59986,
+  "found": {
+   "東京都": true,
+   "日本の首都": true
+  },
+  "ok": true
+ },
+ {
+  "id": "fr-wiki-okapi",
+  "url": "https://fr.wikipedia.org/wiki/Okapi",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 21274,
+  "found": {
+   "Okapia johnstoni": true,
+   "girafe": true
+  },
+  "ok": true
+ },
+ {
+  "id": "ar-wiki-cairo",
+  "url": "https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 130837,
+  "found": {
+   "القاهرة": true,
+   "مصر": true
+  },
+  "ok": true
+ },
+ {
+  "id": "zh-wiki-beijing",
+  "url": "https://zh.wikipedia.org/wiki/%E5%8C%97%E4%BA%AC%E5%B8%82",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 85023,
+  "found": {
+   "北京": true,
+   "中华人民共和国": true
+  },
+  "ok": true
+ },
+ {
+  "id": "fr-service-public",
+  "url": "https://www.service-public.fr/particuliers/vosdroits/F1342",
+  "kind": "content",
+  "verify": "raw",
+  "status": 200,
+  "chars": 49684,
+  "found": {
+   "passeport": true
+  },
+  "ok": true
+ }
+]
