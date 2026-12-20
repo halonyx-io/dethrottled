@@ -204,17 +204,7 @@ def test_research_default_budget_is_twenty_seconds():
     assert srv.RESEARCH_DEFAULT_MAX_MS == 20000
 
 
-# ── removed routes, changelog, route contract ────────────────────────────────
-
-def test_removed_routes_carry_deprecation_and_sunset_headers():
-    client = TestClient(srv.app)
-    response = client.post("/extract", json={})
-    assert response.status_code == 410
-    assert response.headers["Deprecation"] == "@1794960000"
-    assert response.headers["Sunset"] == "Thu, 26 Nov 2026 00:00:00 GMT"
-    assert '</fetch>; rel="successor-version"' in response.headers["Link"]
-    assert response.json()["deprecated_in"] == "1.9.5"
-
+# ── changelog, route contract ────────────────────────────────
 
 def test_changelog_route_and_since():
     client = TestClient(srv.app)

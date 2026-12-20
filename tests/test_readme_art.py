@@ -31,3 +31,10 @@ def test_built_art_matches_the_generator():
             assert f"&quot;{key}&quot;" in svg or f'"{key}"' in svg, (name, key)
             if value is not None:
                 assert value.replace("…", "") in svg, (name, value)
+
+
+def test_the_link_card_png_is_rendered_from_the_current_svg():
+    """Rebuilding the SVG without rendering the PNG (or the reverse) fails here:
+    scripts/build_readme_art.py --chrome renders the PNG and records the pair."""
+    recorded = (ROOT / "docs/assets/social-preview.sha256").read_text()
+    assert recorded == _art().card_pair(), "run scripts/build_readme_art.py with --chrome"

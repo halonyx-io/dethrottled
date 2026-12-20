@@ -4,6 +4,16 @@
 
 What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
 
+## 1.13.0 (2026-12-20)
+
+- **Removed, breaking** `MCP_TOOL_PROFILE=legacy`: The `legacy` MCP profile and `dethrottled mcp --tools legacy`, which served the 21 tool names of 1.11, are gone; `full` (ten tools) and `core` (six) remain. The 1.11 names map to 1.12 calls in the 1.12.0 entry.
+- **Removed, breaking** `/extract, /search-and-extract`: The 410 answers for these routes, removed in 1.10, are gone from the API and the REST gateway; they now answer 404 like any unknown route.
+- **Removed, breaking** `--profile full`: `--profile full` (the same as `media` since 1.12.0) is gone from Compose, `dethrottled stack` and Guided Setup; use `--profile media`.
+- **Removed** `layout_tables`: `document` structure no longer passes on `layout_tables` from documents read by the docling worker, which left in 1.12.0.
+- **Removed** `stack up`: `stack up` no longer removes `dethrottled-managed-*` images built before 1.12.0 or stops `browser-search` and `crawl4ai` containers, and its report no longer has `removed_images`.
+- **Changed** `docs/OPERATIONS.md`: The per-release upgrade notes are gone; the changelog records each release, and the release audit no longer asks for an upgrade note.
+- **Added** `release audit`: `scripts/release_audit.py --published VERSION` checks every published artifact: the GitHub release and its tag on main, the README on main, the GitHub link card, PyPI, the MCP registry, each GHCR image (public, its platforms, attested), the product page, the deployed API and adapters, and each copy of the skill an agent keeps. A release is finished when it reports 0. A test now fails when the link-card PNG and its SVG disagree.
+
 ## 1.12.1 (2026-12-20)
 
 - **Fixed** `stack up`: On AMD64, `dethrottled stack up` asked the registry for a browser image that is not published there (it holds Google Chrome) and printed "no matching manifest" before building it. It now downloads the other images and builds the browser image directly.

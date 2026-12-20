@@ -21,6 +21,35 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.13.0", "date": "2026-12-20", "changes": [
+        _c("removed", "MCP_TOOL_PROFILE=legacy",
+           "The `legacy` MCP profile and `dethrottled mcp --tools legacy`, which served "
+           "the 21 tool names of 1.11, are gone; `full` (ten tools) and `core` (six) "
+           "remain. The 1.11 names map to 1.12 calls in the 1.12.0 entry.", breaking=True),
+        _c("removed", "/extract, /search-and-extract",
+           "The 410 answers for these routes, removed in 1.10, are gone from the API and "
+           "the REST gateway; they now answer 404 like any unknown route.", breaking=True),
+        _c("removed", "--profile full",
+           "`--profile full` (the same as `media` since 1.12.0) is gone from Compose, "
+           "`dethrottled stack` and Guided Setup; use `--profile media`.", breaking=True),
+        _c("removed", "layout_tables",
+           "`document` structure no longer passes on `layout_tables` from documents read "
+           "by the docling worker, which left in 1.12.0."),
+        _c("removed", "stack up",
+           "`stack up` no longer removes `dethrottled-managed-*` images built before "
+           "1.12.0 or stops `browser-search` and `crawl4ai` containers, and its report "
+           "no longer has `removed_images`."),
+        _c("changed", "docs/OPERATIONS.md",
+           "The per-release upgrade notes are gone; the changelog records each "
+           "release, and the release audit no longer asks for an upgrade note."),
+        _c("added", "release audit",
+           "`scripts/release_audit.py --published VERSION` checks every published "
+           "artifact: the GitHub release and its tag on main, the README on main, the "
+           "GitHub link card, PyPI, the MCP registry, each GHCR image (public, its "
+           "platforms, attested), the product page, the deployed API and adapters, and "
+           "each copy of the skill an agent keeps. A release is finished when it reports "
+           "0. A test now fails when the link-card PNG and its SVG disagree."),
+    ]},
     {"version": "1.12.1", "date": "2026-12-20", "changes": [
         _c("fixed", "stack up",
            "On AMD64, `dethrottled stack up` asked the registry for a browser image that "

@@ -1,5 +1,5 @@
 {
- "recorded_from_version": "1.12.1",
+ "recorded_from_version": "1.13.0",
  "responses": {
   "capabilities": [
    "adblock",
@@ -2632,7 +2632,6 @@
    "dated_results",
    "decoy_buckets",
    "deduplication",
-   "deduplication.same_url",
    "degraded",
    "degraded_by",
    "discovery",
@@ -2724,7 +2723,6 @@
    "results[].dated_results",
    "results[].decoy_buckets",
    "results[].deduplication",
-   "results[].deduplication.same_url",
    "results[].discovery",
    "results[].discovery[].page",
    "results[].discovery[].provider",

@@ -20,9 +20,7 @@ from pathlib import Path
 from . import __version__
 
 LABEL = 'io.dethrottled.managed'
-# 'full' is kept so existing COMPOSE_PROFILES=full keeps working: since the
-# docling layout worker left in 1.12.0 it means the same as 'media'.
-PROFILES = {'default': [], 'media': ['media'], 'full': ['full']}
+PROFILES = {'default': [], 'media': ['media']}
 BASE = ['dethrottled', 'dnb', 'searxng', 'format-worker']
 
 
@@ -58,25 +56,6 @@ def prerequisites():
                                        'DockerRootDir', 'OperatingSystem')}
 
 
-# Before 1.12.0 the managed stack built its own images under these names; the
-# prebuilt ghcr.io images replace them, so unused ones are only lost disk space.
-SUPERSEDED = re.compile(
-    r'^dethrottled-managed-(?:dethrottled|dnb|format-worker|media-worker|tor):[\w.-]+$')
-
-
-def remove_superseded_images():
-    """Remove pre-1.12 managed images that no container uses; return their names."""
-    listed = run(['docker', 'image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'])
-    removed = []
-    for name in (line.strip() for line in (listed or '').splitlines()):
-        if not SUPERSEDED.match(name):
-            continue
-        try:  # without --force Docker refuses an image any container uses
-            run(['docker', 'image', 'rm', name])
-            removed.append(name)
-        except StackError:
-            pass
-    return removed
 
 
 def clean_environment(port):
@@ -198,7 +177,7 @@ def inspect_status(project, port, profile):
                          'starting': 'initializing'}.get(health, 'unavailable')
         services[name] = {'state': readiness, 'container_state': state['Status'],
                           'health': health}
-    expected = BASE + (['media-worker'] if profile in {'media', 'full'} else [])
+    expected = BASE + (['media-worker'] if profile == 'media' else [])
     for name in expected:
         services.setdefault(name, {'state': 'unavailable', 'container_state': 'missing'})
     api = next((c for c in active if c['Config']['Labels'][
@@ -391,13 +370,6 @@ def main(argv=None):
                 if accepted or time.monotonic() >= deadline:
                     break
                 time.sleep(2)
-            if accepted:
-                legacy = [c['Id'] for c in existing if c['State']['Running'] and
-                          c['Config']['Labels']['com.docker.compose.service'] in
-                          {'browser-search', 'crawl4ai'}]
-                if legacy:
-                    run(['docker', 'stop', *legacy])
-                report['removed_images'] = remove_superseded_images()
             report['startup_seconds'] = round(time.monotonic() - started, 2)
             report['started'] = accepted
             print(json.dumps(report, indent=2))

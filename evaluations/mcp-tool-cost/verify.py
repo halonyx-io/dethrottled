@@ -39,7 +39,8 @@ def main(folder, current=None):
         sys.path.insert(0, str(ROOT / "scripts"))
         from mcp_tool_cost import PROFILES, in_process
         measured = {profile: in_process(profile) for profile in PROFILES}
-        if measured != results[current]:
+        # A profile removed since the recording (legacy, in 1.13.0) is not compared.
+        if measured != {profile: results[current].get(profile) for profile in PROFILES}:
             raise SystemExit(f"this checkout no longer matches {current}.json: re-record it "
                              "with scripts/mcp_tool_cost.py --json and update the figures")
     for name, result in results.items():

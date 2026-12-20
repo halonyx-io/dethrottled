@@ -174,7 +174,7 @@ It calls the API at `http://127.0.0.1:8787` (or `--url`, or `DETHROTTLED_URL`) a
 the local caller. Fetch, crawl, drive and document reads still accept public
 targets only, as through the remote adapter, so a page an agent reads cannot steer
 it into your private network. `--tools core` keeps six tools (search, fetch, research, document, drive and
-server_info); `--tools legacy` serves the 1.11 tool names until 1.13. To use a REST
+server_info). To use a REST
 gateway on another machine, pass its HTTPS address as `--url` and the bearer in
 `DETHROTTLED_TOKEN`; the gateway's scopes then apply. A token is never sent over
 plain HTTP to another machine.
@@ -189,8 +189,7 @@ Down preserves data volumes and downloaded models. For a named installation use
 `--project my-web-tools` consistently. To update the managed engine, upgrade the
 Python package and run `stack up` explicitly; upgrading a package alone does not
 replace running containers. `stack up` downloads the new release's prebuilt
-images and removes images the managed stack built before 1.12.0 once nothing
-uses them; `stack up --build` builds every image from the bundled sources
+images; `stack up --build` builds every image from the bundled sources
 instead. Back up data before operational upgrades.
 
 Profile changes add/update services. To remove previously enabled optional workers,

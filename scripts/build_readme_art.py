@@ -1,6 +1,6 @@
 """Build the README hero, escalation and social-preview images (Halonyx house style).
 
-    python scripts/build_readme_art.py --fonts DIR
+    python scripts/build_readme_art.py --fonts DIR [--chrome PATH]
 
 DIR holds the Halonyx style kit's static fonts (Inter-Regular.ttf,
 Inter-SemiBold.ttf, SpaceGrotesk-SemiBold.ttf, SpaceGrotesk-Bold.ttf); see
@@ -10,7 +10,10 @@ Needs fontTools and brotli. Palette and type follow the kit's tokens.json.
 
 social-preview.svg is the repository's GitHub social preview (1280x640, set
 under Settings > General > Social preview, which takes a PNG). The PNG beside
-it, docs/assets/social-preview.png, is that SVG rendered by Chromium at 1280x640.
+it, docs/assets/social-preview.png, is that SVG rendered by Chromium at 1280x640:
+pass --chrome with a Chrome or Chromium binary to render it. social-preview.sha256
+records the pair, so tests fail when one changes without the other, and
+`release_audit.py --published` fails until GitHub shows this PNG.
 """
 
 from __future__ import annotations
@@ -247,12 +250,42 @@ def escalation(fonts):
     return c.save("escalation.svg", fonts)
 
 
+CARD = Path(__file__).resolve().parents[1] / "docs/assets"
+
+
+def card_pair() -> str:
+    """social-preview.sha256: the SVG and the PNG rendered from it."""
+    import hashlib
+    return "".join(f"{hashlib.sha256((CARD / name).read_bytes()).hexdigest()}  {name}\n"
+                   for name in ("social-preview.svg", "social-preview.png"))
+
+
+def render_card(chrome: str) -> None:
+    import shutil
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy(CARD / "social-preview.svg", tmp)
+        page = Path(tmp) / "card.html"
+        page.write_text("<html><body style='margin:0'><img src='social-preview.svg' "
+                        "width='1280' height='640'></body></html>")
+        subprocess.run([chrome, "--headless=new", "--no-sandbox", "--disable-gpu",
+                        "--hide-scrollbars", "--window-size=1280,640",
+                        f"--screenshot={CARD / 'social-preview.png'}", page.as_uri()],
+                       check=True, capture_output=True)
+    (CARD / "social-preview.sha256").write_text(card_pair())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--fonts", type=Path, required=True)
+    parser.add_argument("--chrome", help="render social-preview.png with this browser")
     args = parser.parse_args()
     for build in (hero, escalation, social):
         print(build.__name__, build(args.fonts), "bytes")
+    if args.chrome:
+        render_card(args.chrome)
+        print("social-preview.png rendered; upload it under Settings > Social preview")
 
 
 if __name__ == "__main__":

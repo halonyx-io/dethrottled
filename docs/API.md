@@ -179,11 +179,7 @@ curl -sS http://127.0.0.1:8787/fetch \
   -d '{"urls":["https://docs.python.org/3/library/sqlite3.html"],"focus":"in-memory database","max_chars":8000}'
 ```
 
-`/fetch` reads one to ten URLs. (`/extract` and `/search-and-extract`, deprecated
-since 1.9.5, were removed in 1.10: they answer 410 with the route to use, and,
-since 1.11, `Deprecation: @1794960000`, `Sunset: Thu, 26 Nov 2026 00:00:00 GMT`
-and `Link: </fetch>; rel="successor-version", </v2/changelog>; rel="deprecation"`
-headers, so a client can detect the removal from headers alone.)
+`/fetch` reads one to ten URLs.
 `format` is `text`, `links` or `html`; `/extract-with-links` retains links. REST
 accepts legacy `raw`/`links` booleans; MCP uses canonical `format`. `focus`
 requires text format. With `focus`, up to four matching passages are chosen by

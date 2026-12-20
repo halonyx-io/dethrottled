@@ -6,65 +6,50 @@ SEARCH_MENU_LIMIT = 15
 RESEARCH_SOURCE_LIMIT = 20
 RESEARCH_CANDIDATE_LIMIT = 24
 
-# 1.12 merged 21 MCP tools into 10. The server names follow-ups by their 1.12 tool
-# and, for a merged tool, a separate top-level `action`, so `arguments` stays a valid
-# REST body for `endpoint` (the REST models forbid extra fields). The MCP adapter
-# turns each entry into a call for its own profile with mcp_next_actions().
-LEGACY_TOOLS = {
-    # 1.11 name: (1.12 tool, action argument name, action value)
-    "read_document": ("document", "action", "read"),
-    "inspect_document": ("document", "action", "structure"),
-    "view_document_image": ("document", "action", "image"),
-    "document_status": ("document", "action", "status"),
-    "start_fetch_job": ("fetch_job", "action", "start"),
-    "read_fetch_job": ("fetch_job", "action", "read"),
-    "cancel_fetch_job": ("fetch_job", "action", "cancel"),
-    "resume_fetch_job": ("fetch_job", "action", "resume"),
-    "extract_with_links": ("fetch", "links", True),
-    "capabilities": ("server_info", "section", "capabilities"),
-    "status": ("server_info", "section", "status"),
-    "ready": ("server_info", "section", "ready"),
-    "stats": ("server_info", "section", "stats"),
-    "corpus_stats": ("server_info", "section", "corpus"),
+# A follow-up names its tool and, for a tool that takes an action, a separate
+# top-level `action`, so `arguments` stays a valid REST body for `endpoint` (the
+# REST models forbid extra fields). The MCP adapter folds the action into the
+# arguments with mcp_next_actions().
+FOLLOW_UPS = {
+    # handle: (MCP tool, action, REST endpoint)
+    "fetch": ("fetch", None, "/fetch"),
+    "drive": ("drive", None, "/drive"),
+    "document.read": ("document", {"action": "read"}, "/documents/read"),
+    "document.structure": ("document", {"action": "structure"}, "/documents/structure"),
+    "document.image": ("document", {"action": "image"}, "/documents/image"),
+    "fetch_job.resume": ("fetch_job", {"action": "resume"}, "/jobs/resume"),
 }
-_LEGACY_BY_CALL = {(tool, value): legacy for legacy, (tool, _, value) in LEGACY_TOOLS.items()}
 
 
-def follow_up(legacy_tool: str) -> dict:
-    """The 1.12 `tool` (and `action`) fields for a follow-up named by its 1.11 tool."""
-    if legacy_tool not in LEGACY_TOOLS:
-        return {"tool": legacy_tool}
-    tool, key, value = LEGACY_TOOLS[legacy_tool]
-    return {"tool": tool, "action": {key: value}}
+def follow_up(handle: str) -> dict:
+    """The `tool`, `action` and `endpoint` fields of one follow-up."""
+    tool, action, endpoint = FOLLOW_UPS[handle]
+    return {"tool": tool, **({"action": dict(action)} if action else {}), "endpoint": endpoint}
 
 
-def mcp_next_actions(value, profile: str = "full"):
-    """Rewrite every next_actions entry in a response into a call this MCP profile can
-    make: the action folded into the arguments, or under `legacy` the 1.11 name."""
+def mcp_next_actions(value):
+    """Rewrite every next_actions entry in a response into a call MCP can make, with
+    the action folded into the arguments."""
     if isinstance(value, list):
-        return [mcp_next_actions(item, profile) for item in value]
+        return [mcp_next_actions(item) for item in value]
     if not isinstance(value, dict):
         return value
     out = {}
     for key, item in value.items():
         if key == "next_actions" and isinstance(item, list):
-            out[key] = [_mcp_call(entry, profile) if isinstance(entry, dict) else entry
+            out[key] = [_mcp_call(entry) if isinstance(entry, dict) else entry
                         for entry in item]
         else:
-            out[key] = mcp_next_actions(item, profile)
+            out[key] = mcp_next_actions(item)
     return out
 
 
-def _mcp_call(entry: dict, profile: str) -> dict:
+def _mcp_call(entry: dict) -> dict:
     action = entry.get("action")
     if not isinstance(action, dict) or not action:
         return entry
     entry = {k: v for k, v in entry.items() if k != "action"}
-    (key, value), = action.items()
-    if profile == "legacy":
-        legacy = _LEGACY_BY_CALL.get((entry.get("tool"), value))
-        return dict(entry, tool=legacy) if legacy else entry
-    return dict(entry, arguments={key: value, **(entry.get("arguments") or {})})
+    return dict(entry, arguments={**action, **(entry.get("arguments") or {})})
 
 
 INSTRUCTIONS = """Dethrottled finds, reads and keeps web sources. Aim for grounded,
@@ -173,17 +158,9 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
             handoff = row.get("read_plan", {}).get("browser_session", {})
             if handoff.get("id"):
                 arguments.setdefault("session", handoff["id"])
-        endpoints = {
-            "fetch": "/fetch",
-            "read_document": "/documents/read",
-            "view_document_image": "/documents/image",
-            "drive": "/drive",
-            "inspect_document": "/documents/structure",
-        }
         actions.append(
             dict(
                 **follow_up(tool),
-                endpoint=endpoints[tool],
                 arguments=arguments,
                 reason=reason,
                 automatic=False,
@@ -205,13 +182,13 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
     suspect = row.get("content_assessment", {}).get("pollution") == "suspected"
     for variant in row.get("evidence_variants", [])[:2]:
         if variant.get("document_id"):
-            action("read_document", "The earlier extraction may contain different evidence.",
+            action("document.read", "The earlier extraction may contain different evidence.",
                    document_id=variant["document_id"], max_chars=12000)
     if suspect and doc:
         spans = row["content_assessment"].get("spans", [])
         if spans:
             span = spans[0]
-            action("read_document", "Inspect the retained suspected banner and nearby source text.",
+            action("document.read", "Inspect the retained suspected banner and nearby source text.",
                    document_id=doc, offset=max(0, span["start"] - 120),
                    max_chars=min(12000, max(600, span["end"] - span["start"] + 240)))
     if row.get("quality") in {"failed", "thin", "suspect"} or suspect:
@@ -242,7 +219,7 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
         if end < row.get("document_chars", end):
             row["next_offset"] = end
             action(
-                "read_document",
+                "document.read",
                 "More retained text remains; continue if needed for the question.",
                 document_id=doc,
                 offset=end,
@@ -256,7 +233,7 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
         }
         if (artifact or reacquirable) and doc:
             action(
-                "read_document",
+                "document.read",
                 "PDF extraction has more pages; do not assume full coverage.",
                 document_id=doc,
                 reparse=True,
@@ -274,7 +251,7 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
                 args["sheet"] = table["sheet"]
             if (artifact or reacquirable) and doc:
                 action(
-                    "read_document",
+                    "document.read",
                     "More table rows remain; continue with column context.",
                     document_id=doc,
                     reparse=True,
@@ -308,7 +285,7 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
             or next((p["page"] for p in extraction.get("pages", []) if p.get("page")), 1),
         )
         action(
-            "view_document_image",
+            "document.image",
             "Check source pixels; missing bytes are reacquired only if their hash matches.",
             document_id=doc,
             page=page,
@@ -342,14 +319,14 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
     if focused and row.get("focus_status") == "no_term_matches":
         if doc:
             action(
-                "read_document",
+                "document.read",
                 "Focus found no matching terms; inspect the source before claiming an answer.",
                 document_id=doc,
                 offset=0,
                 max_chars=12000,
             )
     if doc and (extraction.get("tables") or extraction.get("segments")):
-        action("inspect_document", "Inspect exact quote selectors and structured evidence.",
+        action("document.structure", "Inspect exact quote selectors and structured evidence.",
                document_id=doc)
     incomplete = bool(row.get("source_partial") or extraction.get("partial"))
     suspected_incomplete = (extraction.get("completeness", {}).get("status")

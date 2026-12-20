@@ -25,8 +25,7 @@ MCP serves ten tools by default. `document` and `fetch_job` take an `action`, an
 `server_info` a `section`; each refuses an argument that belongs to one of its
 other actions rather than dropping it. `MCP_TOOL_PROFILE=core` (or
 `dethrottled mcp --tools core`) keeps `search`, `fetch`, `research`, `document`,
-`drive` and `server_info`. `legacy` serves the 21 tool names of 1.11 until 1.13;
-the [MCP reference](MCP-REFERENCE.md#profiles) maps each to its 1.12 call.
+`drive` and `server_info`.
 `workflow.next_actions` names the 1.12 tool; MCP folds a merged tool's action
 into `arguments` so the entry can be called as it stands, and REST keeps it as a
 separate `action` field so `arguments` stays a valid body for `endpoint`.
@@ -337,9 +336,7 @@ A minimal observation request:
 
 ## Endpoint and tool map
 
-These are core routes. `/extract` and `/search-and-extract` were removed in 1.10
-and answer 410 with the route to use and `Deprecation`, `Sunset` and `Link`
-headers. `GET /v2/changelog` with `since` set to a version (MCP resource
+These are core routes. `GET /v2/changelog` with `since` set to a version (MCP resource
 `dethrottled://changelog`) lists what changed after the version a client was
 written against, with a `breaking` flag per change. Public REST has its own allowlist; the generated references
 and connected server control which fields are supported. Framework `/docs` and

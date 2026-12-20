@@ -38,7 +38,7 @@ try:
     )
     from dethrottled_version import __version__ as ADAPTER_VERSION
     from dethrottled_workflow import INSTRUCTIONS as AGENT_WORKFLOW
-    from dethrottled_workflow import LEGACY_TOOLS, mcp_next_actions
+    from dethrottled_workflow import mcp_next_actions
 except ModuleNotFoundError:
     from dethrottled import __version__ as ADAPTER_VERSION
     from dethrottled.access import (
@@ -51,7 +51,7 @@ except ModuleNotFoundError:
         require_scope,
     )
     from dethrottled.workflow import INSTRUCTIONS as AGENT_WORKFLOW
-    from dethrottled.workflow import LEGACY_TOOLS, mcp_next_actions
+    from dethrottled.workflow import mcp_next_actions
 
 # Keep the default backend local; Compose supplies its private service address.
 MCP_BACKEND_URL = os.getenv("MCP_BACKEND_URL", "http://127.0.0.1:8787").rstrip("/")
@@ -75,11 +75,10 @@ ALLOWED_HOSTS = [
 
 SDK_VERSION = package_version("mcp")
 
-# Tool surface. 1.12 merged the 1.11 tools: full (default, 10 tools), core (6, for
-# token-sensitive clients) and legacy (the 21 1.11 names, kept for one release).
+# Tool surface: full (default, 10 tools) or core (6, for token-sensitive clients).
 MCP_TOOL_PROFILE = os.getenv("MCP_TOOL_PROFILE", "full").strip().lower()
-if MCP_TOOL_PROFILE not in {"full", "core", "legacy"}:
-    raise SystemExit(f"MCP_TOOL_PROFILE must be full, core or legacy, not {MCP_TOOL_PROFILE!r}")
+if MCP_TOOL_PROFILE not in {"full", "core"}:
+    raise SystemExit(f"MCP_TOOL_PROFILE must be full or core, not {MCP_TOOL_PROFILE!r}")
 
 
 _BACKEND_IDENTITY = {}
@@ -302,7 +301,7 @@ def _backend_result(response):
             detail = {"detail": "backend request failed"}
         raise ValueError(json.dumps({"http_status": response.status_code,
             "detail": detail, "retry_after": response.headers.get("Retry-After")})[:2000])
-    return mcp_next_actions(response.json(), MCP_TOOL_PROFILE)
+    return mcp_next_actions(response.json())
 
 
 async def _backend_get(path: str, params: dict[str, Any] | None = None) -> Any:
@@ -770,128 +769,6 @@ async def drive(
     return result
 
 
-async def read_document(document_id: str, focus: str = "", offset: int = 0,
-                        max_chars: Annotated[int, Field(ge=1, le=1000000)] = 12000,
-                        response_format: Literal["detailed", "concise"] = "concise",
-                        reparse: bool = False, row_start: int = 1, row_end: int | None = None,
-                        sheet: str = "", max_cell_chars: int | None = None,
-                        page_start: int = 1, page_end: int | None = None,
-                        document_mode: Literal["auto", "native"] = "auto",
-    ocr_mode: Literal["auto", "always", "never"] = "auto",
-                        ocr_language: str = ""
-                        ) -> dict[str, Any]:
-    """Reopen retained source evidence without another origin request.
-
-    Use focus for a new question or offset/next_offset to continue reading.
-    Follow workflow.next_actions for later text/pages/rows. Reparse controls need
-    source bytes; missing bytes are reacquired automatically if their hash still
-    matches the retained version. Otherwise refetch the current source or capture
-    a browser export. The document hash identifies the retained
-    version, not current web freshness.
-    """
-    return await _backend_post("/documents/read", {"document_id": document_id,
-        "focus": focus, "offset": offset, "max_chars": max_chars,
-        "response_format": response_format, "reparse": reparse, "row_start": row_start,
-        "row_end": row_end, "sheet": sheet, "max_cell_chars": max_cell_chars,
-        "page_start": page_start, "page_end": page_end, "ocr_mode": ocr_mode,
-        "document_mode": document_mode,
-        "ocr_language": ocr_language})
-
-
-async def document_status(url: str | None = None, document_id: str | None = None,
-                          compare_to: str | None = None) -> dict[str, Any]:
-    """Look up your retained evidence by exact URL or document ID without a network read.
-
-    Supply exactly one of url or document_id. Optionally compare the retained
-    version with another document ID for the same URL. This never checks the origin.
-    """
-    return await _backend_post("/documents/status", {
-        "url": url, "document_id": document_id, "compare_to": compare_to})
-
-
-async def view_document_image(document_id: str, page: int = 1,
-                              crop: tuple[int,int,int,int] | None = None,
-                              max_dimension: int = 2400) -> CallToolResult:
-    """Inspect retained PDF/image pixels to verify OCR, charts and numeric tables.
-
-    Uses captured source bytes or automatically reacquires a hashed HTTP source.
-    A changed source returns a version conflict rather than misleading pixels.
-    Crop coordinates refer
-    to the original rendered image before scaling; PDF pages render at 200 DPI.
-    """
-    result = await _backend_post("/documents/image", {"document_id": document_id,
-        "page": page, "crop": crop, "max_dimension": max_dimension})
-    pixels = result.pop("image_b64")
-    return CallToolResult(content=[TextContent(type="text",text=json.dumps(result)),
-                                  ImageContent(type="image",data=pixels,mimeType="image/png")])
-
-
-async def start_fetch_job(urls: list[str], operation_id: str = "", focus: str = "",
-                           render: Literal["auto", "always", "never"] = "auto",
-                           max_chars: Annotated[int, Field(ge=1, le=1000000)] = 12000,
-                           wait_for: str = "", fresh: bool = False,
-                           ocr_language: str = "", page_start: int = 1,
-                           document_mode: Literal["auto", "native"] = "auto",
-    ocr_mode: Literal["auto", "always", "never"] = "auto",
-                           page_end: int | None = None,
-                           headed_fallback: bool = False,
-                           row_start: int = 1, row_end: int | None = None, sheet: str = "",
-                           max_cell_chars: int | None = None,
-                           selectors: dict[str, dict[str, Any]] | None = None,
-                           response_format: Literal["detailed", "concise"] = "detailed",
-                           ) -> dict[str, Any]:
-    """Start durable page reads and receive sources as they finish via read_fetch_job.
-
-    Reuse an operation_id only for retrying the identical request. Continue
-    polling to read every source; an early useful source need not end coverage.
-    """
-    return await _backend_post("/jobs/fetch", {"urls": _bounded_urls(urls),
-        "operation_id": operation_id, "focus": focus, "render": render,
-        "max_chars": max_chars, "wait_for": wait_for, "fresh": fresh,
-        "ocr_language": ocr_language, "page_start": page_start, "page_end": page_end,
-        "ocr_mode": ocr_mode,
-        "document_mode": document_mode,
-        "headed_fallback": headed_fallback, "row_start": row_start,
-        "row_end": row_end, "sheet": sheet, "max_cell_chars": max_cell_chars,
-        "selectors": selectors or {}, "response_format": response_format})
-
-
-async def read_fetch_job(job_id: str, cursor: int = 0) -> dict[str, Any]:
-    """Read new completed sources; reuse next_cursor and respect poll_after_ms.
-
-    Results persist for 24 hours across client disconnects. A server restart
-    marks unfinished jobs interrupted; already completed sources remain readable.
-    Use resume_fetch_job when resume_available is true.
-    """
-    return await _backend_post("/jobs/read", {"job_id": job_id, "cursor": cursor})
-
-
-async def cancel_fetch_job(job_id: str) -> dict[str, Any]:
-    """Stop scheduling new reads. In-flight network/OCR calls may still finish."""
-    return await _backend_post("/jobs/cancel", {"job_id": job_id})
-
-
-async def resume_fetch_job(job_id: str) -> dict[str, Any]:
-    """Resume an interrupted/cancelled read job, retaining completed source rows.
-
-    Only missing source positions are fetched. This resumes reads, never browser
-    mutations. Poll read_fetch_job afterward using the previous next_cursor.
-    """
-    return await _backend_post("/jobs/resume", {"job_id": job_id})
-
-
-async def inspect_document(document_id: str, focus: str = "", offset: int = 0,
-                           limit: Annotated[int, Field(ge=1, le=100)] = 30) -> dict[str, Any]:
-    """Get structured retained-text blocks, exact quotes and versioned citation selectors.
-
-    Use after fetch/read_document for precise evidence, headings and table rows.
-    Offsets refer to canonical retained text, not HTML bytes or inferred geometry.
-    A returned_row is an extraction ordinal, not a physical spreadsheet row.
-    """
-    return await _backend_post("/documents/structure", {"document_id": document_id,
-        "focus": focus, "offset": offset, "limit": limit})
-
-
 async def crawl_site(urls: list[str] | None = None,
                      max_pages: Annotated[int, Field(ge=1, le=50)] = 10,
                      max_depth: Annotated[int, Field(ge=0, le=5)] = 2,
@@ -933,41 +810,6 @@ async def corpus_search(query: str,
     if domains:
         params["domains"] = ",".join(domains)
     return await _backend_get("/corpus/search", params)
-
-
-async def corpus_stats() -> dict[str, Any]:
-    """Return local corpus page and passage counts."""
-    return await _backend_get("/corpus/stats")
-
-
-async def ready() -> dict[str, Any]:
-    """Return search-source readiness, distinct from process liveness."""
-    return await _backend_get("/ready")
-
-
-async def capabilities() -> dict[str, Any]:
-    """List installed search, read, browser-drive, and extraction capabilities."""
-    return await _backend_get("/v2/capabilities")
-
-
-async def status() -> dict[str, Any]:
-    """Return configured components, providers, and profiles."""
-    return await _backend_get("/v2/status")
-
-
-async def stats() -> dict[str, Any]:
-    """Return cache, fetch-tier, budget, and domain-health counters."""
-    return await _backend_get("/stats")
-
-
-
-
-
-
-
-
-
-
 
 
 # ── 1.12 merged tools ───────────────────────────────────────────────────────
@@ -1137,50 +979,27 @@ _ANNOTATIONS = {
     "read_only": ToolAnnotations(readOnlyHint=True, openWorldHint=True),
     "read_only_closed": ToolAnnotations(readOnlyHint=True, openWorldHint=False),
 }
-# The 1.11 surface, for MCP_TOOL_PROFILE=legacy (removed in 1.13).
-_LEGACY = {
-    "search": (search, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
-    "fetch": (fetch, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
-    "extract_with_links": (extract_with_links, _ANNOTATIONS["read_only"]),
-    "search_and_fetch": (search_and_fetch, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
-    "research": (research, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+_TOOLS = {
+    "search": (search, _ANNOTATIONS["read_only"]),
+    "fetch": (fetch, _ANNOTATIONS["read_only"]),
+    "research": (research, _ANNOTATIONS["read_only"]),
+    "search_and_fetch": (search_and_fetch, _ANNOTATIONS["read_only"]),
+    "crawl_site": (crawl_site, _ANNOTATIONS["read_only"]),
+    "corpus_search": (corpus_search, _ANNOTATIONS["read_only_closed"]),
     "drive": (drive, ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True)),
-    "read_document": (read_document, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
-    "document_status": (document_status, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
-    "view_document_image": (view_document_image, _ANNOTATIONS["read_only_closed"]),
-    "start_fetch_job": (start_fetch_job, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
-    "read_fetch_job": (read_fetch_job, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
-    "cancel_fetch_job": (cancel_fetch_job, ToolAnnotations(
-        readOnlyHint=False, idempotentHint=True)),
-    "resume_fetch_job": (resume_fetch_job, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
-    "inspect_document": (inspect_document, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
-    "crawl_site": (crawl_site, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
-    "corpus_search": (corpus_search, _ANNOTATIONS["read_only_closed"]),
-    "corpus_stats": (corpus_stats, None),
-    "ready": (ready, None),
-    "capabilities": (capabilities, None),
-    "status": (status, None),
-    "stats": (stats, None),
-}
-
-_PROFILES = {
-    "full": ["search", "fetch", "research", "search_and_fetch", "crawl_site", "corpus_search",
-             "drive", "document", "fetch_job", "server_info"],
-    "core": ["search", "fetch", "research", "document", "drive", "server_info"],
-    "legacy": list(_LEGACY),
-}
-_NEW = {
     "document": (document, _ANNOTATIONS["read_only_closed"]),
     "fetch_job": (fetch_job, ToolAnnotations(readOnlyHint=False, idempotentHint=False,
                                              openWorldHint=True)),
     "server_info": (server_info, _ANNOTATIONS["read_only_closed"]),
 }
+_PROFILES = {
+    "full": list(_TOOLS),
+    "core": ["search", "fetch", "research", "document", "drive", "server_info"],
+}
 for _name in _PROFILES[MCP_TOOL_PROFILE]:
-    _fn, _annotations = _NEW[_name] if _name in _NEW else _LEGACY[_name]
+    _fn, _annotations = _TOOLS[_name]
     mcp.add_tool(_fn, name=_name, annotations=_annotations)
-assert set(LEGACY_TOOLS) <= set(_LEGACY), "every merged 1.11 tool stays in the legacy profile"
-
 
 
 async def _served_version():

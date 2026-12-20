@@ -140,16 +140,15 @@ s += box(
     620,
     135,
     535,
-    112,
+    100,
     "MEDIA PROFILE",
-    ["Adds CPU speech recognition; first-use model download",
-     "(the older name full means the same)"],
+    ["Adds CPU speech recognition; first-use model download"],
 )
 s += box(
     620,
-    265,
+    253,
     535,
-    85,
+    97,
     "STANDALONE PYTHON",
     ["HTTP/library server; external worker capabilities vary"],
 )

@@ -15,7 +15,7 @@ body:
     attributes:
       label: Version
       description: The `version` from `GET /health` on the service you called, and how you installed it (Compose stack, `pip install`, Git checkout).
-      placeholder: "1.11.4, Docker Compose from a checkout"
+      placeholder: "the version from /health, Docker Compose from a checkout"
     validations:
       required: true
   - type: dropdown

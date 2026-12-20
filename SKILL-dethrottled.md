@@ -14,7 +14,7 @@ It works over MCP (the tool names below) or plain HTTP (the routes beside them).
 The connected schemas, MCP `tools/list` or HTTP `/openapi.json`, describe the
 version that is actually running. Trust them over this file when they differ.
 
-Reviewed for: 1.12.1
+Reviewed for: 1.13.0
 
 ## Pick the tool
 
@@ -43,8 +43,7 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 
 `document` and `fetch_job` refuse an argument that belongs to another action.
 A `core` server offers only `search`, `fetch`, `research`, `document`, `drive`
-and `server_info`; a `legacy` one keeps the 1.11 names until 1.13 (mapped in the
-[MCP reference](docs/MCP-REFERENCE.md#profiles)). On the client's own machine,
+and `server_info`. On the client's own machine,
 `uvx dethrottled mcp` serves the tools over stdio.
 
 ### Where MCP and HTTP differ
