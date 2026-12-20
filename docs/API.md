@@ -259,7 +259,7 @@ not verify an answer. Retain `acquisition_url` and publisher-alternative provena
 | `date_source`, `date_basis`, `published_age_days` | `page` when the page gives a readable date, otherwise `none`; `date_basis` says how: `declared` (meta tags, JSON-LD, microdata, a `<time>` element or the site's API), `inferred` (the extractor read it from the page's text, which can mistake a cited date for the page's own) or `none`; and its age. A future date, date text that names no day (`unparseable`), or an extractor's guess whose year appears nowhere in the page, is reported under `date_hint_rejected` |
 | `page_metadata.published`, `page_metadata.modified` | Publisher-declared publication and modification dates, as written |
 | `tokens_estimated` | Character-based approximate LLM token cost, not a tokenizer count |
-| `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long |
+| `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long. `paywall` also covers a teaser: a page whose schema.org data says `isAccessibleForFree: false`, read in under 200 words or under half its declared `wordCount` |
 
 Batch reads keep input URL order and at most four active reads per request;
 completed slots are refilled while slower reads continue. Link-format output
@@ -271,10 +271,25 @@ remain hits; the cache lifetimes and request freshness controls still apply.
 
 HTTP 200 does not mean every URL succeeded. Extraction success does not verify
 the answer or complete source coverage. `response_format="concise"` reduces
-duplicate representations, including full-document PDF text-layer blocks that
-would otherwise bypass the excerpt limit. Page numbers, methods, text counts,
+duplicate representations, including full-document PDF text-layer blocks and
+timed caption cues that would otherwise bypass the excerpt limit (it keeps the
+text and `start_seconds` of the cues of the returned text, so a quote keeps its
+timestamp, and counts the rest in `extraction.presentation.omitted_segments`), and page `assets` (kept, up to five,
+only when `content_status` is `image_content`; `assets_total` counts them). Page numbers, methods, text counts,
 warnings, retained-document handles and continuation remain. REST defaults to
-`detailed`; MCP fetch, research and document reads default to `concise`. Request
+`detailed`; MCP fetch, research, document and job reads default to `concise`, and MCP
+research reads eight sources of 2,000 characters by default (REST: ten of 12,000).
+For the same reason MCP `fetch` without `max_chars` gives two or more URLs a shared
+20,000 characters (ten get 2,000 each), and `fetch_job` reads return three sources a
+call unless `limit` says more. At these defaults a concise MCP response stays under
+about 40,000 characters; Claude Code moves a tool result over about 45,000 out of
+the model's view (`evaluations/mcp-output-size`). Concise rows also collapse routine
+metadata to its outcome: `read_plan` to its `stop_reason` when no recovery ran,
+`workflow` to its `state` when there are no follow-ups, `content_assessment` to its
+verdict unless something was flagged, `acquisition` to what differs from a plain read;
+they leave out `corpus_indexing`, `page_metadata`, a search `snippet` beside page text
+and a plain 200 `origin_response`, and PDF pages state `layout_coordinate_space` and
+`layout_may_be_incomplete` once on `extraction` instead of on every page. Request
 `detailed` explicitly when you need block text and coordinates. Concise mode does
 not shorten the canonical retained document or certify completeness. For detailed
 layout from a long PDF, reparse a small explicit page range rather than requesting

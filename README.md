@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/dethrottled/"><img src="https://img.shields.io/badge/PyPI-v1.13.0-22d3ee" alt="PyPI version 1.13.0"></a>
+  <a href="https://pypi.org/project/dethrottled/"><img src="https://img.shields.io/badge/PyPI-v1.13.1-22d3ee" alt="PyPI version 1.13.1"></a>
   <a href="https://github.com/halonyx-io/dethrottled/actions/workflows/ci.yml"><img src="https://github.com/halonyx-io/dethrottled/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <img src="https://img.shields.io/badge/API%20keys-none-22d3ee" alt="No API keys required">
   <img src="https://img.shields.io/badge/runs%20on-AMD64%20%7C%20ARM64-334155" alt="Runs on AMD64 and ARM64">
@@ -419,7 +419,7 @@ contributors (human or AI) follow here, and the checks a change must pass.
 What comes next is in the [roadmap](https://github.com/halonyx-io/dethrottled/blob/main/ROADMAP.md);
 bugs and ideas go in [issues](https://github.com/halonyx-io/dethrottled/issues).
 
-This checkout is **1.13.0**. A running service reports its own version at `/health`.
+This checkout is **1.13.1**. A running service reports its own version at `/health`.
 
 ## License
 

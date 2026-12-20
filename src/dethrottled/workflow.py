@@ -77,7 +77,8 @@ Use news, academic or thorough profiles when the task fits.
 
 Reading. A known URL: fetch it, usually with focus. Unknown sources: search then fetch
 the best results, search_and_fetch for one step, or research for a cited multi-source
-bundle (at most 24 candidates, ten reads by default, up to twenty; coverage lists
+bundle (at most 24 candidates; over MCP eight reads of 2000 characters by default, so
+it fits a tool-output limit, up to twenty; coverage lists
 read, failed and unread URLs per facet, and partial_sources keeps suspect mixed reads
 apart from clean ones). The corpus is
 optional reuse, never a required first step. fetch recovers by itself (other tiers,

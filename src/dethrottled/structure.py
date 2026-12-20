@@ -5,6 +5,36 @@ from __future__ import annotations
 import hashlib
 import re
 
+# A block is something to quote. Caption text and some extractions arrive as one
+# line: 1.13.0 returned a YouTube transcript as a single 64,352-character block,
+# twice over with its citation, for limit=8 (129 KB).
+MAX_BLOCK = 2000
+
+
+def _pieces(text, start, end):
+    """Split one long line at sentence ends, else at spaces, into <= MAX_BLOCK
+    characters, keeping exact offsets into the retained text."""
+    while end - start > MAX_BLOCK:
+        window = text[start:start + MAX_BLOCK]
+        cut = -1
+        for separator in (". ", "? ", "! ", "; ", ", ", " "):
+            index = window.rfind(separator, MAX_BLOCK // 2)
+            if index > 0:
+                cut = index + len(separator)
+                break
+        cut = cut if cut > 0 else MAX_BLOCK
+        yield start, start + cut
+        start += cut
+    yield start, end
+
+
+def _lines(text):
+    for match in re.finditer(r"[^\n]+", text):
+        if match.end() - match.start() <= MAX_BLOCK or match.group().startswith("| "):
+            yield match.start(), match.end()
+        else:
+            yield from _pieces(text, match.start(), match.end())
+
 
 def blocks(text, metadata=None):
     """Stable selectors into a retained version, with explicit coordinate space."""
@@ -14,8 +44,8 @@ def blocks(text, metadata=None):
     known_sheets = {table.get("sheet") for table in table_metadata if table.get("sheet")}
     tables = iter(table_metadata)
     current_table = None
-    for match in re.finditer(r"[^\n]+", text):
-        value = match.group()
+    for begin, finish in _lines(text):
+        value = text[begin:finish]
         if value.startswith("## Page ") and value[8:].strip().isdigit():
             page = int(value[8:])
         elif value.startswith("## ") and value[3:].strip() in known_sheets:
@@ -29,8 +59,8 @@ def blocks(text, metadata=None):
             row = (row or 0) + 1
         digest = hashlib.sha256(value.encode()).hexdigest()
         yield {
-            "block_id": f"b{match.start()}-{digest[:12]}", "kind": kind,
-            "start": match.start(), "end": match.end(), "text": value,
+            "block_id": f"b{begin}-{digest[:12]}", "kind": kind,
+            "start": begin, "end": finish, "text": value,
             "text_sha256": digest, "page": page,
             "sheet": sheet if kind == "table_row" else None,
             # Empty physical spreadsheet rows may be omitted by the text parser.

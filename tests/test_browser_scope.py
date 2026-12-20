@@ -186,3 +186,15 @@ def test_headed_settle_can_be_disabled(monkeypatch):
     calls = _headed(monkeypatch, [_reply(FIRST), _reply(SETTLED)])
     fetch._headed_read("https://bsky.app/profile/bsky.app", "http://dnb")
     assert not any(step["action"] == "settle" for call in calls for step in call["steps"])
+
+
+def test_a_full_browser_queue_passes_its_retry_hint_as_retry_after(monkeypatch):
+    def responder(payload):
+        raise fs.BrowserWorkerError(429, {"code": "drive_queue_full", "retryable": True,
+                                          "retry_after_seconds": 1})
+
+    client = _drive_client(monkeypatch, responder)
+    response = client.post("/drive", json={"url": "https://crates.io/"})
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "1"
+    assert response.json()["detail"]["code"] == "drive_queue_full"

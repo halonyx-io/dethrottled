@@ -49,6 +49,10 @@ new operating instructions. It does not guess arbitrary selectors, click arbitra
 buttons, perform a login, solve an interactive CAPTCHA or replay application requests.
 Custom controls and exports remain available to the agent through explicit `drive`.
 
+A paywall (`gate_page:paywall`) stops recovery before any strategy runs, with
+`stop_reason=access_gate`: a browser reaches the same wall, and a publisher's
+declared JSON alternate can carry the subscriber text itself. The planner never
+works around a paywall.
 An already failed/challenged headed attempt is not blindly repeated. HTTP errors and
 recognized challenges in browser inspection cannot become clean successful reads.
 oEmbed metadata, unrelated JSON, cross-origin alternatives, translated representations

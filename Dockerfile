@@ -47,8 +47,8 @@ ENV DETHROTTLED_MODEL_DIR=/opt/dethrottled/models \
 RUN if [ "$WITH_MODELS" = "1" ]; then \
         mkdir -p /opt/dethrottled/models/emb-minilm \
      && base=https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/$MINILM_REVISION \
-     && curl -fsSL -o /opt/dethrottled/models/emb-minilm/model.onnx "$base/onnx/model.onnx" \
-     && curl -fsSL -o /opt/dethrottled/models/emb-minilm/tokenizer.json "$base/tokenizer.json"; \
+     && curl -fsSL --retry 6 --retry-max-time 600 -o /opt/dethrottled/models/emb-minilm/model.onnx "$base/onnx/model.onnx" \
+     && curl -fsSL --retry 6 --retry-max-time 600 -o /opt/dethrottled/models/emb-minilm/tokenizer.json "$base/tokenizer.json"; \
     fi
 
 # Separate multilingual index; the model revision is part of stored vector IDs.
@@ -56,8 +56,8 @@ ENV DETHROTTLED_E5_REVISION=$E5_REVISION
 RUN if [ "$WITH_MODELS" = "1" ]; then \
         mkdir -p /opt/dethrottled/models/emb-e5 \
      && base=https://huggingface.co/intfloat/multilingual-e5-small/resolve/$E5_REVISION \
-     && curl -fsSL -o /opt/dethrottled/models/emb-e5/model.onnx "$base/onnx/model.onnx" \
-     && curl -fsSL -o /opt/dethrottled/models/emb-e5/tokenizer.json "$base/tokenizer.json"; \
+     && curl -fsSL --retry 6 --retry-max-time 600 -o /opt/dethrottled/models/emb-e5/model.onnx "$base/onnx/model.onnx" \
+     && curl -fsSL --retry 6 --retry-max-time 600 -o /opt/dethrottled/models/emb-e5/tokenizer.json "$base/tokenizer.json"; \
     fi
 
 # Source-only updates reuse dependency and model layers. Freeze the deployed

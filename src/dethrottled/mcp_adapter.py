@@ -422,13 +422,23 @@ mcp._mcp_server.version = ADAPTER_VERSION
 
 
 
+# The API's own limits (api_models), stated in the schemas so an agent learns them
+# before calling; tests/test_mcp_schema_limits.py fails when the two disagree.
+MaxAge = Annotated[float | None, Field(ge=0, le=1814400)]
+Page = Annotated[int, Field(ge=1, le=100000)]
+OptionalPage = Annotated[int | None, Field(ge=1, le=100000)]
+Row = Annotated[int, Field(ge=1, le=1048576)]
+OptionalRow = Annotated[int | None, Field(ge=1, le=1048576)]
+
+
 async def search(
     query: str,
     limit: Annotated[int, Field(ge=1, le=MAX_RESULTS)] = 5,
     fresh: bool = False,
     rank: bool = False,
-    corpus: int = 0,
-    recency: float = 0.0,
+    corpus: Annotated[int, Field(ge=0, le=20)] = 0,
+    recency: Annotated[float, Field(
+        ge=0, le=1, description="0-1 weight for newer results, not days")] = 0.0,
     categories: Literal["", "news", "academic"] = "",
     language: str = "",
     profile: Literal["fast", "web", "balanced", "thorough", "news", "academic"] = "web",
@@ -439,7 +449,7 @@ async def search(
     exclude_domains: list[str] | None = None,
     diagnostics: bool = False,
     cache_mode: Literal["use", "refresh", "bypass"] = "use",
-    max_age: float | None = None,
+    max_age: MaxAge = None,
 ) -> Any:
     """Find pages: ranked results with url, title, snippet and the engines that found each.
 
@@ -488,12 +498,12 @@ async def changelog_resource() -> str:
 
 async def fetch(
     urls: list[str] | None = None,
-    max_chars: Annotated[int, Field(ge=1, le=MAX_CHARS)] = 12000,
+    max_chars: Annotated[int | None, Field(ge=1, le=MAX_CHARS)] = None,
     format: Literal["text", "links", "html"] = "text",
     render: Literal["auto", "always", "never"] = "auto",
     fresh: bool = False,
     cache_mode: Literal["use", "refresh", "bypass"] = "use",
-    max_age: float | None = None,
+    max_age: MaxAge = None,
     wait_for: str = "",
     render_delay: Annotated[float, Field(ge=0, le=5)] = 0.5,
     headed_fallback: bool = False,
@@ -503,10 +513,10 @@ async def fetch(
     ocr_language: str = "",
     document_mode: Literal["auto", "native"] = "auto",
     ocr_mode: Literal["auto", "always", "never"] = "auto",
-    page_start: Annotated[int, Field(ge=1)] = 1,
-    page_end: Annotated[int | None, Field(ge=1)] = None,
-    row_start: Annotated[int, Field(ge=1)] = 1,
-    row_end: Annotated[int | None, Field(ge=1)] = None,
+    page_start: Page = 1,
+    page_end: OptionalPage = None,
+    row_start: Row = 1,
+    row_end: OptionalRow = None,
     sheet: str = "",
     max_cell_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
     selectors: dict[str, dict[str, Any]] | None = None,
@@ -523,6 +533,7 @@ async def fetch(
     text was extracted, not that the answer is there; keep partial-read warnings.
     format   text (default) | links (anchors kept as markdown) | html (the source)
     render   auto (browser only if needed) | always | never (fast tiers only)
+    max_chars  per page: 12000 for one url; more share 20000 (ten get 2000)
     page_start/end, row_start/end, sheet  PDF pages and table rows
     selectors  {field: {selector, attribute, all, required, max_matches, max_chars}}
              reads the HTML; check structured_status separately from quality
@@ -535,6 +546,10 @@ async def fetch(
         urls = [url]
     if not urls:
         raise ValueError("fetch needs urls=[...] (or url=... for one page)")
+    if max_chars is None:
+        # Pages in one call share a budget, so a batch fits a client's tool-output
+        # limit: six pages at 12,000 each came back as 56 KB (dogfooding, 1.13.0).
+        max_chars = min(12000, 20000 // len(urls))
     if links:
         # The links read takes only these; refuse the rest rather than drop them.
         local = locals()
@@ -600,7 +615,7 @@ async def search_and_fetch(
     domains: list[str] | None = None,
     exclude_domains: list[str] | None = None,
     cache_mode: Literal["use", "refresh", "bypass"] = "use",
-    max_age: float | None = None,
+    max_age: MaxAge = None,
     response_format: Literal["detailed", "concise"] = "detailed",
 ) -> Any:
     """Find pages and read the top results in one call (search options plus fetch's
@@ -623,8 +638,8 @@ async def search_and_fetch(
 async def research(
     question: str,
     queries: list[str] | None = None,
-    max_sources: Annotated[int, Field(ge=1, le=20)] = 10,
-    max_chars: Annotated[int, Field(ge=500, le=120000)] = 12000,
+    max_sources: Annotated[int, Field(ge=1, le=20)] = 8,
+    max_chars: Annotated[int, Field(ge=500, le=120000)] = 2000,
     fresh: bool = False,
     engines: str = "",
     profile: Literal["web", "balanced", "thorough", "academic", "news"] = "web",
@@ -638,8 +653,10 @@ async def research(
     """Gather cited sources and excerpts for a question across several searches: an
     evidence bundle for you to assess, not a written report.
 
-    queries adds facets (up to ten). max_ms bounds the call (server default 20 s;
-    0 = no limit); what was read comes back and the rest is listed as unread.
+    queries adds facets (up to ten). 8 sources of 2000 characters by default, so the
+    bundle fits a client's tool-output limit (REST: 10 of 12000). max_ms bounds the
+    call (server default 20 s; 0 = no limit); what was read comes back and the rest
+    is listed as unread.
     """
     if len(queries or []) > 10:
         raise ValueError("at most ten research facets are supported")
@@ -717,7 +734,9 @@ async def drive(
         if str(step.get("action", "")).lower() == "goto" and step.get("url")
     ]
     if any(not _public_url(item) for item in navigation_urls):
-        raise ValueError("public HTTP(S) navigation URLs are required")
+        raise ValueError("public HTTP(S) navigation URLs are required"
+                         + ("; to close a session, send session and close_session=true "
+                            "with no url" if close_session else ""))
     if navigation_urls and not hosts:
         hosts = sorted({urlsplit(item).hostname.lower() for item in navigation_urls})
     if len(hosts) > 32 or any(not _public_hostname(host) for host in hosts):
@@ -815,10 +834,12 @@ async def corpus_search(query: str,
 # ── 1.12 merged tools ───────────────────────────────────────────────────────
 # Each forwards only the arguments its action uses and refuses the rest, so a
 # merged schema cannot silently drop an argument meant for another action.
-def _for_action(tool: str, action: str, given: dict[str, Any], allowed: set[str]) -> dict:
+def _for_action(tool: str, action: str, given: dict[str, Any], allowed: set[str],
+                hint: str = "") -> dict:
     stray = sorted(k for k, v in given.items() if v is not None and k not in allowed)
     if stray:
-        raise ValueError(f"{tool} action={action} does not take: {', '.join(stray)}")
+        raise ValueError(f"{tool} action={action} does not take: {', '.join(stray)}"
+                         + (f" ({hint})" if hint else ""))
     return {k: v for k, v in given.items() if v is not None}
 
 
@@ -839,10 +860,10 @@ async def document(
     page: Annotated[int | None, Field(ge=1)] = None,
     crop: tuple[int, int, int, int] | None = None,
     max_dimension: Annotated[int | None, Field(ge=512, le=4000)] = None,
-    page_start: Annotated[int | None, Field(ge=1)] = None,
-    page_end: Annotated[int | None, Field(ge=1)] = None,
-    row_start: Annotated[int | None, Field(ge=1)] = None,
-    row_end: Annotated[int | None, Field(ge=1)] = None,
+    page_start: OptionalPage = None,
+    page_end: OptionalPage = None,
+    row_start: OptionalRow = None,
+    row_end: OptionalRow = None,
     sheet: str | None = None,
     max_cell_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
     reparse: bool | None = None,
@@ -851,12 +872,12 @@ async def document(
     ocr_language: str | None = None,
     response_format: Literal["detailed", "concise"] | None = None,
 ) -> dict[str, Any]:
-    """Work with evidence you already retained (a document_id from fetch, crawl or drive),
-    without another request to the site.
+    """Work with evidence you already retained (a document_id from fetch, crawl or drive,
+    or for read and structure the url you fetched), without another request to the site.
 
     action=read     more text: offset/next_offset, a new focus, page_start/end or
                     row_start/end (reparse=true re-reads source bytes)
-    action=structure  blocks, tables and exact quote selectors (focus, offset, limit)
+    action=structure  blocks, tables and quote selectors (focus, offset, limit, max_chars)
     action=image    source pixels of a PDF page or image (page, crop, max_dimension),
                     to check OCR, charts and numbers; needs a vision-capable client
     action=status   your retained evidence by url or document_id, optionally compare_to
@@ -871,12 +892,24 @@ async def document(
              "reparse": reparse, "document_mode": document_mode, "ocr_mode": ocr_mode,
              "ocr_language": ocr_language, "response_format": response_format}
     if action == "status":
-        body = _for_action("document", action, given, {"document_id", "url", "compare_to"})
+        # response_format is accepted and has nothing to shape: status is metadata.
+        body = _for_action("document", action, given,
+                           {"document_id", "url", "compare_to", "response_format"})
+        body.pop("response_format", None)
         if bool(body.get("url")) == bool(body.get("document_id")):
             raise ValueError("document action=status needs exactly one of url or document_id")
         return await _backend_post("/documents/status", body)
+    if not document_id and url and action in {"read", "structure"}:
+        # Agents name the page they fetched; use the newest retained copy of it.
+        status = await _backend_post("/documents/status", {"url": url})
+        document_id = ((status or {}).get("document") or {}).get("document_id")
+        if not document_id:
+            raise ValueError(f"no retained document for {url}: fetch it first, then use "
+                             "the document_id it returns")
+        given.update(document_id=document_id, url=None)
     if not document_id:
-        raise ValueError(f"document action={action} needs document_id")
+        raise ValueError(f"document action={action} needs document_id (or url, for read "
+                         "and structure)")
     if action == "read":
         body = _for_action("document", action, given, _DOC_READ)
         body.setdefault("max_chars", 12000)
@@ -884,8 +917,12 @@ async def document(
         return await _backend_post("/documents/read", body)
     if action == "structure":
         body = _for_action("document", action, given,
-                           {"document_id", "focus", "offset", "limit"})
-        return await _backend_post("/documents/structure", body)
+                           {"document_id", "focus", "offset", "limit", "max_chars",
+                            "response_format"})
+        budget = body.pop("max_chars", None) or 12000
+        concise = body.pop("response_format", None) != "detailed"
+        return _shape_structure(await _backend_post("/documents/structure", body),
+                                budget, concise, body.get("offset") or 0)
     body = _for_action("document", action, given,
                        {"document_id", "page", "crop", "max_dimension"})
     result = await _backend_post("/documents/image", body)
@@ -893,6 +930,31 @@ async def document(
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(result)),
                                    ImageContent(type="image", data=pixels,
                                                 mimeType="image/png")])
+
+
+def _shape_structure(result: Any, budget: int, concise: bool, offset: int) -> Any:
+    """Keep blocks within max_chars of text (always at least one), moving
+    next_offset back to the first block left out. Concise drops each citation's
+    `exact`, which repeats the block's text."""
+    if not isinstance(result, dict) or not isinstance(result.get("blocks"), list):
+        return result
+    kept, used = [], 0
+    for block in result["blocks"]:
+        size = len(block.get("text") or "")
+        if kept and used + size > budget:
+            break
+        kept.append(block)
+        used += size
+    if len(kept) < len(result["blocks"]):
+        result["next_offset"] = offset + len(kept)
+        result["max_chars_reached"] = True
+    if concise:
+        for block in kept:
+            selector = (block.get("citation") or {}).get("selector") or {}
+            if selector.get("exact") == block.get("text"):
+                selector.pop("exact")
+    result["blocks"] = kept
+    return result
 
 
 _JOB_START = {"urls", "operation_id", "focus", "render", "max_chars", "wait_for", "fresh",
@@ -905,6 +967,7 @@ async def fetch_job(
     action: Literal["start", "read", "cancel", "resume"],
     job_id: str | None = None,
     cursor: Annotated[int | None, Field(ge=0)] = None,
+    limit: Annotated[int | None, Field(ge=1, le=10)] = None,
     urls: list[str] | None = None,
     operation_id: str | None = None,
     focus: str | None = None,
@@ -913,10 +976,10 @@ async def fetch_job(
     wait_for: str | None = None,
     fresh: bool | None = None,
     headed_fallback: bool | None = None,
-    page_start: Annotated[int | None, Field(ge=1)] = None,
-    page_end: Annotated[int | None, Field(ge=1)] = None,
-    row_start: Annotated[int | None, Field(ge=1)] = None,
-    row_end: Annotated[int | None, Field(ge=1)] = None,
+    page_start: OptionalPage = None,
+    page_end: OptionalPage = None,
+    row_start: OptionalRow = None,
+    row_end: OptionalRow = None,
     sheet: str | None = None,
     max_cell_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
     selectors: dict[str, dict[str, Any]] | None = None,
@@ -929,13 +992,14 @@ async def fetch_job(
 
     action=start   urls plus fetch's read options; returns job_id. Reuse an
                    operation_id only to retry the identical request.
-    action=read    job_id and cursor: new finished sources, next_cursor and
-                   poll_after_ms. Keep polling until every source is read.
+    action=read    job_id and cursor: up to limit (3) finished sources, next_cursor
+                   and poll_after_ms. Keep reading until every source is read.
     action=cancel  stop scheduling new reads (in-flight reads may finish)
     action=resume  continue an interrupted or cancelled job; completed rows stay
     Results persist 24 hours across disconnects and restarts.
     """
-    given = {"job_id": job_id, "cursor": cursor, "urls": urls, "operation_id": operation_id,
+    given = {"job_id": job_id, "cursor": cursor, "limit": limit, "urls": urls,
+             "operation_id": operation_id,
              "focus": focus, "render": render, "max_chars": max_chars, "wait_for": wait_for,
              "fresh": fresh, "headed_fallback": headed_fallback, "page_start": page_start,
              "page_end": page_end, "row_start": row_start, "row_end": row_end,
@@ -946,14 +1010,18 @@ async def fetch_job(
         body = _for_action("fetch_job", action, given, _JOB_START)
         body["urls"] = _bounded_urls(body.get("urls") or [])
         body.setdefault("max_chars", 12000)
-        body.setdefault("response_format", "detailed")
+        body.setdefault("response_format", "concise")
         return await _backend_post("/jobs/fetch", body)
     if not job_id:
         raise ValueError(f"fetch_job action={action} needs job_id")
-    allowed = {"job_id", "cursor"} if action == "read" else {"job_id"}
-    body = _for_action("fetch_job", action, given, allowed)
+    allowed = {"job_id", "cursor", "limit"} if action == "read" else {"job_id"}
+    body = _for_action("fetch_job", action, given, allowed,
+                       "read options are set once, at action=start")
     if action == "read":
         body.setdefault("cursor", 0)
+        # Three pages a call keeps a read within a client's tool-output limit;
+        # next_cursor fetches the rest.
+        body.setdefault("limit", 3)
     return await _backend_post(f"/jobs/{action}", body)
 
 

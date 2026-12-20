@@ -265,3 +265,197 @@ def test_assessment_says_what_it_covered():
     document = assess_content(ARTICLE, structured=True)
     assert document["assessment_scope"] == "structured_document_not_assessed"
     assert document["pollution"] == "not_assessed" and document["inspected_chars"] == 0
+
+
+def _ld(obj):
+    import json
+    return '<script type="application/ld+json">' + json.dumps(obj) + "</script>"
+
+
+TEASER = ("NASA has added another change to the Artemis rocket architecture in an effort "
+          "to get the Orion spacecraft closer to the moon.")
+
+
+def test_a_teaser_of_a_page_marked_not_free_is_a_paywall_not_ok():
+    from dethrottled.content import annotate_content, gate_kind
+
+    # Orlando Sentinel, 2026-12-16 article read on 2026-12-20: the server sent
+    # one sentence of a subscriber article and schema.org isAccessibleForFree
+    # false. 1.13.0 labelled it quality ok, content_status complete.
+    html = _ld({"@context": "https://schema.org", "@type": "NewsArticle",
+                "headline": "NASA taps Northrop Grumman", "isAccessibleForFree": False})
+    row = {"title": "NASA taps Northrop Grumman", "text": TEASER, "quality": "ok",
+           "warnings": []}
+    annotate_content(row, html)
+    assert row["content_assessment"]["gate"] == "paywall"
+    assert row["quality"] == "thin"
+    assert any(w.startswith("gate_page:paywall") for w in row["warnings"])
+    # The flag inside @graph, or as a string, counts the same.
+    graph = _ld({"@graph": [{"@type": "WebPage"},
+                            {"@type": "Article", "isAccessibleForFree": "False"}]})
+    assert gate_kind("", TEASER, graph) == "paywall"
+
+
+def test_a_metered_page_that_served_its_whole_text_is_not_a_paywall():
+    from dethrottled.content import gate_kind
+
+    whole = " ".join([ARTICLE] * 20)
+    # No word count declared: a long read is the article.
+    assert gate_kind("", whole, _ld({"@type": "NewsArticle",
+                                     "isAccessibleForFree": False})) == ""
+    # A declared word count the read covers.
+    words = len(whole.split())
+    assert gate_kind("", whole, _ld({"@type": "NewsArticle", "isAccessibleForFree": False,
+                                     "wordCount": words})) == ""
+    # ...but under half of it is a teaser, however long.
+    assert gate_kind("", whole, _ld({"@type": "NewsArticle", "isAccessibleForFree": False,
+                                     "wordCount": words * 3})) == "paywall"
+    # A free article, or one with no flag, is untouched.
+    assert gate_kind("", TEASER, _ld({"@type": "NewsArticle",
+                                      "isAccessibleForFree": True})) == ""
+    assert gate_kind("", TEASER, "<p>" + TEASER + "</p>") == ""
+    assert gate_kind("", TEASER, '<script type="application/ld+json">{broken</script>'
+                     ' isAccessibleForFree') == ""
+
+
+def test_a_rendered_subscriber_wall_is_a_paywall():
+    from dethrottled.content import gate_kind
+
+    # The same article rendered: 7,154 characters of menus, then the wall.
+    menus = "Home Page News Latest Headlines Politics Education Sports Business Weather " * 40
+    wall = ("This article is available only to subscribers. Log in FLASH SALE "
+            "$2 for 2 years Continue to Checkout No commitment, cancel anytime")
+    assert gate_kind("NASA taps Northrop Grumman", menus + wall) == "paywall"
+    assert gate_kind("", ARTICLE + " Content is accessible only for paid subscribers.") == "paywall"
+    # Writing about subscriptions is not a wall.
+    assert gate_kind("", ARTICLE + " The service now has 3 million paid subscribers.") == ""
+
+
+def test_a_paywall_stops_recovery_instead_of_rendering_the_same_wall():
+    from dethrottled import readplan
+
+    html = _ld({"@type": "NewsArticle", "isAccessibleForFree": False})
+    from dethrottled.content import annotate_content
+    initial = annotate_content({"url": "https://news.example/a", "title": "A",
+                                "text": TEASER, "content": TEASER, "quality": "ok",
+                                "content_type": "html", "warnings": []}, html)
+    calls = []
+
+    def read(url, options):
+        calls.append(("read", url))
+        return dict(initial)
+
+    def drive(*args, **kwargs):
+        calls.append(("drive",))
+        return {}
+
+    out = readplan.run("https://news.example/a", initial, read=read, drive=drive,
+                       options={}, browser_available=True)
+    assert out["quality"] == "thin"
+    assert out["read_plan"]["stop_reason"] == "access_gate"
+    assert not [c for c in calls if c[0] == "drive"]
+
+
+def test_concise_keeps_only_the_caption_cues_of_the_returned_text():
+    from dethrottled.content import present_row
+
+    cues = [{"text": f"line {i} of the talk", "start_seconds": i * 2.0,
+             "end_seconds": i * 2.0 + 2} for i in range(4000)]
+    row = {"content": " ".join(c["text"] for c in cues[:3]) + " …",
+           "extraction": {"segments": cues, "method": "youtube_captions"}}
+    out = present_row(row, "concise")
+    assert [c["text"] for c in out["extraction"]["segments"]] == [
+        "line 0 of the talk", "line 1 of the talk", "line 2 of the talk"]
+    assert out["extraction"]["total_segments"] == 4000
+    assert out["extraction"]["presentation"]["omitted_segments"] == 3997
+    assert len(row["extraction"]["segments"]) == 4000  # the caller's row is untouched
+    # Detailed keeps every cue, and says the response is large.
+    detailed = present_row(row, "detailed")
+    assert len(detailed["extraction"]["segments"]) == 4000
+    assert any(w.startswith("large_detailed_response") for w in detailed["warnings"])
+
+
+def test_a_long_line_is_split_into_quotable_blocks_with_exact_offsets():
+    from dethrottled import structure
+
+    sentence = "Hi everyone, so recently I gave a talk on large language models. "
+    text = "# Talk\n" + sentence * 1000 + "\n| a | b |\n"
+    blocks = list(structure.blocks(text))
+    assert all(len(b["text"]) <= structure.MAX_BLOCK for b in blocks if b["kind"] != "table_row")
+    assert all(text[b["start"]:b["end"]] == b["text"] for b in blocks)
+    body = [b for b in blocks if b["kind"] == "paragraph"]
+    assert len(body) > 30 and all(b["text"].endswith(". ") for b in body[:-1])
+    assert body[0]["start"] == len("# Talk\n")
+    assert body[-1]["end"] == len(text) - len("\n| a | b |\n")
+    # The same text gives the same blocks.
+    assert [b["block_id"] for b in structure.blocks(text)] == [b["block_id"] for b in blocks]
+    # No space at all: cut at the limit.
+    assert [len(b["text"]) for b in structure.blocks("x" * 4500)] == [2000, 2000, 500]
+
+
+def test_a_short_cue_recurring_later_is_not_kept():
+    from dethrottled.content import present_row
+
+    cues = [{"text": "so recently I gave a talk", "start_seconds": 0, "end_seconds": 2},
+            {"text": "on large language models", "start_seconds": 2, "end_seconds": 4}]
+    cues += [{"text": f"filler {i}", "start_seconds": 10 + i, "end_seconds": 11 + i}
+             for i in range(50)]
+    cues.append({"text": "this", "start_seconds": 2974, "end_seconds": 2977})
+    content = ("so recently I gave a talk on large language models " + "x " * 400
+               + "and this is the end …")
+    kept = present_row({"content": content, "extraction": {"segments": cues}},
+                       "concise")["extraction"]["segments"]
+    assert [c["start_seconds"] for c in kept] == [0, 2]
+    assert set(kept[0]) == {"text", "start_seconds"}
+
+
+def test_concise_drops_page_assets_unless_the_content_is_in_images():
+    from dethrottled.content import present_row
+
+    assets = [{"url": f"https://cdn.example/{i}.jpg", "kind": "image"} for i in range(34)]
+    out = present_row({"content": "text", "assets": assets}, "concise")
+    assert out["assets"] == [] and out["assets_total"] == 34
+    images = present_row({"content": "", "content_status": "image_content",
+                          "assets": assets}, "concise")
+    assert len(images["assets"]) == 5 and images["assets_total"] == 34
+    assert present_row({"content": "text", "assets": assets}, "detailed")["assets"] == assets
+
+
+def test_a_paywall_is_not_read_through_the_publishers_json_alternate():
+    from dethrottled import readplan
+    from dethrottled.content import annotate_content
+
+    # The Orlando Sentinel declares its WordPress REST post as an alternate; it
+    # carries the subscriber text. 1.13.1 found the planner adopting it.
+    html = _ld({"@type": "NewsArticle", "isAccessibleForFree": False})
+    url = "https://news.example/2026/12/16/a/"
+    initial = annotate_content({"url": url, "title": "A", "text": TEASER, "content": TEASER,
+                                "quality": "ok", "content_type": "html", "warnings": [],
+                                "source_alternatives": [
+                                    {"url": "https://news.example/wp-json/wp/v2/posts/1",
+                                     "type": "application/json"}]}, html)
+    reads = []
+
+    def read(target, options):
+        reads.append(target)
+        return {"url": target, "content": "{}", "quality": "ok"}
+
+    out = readplan.run(url, initial, read=read, drive=lambda *a, **k: {}, options={},
+                       browser_available=True)
+    assert reads == []
+    assert out["quality"] == "thin" and out["read_plan"]["stop_reason"] == "access_gate"
+    assert out["read_plan"]["decisions"] == []
+
+
+def test_concise_pdf_pages_state_the_layout_once():
+    from dethrottled.content import present_row
+    pages = [{"page": n, "method": "text", "text_chars": 10, "cid_garbage": n == 2,
+              "layout_coordinate_space": "PDF points, origin top-left",
+              "layout_may_be_incomplete": n == 3} for n in (1, 2, 3)]
+    out = present_row({"content": "text", "extraction": {"pages": pages}}, "concise")
+    assert out["extraction"]["layout_may_be_incomplete"] is True
+    assert out["extraction"]["layout_coordinate_space"] == "PDF points, origin top-left"
+    assert out["extraction"]["pages"][0] == {"page": 1, "method": "text", "text_chars": 10}
+    assert out["extraction"]["pages"][1]["cid_garbage"] is True
+    detailed = present_row({"content": "text", "extraction": {"pages": pages}}, "detailed")
+    assert detailed["extraction"]["pages"] == pages

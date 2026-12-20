@@ -1,0 +1,102 @@
+{
+ "full": {
+  "tools": 10,
+  "chars": 17393,
+  "tokens_estimate": 4348,
+  "instructions_chars": 4909,
+  "instructions_tokens_estimate": 1227,
+  "session_tokens_estimate": 5575,
+  "rows": [
+   {
+    "name": "fetch",
+    "chars": 3072,
+    "params": 26
+   },
+   {
+    "name": "drive",
+    "chars": 3070,
+    "params": 12
+   },
+   {
+    "name": "document",
+    "chars": 2229,
+    "params": 22
+   },
+   {
+    "name": "fetch_job",
+    "chars": 1987,
+    "params": 23
+   },
+   {
+    "name": "search",
+    "chars": 1656,
+    "params": 17
+   },
+   {
+    "name": "search_and_fetch",
+    "chars": 1551,
+    "params": 18
+   },
+   {
+    "name": "research",
+    "chars": 1431,
+    "params": 13
+   },
+   {
+    "name": "crawl_site",
+    "chars": 999,
+    "params": 8
+   },
+   {
+    "name": "corpus_search",
+    "chars": 753,
+    "params": 6
+   },
+   {
+    "name": "server_info",
+    "chars": 645,
+    "params": 1
+   }
+  ]
+ },
+ "core": {
+  "tools": 6,
+  "chars": 12103,
+  "tokens_estimate": 3025,
+  "instructions_chars": 4909,
+  "instructions_tokens_estimate": 1227,
+  "session_tokens_estimate": 4253,
+  "rows": [
+   {
+    "name": "fetch",
+    "chars": 3072,
+    "params": 26
+   },
+   {
+    "name": "drive",
+    "chars": 3070,
+    "params": 12
+   },
+   {
+    "name": "document",
+    "chars": 2229,
+    "params": 22
+   },
+   {
+    "name": "search",
+    "chars": 1656,
+    "params": 17
+   },
+   {
+    "name": "research",
+    "chars": 1431,
+    "params": 13
+   },
+   {
+    "name": "server_info",
+    "chars": 645,
+    "params": 1
+   }
+  ]
+ }
+}

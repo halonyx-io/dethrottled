@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import hashlib
+import json
 import re
 import urllib.parse
 from urllib.parse import urljoin, urlsplit
@@ -112,6 +113,57 @@ _PAYWALL_PHRASES = ("available to subscribers", "free trial to read", "subscribe
                     "unlock this article", "subscribe to continue reading",
                     "subscribe to read the full", "this article is for subscribers",
                     "for subscribers only", "subscriber-only content")
+# "This article is available only to subscribers." (Orlando Sentinel, rendered,
+# 2026-12-20) and its usual variants.
+_SUBSCRIBER_WALL = re.compile(
+    r"\b(?:article|story|content|page) is (?:only )?(?:available|accessible) (?:only )?"
+    r"(?:to|for) (?:paid |digital )?subscribers\b|\bsubscribe (?:now )?to keep reading\b",
+    re.I)
+_LD_JSON = re.compile(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", re.I | re.S)
+# A publisher's own schema.org paywall flag with fewer words read than this is a
+# teaser: the Orlando Sentinel and Denver Post served 128-167 words of subscriber
+# articles this way (2026-12-20), while a complete 251-word AP story on another
+# not-free site must pass.
+TEASER_WORDS = 200
+
+
+def declared_not_free(html: str) -> int | None:
+    """The schema.org isAccessibleForFree=false flag publishers set on paywalled
+    articles (Google's paywalled-content markup). Returns the declared wordCount
+    (0 when absent), or None when the page does not declare itself not free."""
+    if not html or "isAccessibleForFree" not in html:
+        return None
+    found = None
+    for block in _LD_JSON.findall(html):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        stack = [data]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, list):
+                stack.extend(item)
+            elif isinstance(item, dict):
+                if str(item.get("isAccessibleForFree", "")).strip().casefold() == "false":
+                    try:
+                        words = int(item.get("wordCount") or 0)
+                    except (TypeError, ValueError):
+                        words = 0
+                    found = max(found or 0, words)
+                stack.extend(v for v in item.values() if isinstance(v, (list, dict)))
+    return found
+
+
+def is_teaser(text: str, html: str) -> bool:
+    """A page that declares itself not free, of which only a short part was read.
+    A metered page that served its whole text passes: compare with the declared
+    word count when there is one, otherwise with TEASER_WORDS."""
+    declared = declared_not_free(html)
+    if declared is None:
+        return False
+    words = len((text or "").split())
+    return words < declared * 0.5 if declared else words < TEASER_WORDS
 
 
 def _redirected_to_login(url: str) -> bool:
@@ -148,8 +200,11 @@ def gate_kind(title: str, text: str, html: str = "", url: str = "") -> str:
                     ("password", "signed in", "sign in", "log in"))):
         return "login"
     if (("subscribe to continue" in title
-         or any(phrase in visible for phrase in _PAYWALL_PHRASES))
+         or any(phrase in visible for phrase in _PAYWALL_PHRASES)
+         or _SUBSCRIBER_WALL.search(visible))
             and "subscrib" in visible):
+        return "paywall"
+    if is_teaser(text, html):
         return "paywall"
     if "access denied" in title or "403 forbidden" in title:
         return "access_denied"
@@ -422,6 +477,51 @@ LEAD = "[…]\n\n"
 TRAIL = "\n\n[…]"
 
 
+# Routine metadata in a concise row collapses to its outcome; anything that marks
+# a problem stays whole. A ten-source research bundle carried 47 KB of it, and
+# Claude Code moves a tool result over about 45,000 characters out of the
+# model's view (measured 2026-12-20).
+_ROUTINE_ACQUISITION = {"extraction_limit", "ocr_mode", "ocr_allowed", "document_mode",
+                        "format_worker_configured", "render_delay", "wait_for"}
+
+
+def _lean(row: dict) -> None:
+    ok = row.get("quality") == "ok"
+    plan = row.get("read_plan")
+    if isinstance(plan, dict) and not plan.get("decisions") and not plan.get("browser_session"):
+        row["read_plan"] = {k: plan[k] for k in ("stop_reason", "final_gap") if plan.get(k)}
+    workflow = row.get("workflow")
+    if isinstance(workflow, dict) and not workflow.get("next_actions"):
+        row["workflow"] = {k: workflow[k] for k in ("state", "source_complete")
+                           if workflow.get(k) is not None}
+    assessment = row.get("content_assessment")
+    if (isinstance(assessment, dict) and assessment.get("pollution") != "suspected"
+            and not assessment.get("gate") and not assessment.get("spans")):
+        row["content_assessment"] = {k: assessment[k] for k in (
+            "pollution", "completeness", "usable_content") if k in assessment}
+    acquisition = row.get("acquisition")
+    if isinstance(acquisition, dict):
+        row["acquisition"] = {k: v for k, v in acquisition.items()
+                              if v not in (None, "", [], {}) and k not in _ROUTINE_ACQUISITION
+                              and not (k in {"page_start", "row_start"} and v == 1)}
+    attempts = row.get("acquisition_attempts")
+    if ok and isinstance(attempts, list) and len(attempts) <= 1:
+        row.pop("acquisition_attempts")
+    for key in ("corpus_indexing", "page_metadata"):
+        row.pop(key, None)
+    if row.get("content"):
+        row.pop("snippet", None)
+    if (row.get("origin_response") or {}).get("status") == 200:
+        row.pop("origin_response")
+    for key in ("source_alternatives", "date_votes", "browser_recovery", "source_sha256"):
+        if key in row and row[key] in (None, [], {}):
+            row.pop(key)
+    # Addresses that only repeat `url` (each research source carried four).
+    for key in ("source_canonical", "final_url", "requested_url"):
+        if key in row and row[key] == row.get("url"):
+            row.pop(key)
+
+
 def compact_row(row: dict) -> dict:
     """Opt-in removal of duplicate representations, retaining evidence text once."""
     row = dict(row)
@@ -435,13 +535,47 @@ def compact_row(row: dict) -> dict:
             # Keep canonical metadata intact for detailed reads and retained evidence.
             compact_pages = []
             for page in pages:
-                if isinstance(page, dict) and isinstance(page.get("text_layer_blocks"), list):
+                if isinstance(page, dict):
                     page = dict(page)
-                    blocks = page.pop("text_layer_blocks")
-                    page["text_layer_block_count"] = len(blocks)
-                    omitted += len(blocks)
+                    if isinstance(page.get("text_layer_blocks"), list):
+                        blocks = page.pop("text_layer_blocks")
+                        page["text_layer_block_count"] = len(blocks)
+                        omitted += len(blocks)
+                    # The same on every page: said once for the document.
+                    if "layout_coordinate_space" in page:
+                        extraction["layout_coordinate_space"] = page.pop(
+                            "layout_coordinate_space")
+                    if "layout_may_be_incomplete" in page:
+                        extraction["layout_may_be_incomplete"] = bool(
+                            extraction.get("layout_may_be_incomplete")
+                            or page.pop("layout_may_be_incomplete"))
+                    if page.get("cid_garbage") is False:
+                        page.pop("cid_garbage")
                 compact_pages.append(page)
             extraction["pages"] = compact_pages
+        segments = extraction.get("segments")
+        kept_segments = None
+        if isinstance(segments, list) and segments:
+            # Timed captions: keep the cues of the text this response returns,
+            # so a quote keeps its timestamp. 1.13.0 sent every cue of a long
+            # video (176 KB) beside a 3,000-character excerpt.
+            returned = " ".join((row.get("content") or "").split())
+            kept, cursor = [], 0
+            for segment in segments:
+                cue = " ".join(str(segment.get("text") or "").split()) if isinstance(
+                    segment, dict) else ""
+                at = returned.find(cue, cursor) if cue else -1
+                # In order, and a short cue ("this") only right after the last
+                # one: a word recurring later is not that cue.
+                if at >= 0 and (at - cursor <= 300 or len(cue) >= 20):
+                    # Text and start are what a quote cites; end_seconds stays
+                    # in detailed (a long video's default read was 44.6 KB).
+                    kept.append({"text": segment.get("text"),
+                                 "start_seconds": segment.get("start_seconds")})
+                    cursor = at + len(cue)
+            kept_segments = len(segments) - len(kept)
+            extraction["segments"] = kept
+            extraction.setdefault("total_segments", len(segments))
         table_counts = {}
         tables = extraction.get("native_pdf_tables")
         if isinstance(tables, list):
@@ -449,16 +583,27 @@ def compact_row(row: dict) -> dict:
             extraction.pop("native_pdf_tables")
             if tables:
                 table_counts["native_pdf_tables"] = len(tables)
-        if omitted or table_counts:
+        if omitted or table_counts or kept_segments:
             presentation = dict(extraction.get("presentation") or {})
             if omitted:
                 presentation["omitted_text_layer_blocks"] = omitted
+            if kept_segments:
+                presentation["omitted_segments"] = kept_segments
             if table_counts:
                 presentation["omitted_table_metadata"] = table_counts
             presentation["detail_available_with"] = {"response_format": "detailed"}
             presentation["source_extraction_unchanged"] = True
             extraction["presentation"] = presentation
         row["extraction"] = extraction
+    assets = row.get("assets")
+    if isinstance(assets, list) and assets:
+        # Page assets are mostly avatars and icons (34 on one research source);
+        # keep them only where the content is in images, and count the rest.
+        keep = 5 if row.get("content_status") == "image_content" else 0
+        if len(assets) > keep:
+            row["assets"] = assets[:keep]
+            row["assets_total"] = len(assets)
+    _lean(row)
     if row.get("html") == row.get("content"):
         row.pop("html", None)
     if row.get("evidence"):
@@ -484,6 +629,11 @@ def present_row(row: dict, response_format: str) -> dict:
     # Character count is a lower bound on JSON bytes, not a payload-size claim.
     # Count the known large representations; metadata can also contribute bytes.
     size = len(row.get("content") or "") + len(row.get("html") or "")
+    for segment in (row.get("extraction") or {}).get("segments") or []:
+        if isinstance(segment, dict):
+            size += len(segment.get("text") or "") + 60
+        if size >= 131072:
+            break
     for page in (row.get("extraction") or {}).get("pages", []):
         if isinstance(page, dict):
             size += sum(len(block.get("text") or "")

@@ -9,14 +9,15 @@ will succeed. Inspect actual coverage, partial flags and continuation handles.
 |---|---|---|
 | Search choices | HTTP/MCP 15 | Web chain (DDG Lite, Yahoo, Bing, the browser, DuckDuckGo's and Brave's onions over Tor, Google last) 10; each supplement 3, one after every three primary rows; supplements 6 total; complete menu 15. Supplements are waited for at most 1 s (Mwmbl 2.5 s) except on `thorough` |
 | Local corpus search | HTTP 10; MCP 5 | 10 matches |
-| Research sources | 10 | 20 readable sources; 24 unique candidates across facets; at most four replacement primary URLs |
+| Research sources | HTTP 10; MCP 8 | 20 readable sources; 24 unique candidates across facets; at most four replacement primary URLs |
 | Research additional facets | Automatic primary-source probe | 10 additional queries, plus the question |
-| Research excerpt per source | 12,000 characters | 120,000 characters |
-| Fetch text | HTTP 8,000; MCP 12,000 characters | 1,000,000 characters per URL |
+| Research excerpt per source | HTTP 12,000; MCP 2,000 characters | 120,000 characters |
+| Fetch text | HTTP 8,000; MCP 12,000 for one URL, 20,000 shared by several | 1,000,000 characters per URL |
 | Retained-document text read | 12,000 characters | 1,000,000 characters per call |
 | Browser snapshots/network lists | 10 items | 10 items; Bing snapshots 3 |
 | Browser text/HTML action | Worker action default | 1,000,000 characters per action |
 | Explicit URL batch | Caller supplied | 10 URLs per fetch request |
+| Background job read | HTTP 10; MCP 3 sources a call | 10 a call |
 | Site crawl | 10 pages | 50 pages per run; continue with returned frontier URLs |
 
 `/v2/capabilities` exposes `request_limits` and research ceilings. Request schemas

@@ -53,7 +53,7 @@ ten across its acquisition routes; each supplementary engine gets three, with si
 supplements and fifteen unique choices total. Yandex/Mwmbl supplement the web chain by
 default (Yahoo, or Bing while Yahoo rests, runs beside DDG for dates); fast is one round of requests; the news profile leads with dated news engines inside
 the same caps. Research admits 24 unique candidates across facets and
-reads ten sources by default, up to twenty when requested. Drive snapshots/network lists are capped at ten; narrow selectors for more
+reads ten sources by default (eight of 2,000 characters over MCP), up to twenty when requested. Drive snapshots/network lists are capped at ten; narrow selectors for more
 specific inspection. More providers do not guarantee
 better choices: the [recorded source-menu study](../evaluations/agent-search/results/2026-11-03/REPORT.md)
 found unrelated Bing results and a blocked Brave route on the tested host.

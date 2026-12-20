@@ -201,7 +201,7 @@ path. Explicit rendering/OCR restrictions still apply during automatic recovery.
 | `headed_fallback` | Deliberately request headed recovery for additional failures; challenges/shells can already trigger automatic recovery |
 | `recovery="auto"` or `"manual"` | Higher-level navigation/asset recovery on/off; manual does not turn off the underlying acquisition ladder |
 | `fresh`, `cache_mode`, `max_age` | Refresh, bypass or bound cached evidence; use the same cache semantics as search |
-| `response_format="detailed"` or `"concise"` | Prefer concise for agent reads (MCP default): omit duplicate PDF text blocks while retaining page summaries, warnings and continuation. REST defaults to detailed; request it explicitly for block text/coordinates. |
+| `response_format="detailed"` or `"concise"` | Prefer concise for agent reads (MCP default): omits duplicate PDF text blocks and caption cues outside the excerpt, and keeps only the outcome of routine metadata, while retaining warnings, flagged assessments and continuation. REST defaults to detailed; request it explicitly for block text/coordinates or the full metadata. |
 | `document_mode="auto"`, `"native"` | `auto` adds ruled PDF tables after the text; `native` returns the text alone |
 | `ocr_mode="auto"`, `"always"`, `"never"`, `ocr_language` | Explicit OCR policy and installed language choice; verify uncertain numbers against source pixels |
 | `page_start`, `page_end` | Bounded page windows; request another window for later pages |
@@ -215,7 +215,8 @@ raw-API callers have a different boundary. Do not copy those expert raw-core
 fields into public MCP calls.
 
 Fetch permits up to 1,000,000 response characters per URL; the normal defaults
-are smaller and differ by transport. Research sources default to ten, up to twenty,
+are smaller and differ by transport. Research sources default to ten (eight of
+2,000 characters over MCP, so a bundle fits a client's tool-output limit), up to twenty,
 with a shared 24-candidate pool and at most four replacement primary URLs.
 Research excerpts allow up to 120,000 characters per source. These are ceilings,
 not a request to fill every budget. See [limits](LIMITS.md).
@@ -237,6 +238,8 @@ not a request to fill every budget. See [limits](LIMITS.md).
   never content. Search for the page's current address instead.
   A `gate_page:login|paywall|access_denied|maintenance` warning means the page is
   a wall rather than the requested content, even when it contains long prose.
+  `paywall` includes a teaser: the publisher marks the article not free and only
+  its opening was served. Report it as unread past that opening.
   A `renderer_unavailable:…` warning means the page needed the JavaScript
   renderer and this server could not provide it at that moment (busy, low on
   memory or resting). The result is not cached; fetch again shortly rather
