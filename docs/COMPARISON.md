@@ -96,6 +96,29 @@ Firecrawl's about 4.6 GB in five; Crawl4AI one 8.3 GB image; Playwright MCP one
 
 ## 4. A frontier agent with and without dethrottled
 
-Pending: Claude Code, with only its own web tools or with only dethrottled, on
-twenty fixed tasks ([tasks](../evaluations/benchmarks-2026-12/agent-tasks.json),
-[harness](../evaluations/benchmarks-2026-12/agent.py)).
+Claude Code (`claude-opus-5-5`) on twenty tasks fixed in advance, once with
+only its own `WebSearch` and `WebFetch` and once with only dethrottled's MCP
+tools, graded blind
+([method and raw records](../evaluations/benchmarks-2026-12/README.md#a-frontier-agent-with-and-without-dethrottled)).
+
+| | correct of 17 checkable | live pages its tools could not read | median time | total time | cost for 20 tasks |
+|---|---|---|---|---|---|
+| Built-in tools | 15 (plus 1 partial, 1 wrong) | 3 of 3, and it said so | 18.7 s | 483 s | $1.72 |
+| dethrottled | 17 | none: it read Reddit, X and Truth Social | 15.2 s | 315 s | $2.75 |
+
+The built-in arm missed a figure in a Census Excel file and part of an answer
+in a UK government ODT form. On the three pages that block Claude's own
+fetcher, it said plainly that it couldn't read them; dethrottled's arm read
+them and answered from the live pages. Those answers cannot be checked after
+the fact, so they are not counted as correct. dethrottled's arm costs more,
+because the agent reads page text in full instead of a small model's extract:
+about 2.6 times the context per task.
+
+## Not tested
+
+Paid and hosted services were left out, because dethrottled is compared in its
+own class (free and keyless). Where the tables above say "hosted only", that
+comes from each tool's documentation and was not tested here: Firecrawl's cloud
+service, Jina Reader with an API key, and Browserbase. Every tool ran on one
+machine and network, so a site that blocked this network may treat another one
+differently.

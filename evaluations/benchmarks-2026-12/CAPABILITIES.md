@@ -20,13 +20,13 @@ the measured version, **D** its documentation, **B** the read benchmark.
 | PDF text | yes: reading order, tables, OCR for scans (B, D) | yes (B) | yes, but anonymous reads of arxiv.org were refused on the day (P, B) | see benchmark (B) | see benchmark (B) |
 | Office and OpenDocument files | yes (B, D) | see benchmark (B) | see benchmark (B) | see benchmark (B) | see benchmark (B) |
 | Speech-to-text for audio and video | setup: optional worker in the same stack (D) | no such format (S) | no | no | no |
-| Click, type and submit forms | yes, `drive` (P) | no: actions need Fire Engine, which is not self-hostable (P); hosted: yes | no | setup: script steps refused by the server by default (P) | yes (S) |
+| Click, type and submit forms | yes, `drive` (P) | no: actions need Fire Engine, which is not self-hostable (P); hosted: yes, documented, untested (D) | no | setup: script steps refused by the server by default (P) | yes (S) |
 | Browser session kept across calls | yes (D) | no | no | untested (library `session_id`) | yes, one browser per server (S) |
-| Run arbitrary JavaScript | no, by design: scoped steps only (S) | hosted only (action needs Fire Engine) | no | setup: `/execute_js` is off by default (S) | yes (`browser_evaluate`, `browser_run_code_unsafe`) (S) |
-| Screenshots | yes (P) | no on self-hosted: the engine failed (P); hosted: yes | yes (P) | yes (P) | yes (S) |
+| Run arbitrary JavaScript | no, by design: scoped steps only (S) | hosted only, documented, untested (D) | no | setup: `/execute_js` is off by default (S) | yes (`browser_evaluate`, `browser_run_code_unsafe`) (S) |
+| Screenshots | yes (P) | no on self-hosted: the engine failed (P); hosted: yes, documented, untested (D) | yes (P) | yes (P) | yes (S) |
 | File downloads | yes, `drive` (D) | no | no | untested | untested |
 | Continue a long document later without fetching again | yes, `document` (D) | no | no | no | no |
-| Change detection | yes, `if_changed_from` (P) | no on self-hosted: refused (P); hosted: yes | no | no | no |
+| Change detection | yes, `if_changed_from` (P) | no on self-hosted: refused (P); hosted: yes, documented, untested (D) | no | no | no |
 | Search what was read before | yes, corpus (D) | no | no | no | no |
 | Says when a read failed | `quality`, `failure_kind`, wall warnings (B) | `statusCode` and errors (B) | HTTP status and a warning line (B) | `success`, `status_code`, `error_message` (B) | no HTTP status (B) |
 | Official site APIs instead of the page | yes, 18 sites (S) | a Wikipedia engine (S) | no | no | no |

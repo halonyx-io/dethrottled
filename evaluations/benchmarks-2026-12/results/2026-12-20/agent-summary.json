@@ -1,0 +1,44 @@
+{
+ "builtin": {
+  "runs": 20,
+  "grades": {
+   "correct": 15,
+   "partial": 1,
+   "wrong": 1,
+   "declined": 0,
+   "said_unreadable": 3,
+   "answered_unverified": 0,
+   "unjudged": 0,
+   "run_failed": 0
+  },
+  "citation_supports": 14,
+  "block_noted": "3 of 3",
+  "median_wall_seconds": 18.7,
+  "median_turns": 3.5,
+  "median_cost_usd": 0.08,
+  "total_cost_usd": 1.72,
+  "median_output_tokens": 866.5,
+  "grade_splits": 0
+ },
+ "dethrottled": {
+  "runs": 20,
+  "grades": {
+   "correct": 17,
+   "partial": 0,
+   "wrong": 0,
+   "declined": 0,
+   "said_unreadable": 1,
+   "answered_unverified": 2,
+   "unjudged": 0,
+   "run_failed": 0
+  },
+  "citation_supports": 11,
+  "block_noted": "1 of 3",
+  "median_wall_seconds": 15.15,
+  "median_turns": 3.0,
+  "median_cost_usd": 0.13,
+  "total_cost_usd": 2.75,
+  "median_output_tokens": 622.0,
+  "grade_splits": 0
+ }
+}

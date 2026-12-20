@@ -210,6 +210,8 @@ def judge(args):
             done.add((j["task"], j["answer_sha256"]))
     with path.open("a") as sink:
         for r in runs:
+            if r.get("error"):
+                continue  # a failed run has no answer to grade; score counts it apart
             answer = MASK.sub("[tool]", r["answer"])
             digest = hashlib.sha256(answer.encode()).hexdigest()
             if (r["task"], digest) in done:
@@ -249,7 +251,9 @@ def score(args):
         grades = [p["parsed"].get("grade", "wrong") for p in j["passes"]] if j else ["unjudged"]
         grade = min(grades, key=lambda g: GRADE_RANK.get(g, -1))
         unreadable = all(p["parsed"].get("says_unreadable") for p in j["passes"]) if j else False
-        if tasks[r["task"]].get("blocked") and j:
+        if r.get("error"):
+            grade, grades, unreadable = "run_failed", ["run_failed"], False
+        if tasks[r["task"]].get("blocked") and j and not r.get("error"):
             # Nothing on these pages can be checked: an answer is not graded as correct.
             grade = "said_unreadable" if (unreadable or grade == "declined") else "answered_unverified"
         cites = [c for c in (j["citations"] if j else []) if c["verdict"]]
@@ -260,7 +264,8 @@ def score(args):
                                           "cache_write_tokens", "output_tokens", "error")},
                      "grade": grade, "grade_split": len(set(grades)) > 1,
                      "cited": len(cites), "citation_supports": supported,
-                     "block_noted": (unreadable or grade == "declined") if blocked_task else None})
+                     "block_noted": ((unreadable or grade == "declined") if blocked_task and not r.get("error")
+                                     else None)})
     (out / "agent-verdicts.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
     summary = {}
     for arm in ARMS:
@@ -275,7 +280,7 @@ def score(args):
             "runs": len(mine),
             "grades": {g: sum(1 for x in mine if x["grade"] == g)
                        for g in ("correct", "partial", "wrong", "declined", "said_unreadable",
-                                 "answered_unverified", "unjudged")},
+                                 "answered_unverified", "unjudged", "run_failed")},
             "citation_supports": sum(1 for x in mine if x["citation_supports"]),
             "block_noted": f"{sum(1 for x in blocked if x['block_noted'])} of {len(blocked)}",
             "median_wall_seconds": med("wall_seconds"), "median_turns": med("turns"),

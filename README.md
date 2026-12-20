@@ -351,11 +351,24 @@ self-hosted stack, with every result reporting how good it is.
 | [Browserbase](https://www.browserbase.com/pricing) | Hosted browsers | API key, billed by use |
 | dethrottled | Search, page and document reads, a real browser, an evidence corpus | Self-hosted, MIT, no keys |
 
-On five fixed pages, read twice in one window beside Jina Reader, Crawl4AI and
-Playwright MCP, dethrottled read 8 of 10 correctly and reported the other two
-(a DataDome challenge) as blocked. It never returned a block page as a success,
-and it was the slowest on pages that needed a browser or a PDF reader
-([method and raw results](https://github.com/halonyx-io/dethrottled/blob/main/evaluations/comparison-2026-12/README.md)).
+On 50 fixed public pages (articles, JavaScript apps, PDFs, Office files,
+blocked and walled sites), each read twice by every tool in its free form and
+graded blind:
+
+| Tool | Correct reads | False successes | Median time |
+|---|---|---|---|
+| dethrottled | 74 of 100 | 2 | 1.0 s |
+| Firecrawl, self-hosted | 55 | 12 | 0.9 s |
+| Jina Reader, keyless | 50 | 21 | 2.7 s |
+| Crawl4AI | 36 | 20 | 0.7 s |
+| Playwright MCP | 36 | 32 | 0.5 s |
+
+A false success is a tool saying it read a page when it returned a block, a
+wall, an error or nothing useful. Claude Code given dethrottled instead of its
+own web tools answered all 17 checkable tasks of 20 correctly, against 15, in
+less total time, at a higher token cost. The losses, the method, what each
+tool can and cannot do, and everything not tested are in
+[How dethrottled compares](https://github.com/halonyx-io/dethrottled/blob/main/docs/COMPARISON.md).
 
 ## Responsible use
 

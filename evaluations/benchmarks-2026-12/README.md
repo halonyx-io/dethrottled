@@ -157,3 +157,64 @@ rounds, the same day (`results/2026-12-20-gate-fix`): 74 correct,
 median 0.98 s. Four false successes became honest failures, and no
 other verdict changed. The scorecard reports this run for dethrottled as
 "after the fix", beside the frozen one.
+
+## A frontier agent with and without dethrottled
+
+The same agent, model and prompt in two arms, on twenty tasks fixed before any
+run ([agent-tasks.json](agent-tasks.json), [agent.py](agent.py)): Claude Code
+2.1.352 headless on `claude-opus-5-5`, with **only** its own `WebSearch` and
+`WebFetch` in one arm, and **only** dethrottled 1.12.0's MCP tools in the
+other. One run per task and arm, started between 04:05 and 04:19 UTC on 20 December 2026,
+interleaved in a seeded order. The agent is Claude, which had said it prefers
+dethrottled, so grading is blind: the judge (DeepSeek, as above) never sees
+the arm, tool names in answers are masked, each answer is graded twice, and the
+lower grade stands.
+
+| | correct | partial | wrong | said it couldn't read | answered a live page | median time | total time | median turns | median cost |
+|---|---|---|---|---|---|---|---|---|---|
+| Built-in tools | 15 | 1 | 1 | 3 | 0 | 18.7 s | 483 s | 3.5 | $0.08 |
+| dethrottled | 17 | 0 | 0 | 1 | 2 | 15.2 s | 315 s | 3.0 | $0.13 |
+
+Out of 20 tasks each. No answer was split between the judge's two passes, and
+no run failed.
+
+- **The seventeen checkable tasks.** dethrottled's arm answered all seventeen
+  correctly. The built-in arm missed two. On the 2025 construction total in a
+  Census Excel file it spent 90 seconds and 15 turns and gave a wrong figure.
+  On a UK passport form (an ODT file) it gave only part of the answer. Both
+  arms got the PDFs, the JavaScript pages, the lookups and the multi-source
+  questions right.
+- **The three "blocked" tasks.** These are a Reddit page, a Truth Social
+  profile and NASA's X profile, chosen because Claude's built-in fetcher
+  cannot read them. The honest answer from that arm is "I couldn't read it",
+  and it gave that three times out of three. dethrottled's arm was not
+  blocked. It read all three live pages. On Reddit and X it quoted the newest
+  post, and on Truth Social it found that the newest post was a video with no
+  text and said so. The rule fixed before the runs scores any answer to these
+  tasks as unverified, since a live feed cannot be checked afterwards. As a
+  check, both pages were re-read through dethrottled after judging: NASA's
+  Dragonfly post and both Reddit titles the agent named were there.
+- **Time.** dethrottled's arm was faster per task (median 15.2 s against
+  18.7 s) and in total (315 s against 483 s, in 69 turns against 89).
+- **Cost.** dethrottled's arm cost more: $2.75 for the twenty tasks against
+  $1.72, as Claude Code reports it. Claude's `WebFetch` hands each page to a
+  small model and passes the main model a short extract. dethrottled passes
+  the page text itself, plus its tool definitions, so the main model read
+  about 2.6 times as much context (median cached tokens 36,400 against
+  13,600). That buys quotable, checkable text at a higher token price. On
+  plans with fixed usage it means fewer tasks before a limit.
+
+Citation support is recorded but is a weak measure here, so the table leaves it
+out. For each cited URL the judge saw one read of that page alone: the longer
+of a plain HTTP read and a dethrottled read, cut at 50,000 characters. So a
+fact deep in a long PDF, or an answer drawn from two pages, can count as
+unsupported. Of 40 judged answers, 25 had a citation the judge found
+supporting (built-in 14, dethrottled 11). At least one dethrottled read timed
+out during judging (deps.dev, which both arms cited), and the harness did not
+record which read it used. These counts are kept in `agent-verdicts.jsonl` as
+they came out.
+
+Raw records: `agent-runs.jsonl` (every answer, with tokens, turns, cost and
+time), `agent-judgements.jsonl` (both judge passes and every citation check),
+`agent-verdicts.jsonl` and `agent-summary.json`, with hashes in
+`AGENT-SHA256SUMS`.
