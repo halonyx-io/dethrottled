@@ -35,7 +35,9 @@ curl -sS http://127.0.0.1:8787/drive \
 ```
 
 Discover controls with a snapshot, perform the smallest justified interaction,
-then inspect its result. Reuse `session` without a URL to continue the same live
+then inspect its result. A `click` or `press` that starts a page load succeeds once
+the load starts, and the next step runs after the new page's document has loaded;
+a step's `ms` bounds the action itself, not the page it opens. Reuse `session` without a URL to continue the same live
 DOM and browser state. Calls for a session are serialized. An unnamed navigation
 returns a persistent `auto-*` session; reuse the returned ID. For one-shot work,
 set `close_session=true`. A stateful call without navigation/session returns 422;

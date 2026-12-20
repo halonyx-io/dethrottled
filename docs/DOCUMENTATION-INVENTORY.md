@@ -15,7 +15,7 @@ must be classified; unknown paths fail generation/checking.
 | harness-guide | 28 |
 | historical-evidence | 227 |
 | planned-work | 3 |
-| source-contract | 184 |
+| source-contract | 185 |
 | third-party-notice | 4 |
 | visual | 7 |
 
@@ -413,6 +413,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [experiments/dnb/session_owners.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/session_owners.py) |
 | [experiments/dnb/start.sh](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/start.sh) |
 | [experiments/dnb/summarize.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/summarize.py) |
+| [experiments/dnb/test_action_navigation.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_action_navigation.py) |
 | [experiments/dnb/test_canary.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_canary.py) |
 | [experiments/dnb/test_dnb.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_dnb.py) |
 | [experiments/dnb/test_lifecycle.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_lifecycle.py) |
