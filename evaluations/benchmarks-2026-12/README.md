@@ -217,4 +217,7 @@ they came out.
 Raw records: `agent-runs.jsonl` (every answer, with tokens, turns, cost and
 time), `agent-judgements.jsonl` (both judge passes and every citation check),
 `agent-verdicts.jsonl` and `agent-summary.json`, with hashes in
-`AGENT-SHA256SUMS`.
+`AGENT-SHA256SUMS`. One edit was made before publication: in one built-in-tools
+answer, the local path where WebFetch had saved a download began with the
+runner's home directory, which `agent-runs.jsonl` shortens to `~/`. Nothing
+else in the records is changed, and the judge never saw that path.
