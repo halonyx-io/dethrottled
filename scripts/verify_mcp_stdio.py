@@ -3,8 +3,8 @@
     python scripts/verify_mcp_stdio.py http://127.0.0.1:8787 [--search QUERY]
 
 Starts the installed `dethrottled` command as an MCP server, lists its tools and
-calls `capabilities` and `ready` (and `search` when asked, which touches the live
-web). Fails unless the server answers for the same version as this package.
+calls `server_info` for capabilities and readiness (and `search` when asked,
+which touches the live web). Fails unless the server answers for the same version as this package.
 CI runs it against the stack it boots from a freshly built wheel.
 """
 from __future__ import annotations

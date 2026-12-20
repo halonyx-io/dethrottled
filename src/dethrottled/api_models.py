@@ -254,7 +254,7 @@ class ResearchBody(BaseModel):
     follow_assets: bool = True
     engines: str = ""
     profile: Literal["web", "balanced", "thorough", "academic", "news"] = "web"
-    categories: str = ""
+    categories: Literal["", "news", "academic"] = ""
     response_format: Literal["detailed", "concise"] = "detailed"
     evidence_namespace: str = Field(default="local", max_length=100)
     # A time budget for the whole call: when it runs out, research stops

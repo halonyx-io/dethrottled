@@ -2135,8 +2135,6 @@ def research(body: ResearchBody, background: BackgroundTasks):
     try:
         if any(not query.strip() or len(query) > 500 for query in body.queries):
             raise HTTPException(status_code=422, detail="invalid research query")
-        if body.categories not in {"", "news", "academic"}:
-            raise HTTPException(status_code=422, detail="invalid research category")
         queries = research_engine.queries_for(body.question, body.queries or None)
         def search_one(query):
             try:

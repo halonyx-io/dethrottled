@@ -149,7 +149,7 @@ and [agent/client playbook](AGENT-PLAYBOOK.md) for controls and continuations.
 
 ## Connect an MCP client
 
-`dethrottled mcp` serves the same 21 MCP tools as the authenticated adapter, over
+`dethrottled mcp` serves the same ten MCP tools as the authenticated adapter, over
 stdio, for your own MCP client. Most clients take a command; with `uvx` there is
 nothing to install first:
 

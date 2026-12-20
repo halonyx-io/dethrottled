@@ -1,11 +1,11 @@
 {
  "full": {
   "tools": 10,
-  "chars": 16620,
-  "tokens_estimate": 4155,
+  "chars": 16655,
+  "tokens_estimate": 4163,
   "instructions_chars": 4847,
   "instructions_tokens_estimate": 1211,
-  "session_tokens_estimate": 5366,
+  "session_tokens_estimate": 5375,
   "rows": [
    {
     "name": "drive",
@@ -19,7 +19,7 @@
    },
    {
     "name": "document",
-    "chars": 2098,
+    "chars": 2099,
     "params": 22
    },
    {
@@ -34,7 +34,7 @@
    },
    {
     "name": "search",
-    "chars": 1474,
+    "chars": 1508,
     "params": 17
    },
    {
@@ -61,11 +61,11 @@
  },
  "core": {
   "tools": 6,
-  "chars": 11513,
-  "tokens_estimate": 2878,
+  "chars": 11548,
+  "tokens_estimate": 2887,
   "instructions_chars": 4847,
   "instructions_tokens_estimate": 1211,
-  "session_tokens_estimate": 4090,
+  "session_tokens_estimate": 4098,
   "rows": [
    {
     "name": "drive",
@@ -79,12 +79,12 @@
    },
    {
     "name": "document",
-    "chars": 2098,
+    "chars": 2099,
     "params": 22
    },
    {
     "name": "search",
-    "chars": 1474,
+    "chars": 1508,
     "params": 17
    },
    {
@@ -101,11 +101,11 @@
  },
  "legacy": {
   "tools": 21,
-  "chars": 19505,
-  "tokens_estimate": 4876,
+  "chars": 19539,
+  "tokens_estimate": 4884,
   "instructions_chars": 4847,
   "instructions_tokens_estimate": 1211,
-  "session_tokens_estimate": 6088,
+  "session_tokens_estimate": 6096,
   "rows": [
    {
     "name": "drive",
@@ -129,7 +129,7 @@
    },
    {
     "name": "search",
-    "chars": 1474,
+    "chars": 1508,
     "params": 17
    },
    {

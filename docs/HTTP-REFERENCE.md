@@ -261,7 +261,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `follow_assets` | boolean | true |  |
 | `engines` | string | "" |  |
 | `profile` | "web", "balanced", "thorough", "academic", "news" | "web" |  |
-| `categories` | string | "" |  |
+| `categories` | "", "news", "academic" | "" |  |
 | `response_format` | "detailed", "concise" | "detailed" |  |
 | `evidence_namespace` | string | "local" | maxLength=100 |
 | `max_ms` | integer or null | factory/default; see runtime schema | minimum=0.0; maximum=600000.0 |

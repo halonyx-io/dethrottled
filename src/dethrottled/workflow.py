@@ -6,7 +6,7 @@ SEARCH_MENU_LIMIT = 15
 RESEARCH_SOURCE_LIMIT = 20
 RESEARCH_CANDIDATE_LIMIT = 24
 
-# 1.12 merged 21 MCP tools into 11. The server names follow-ups by their 1.12 tool
+# 1.12 merged 21 MCP tools into 10. The server names follow-ups by their 1.12 tool
 # and, for a merged tool, a separate top-level `action`, so `arguments` stays a valid
 # REST body for `endpoint` (the REST models forbid extra fields). The MCP adapter
 # turns each entry into a call for its own profile with mcp_next_actions().

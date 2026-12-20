@@ -112,13 +112,11 @@ and `server_info`; a `legacy` one keeps the 1.11 names until 1.13 (mapped in the
   in `warnings` says so.
 - Cookie and consent dialogs from the common consent libraries are left out of
   the text. A page that was only such a dialog reads as `thin`.
-- Stack Exchange, GitHub (repositories, files, issues, pull requests, gists),
-  GitLab, Bitbucket, npm, crates.io, RubyGems, PubMed, bioRxiv, Semantic
-  Scholar, Bluesky, Mastodon, Reddit, Open Library and the Internet Archive
-  (whole books) are read through their official APIs when those answer, the
-  normal read otherwise. ScienceDirect and ResearchGate links return open
-  metadata and the abstract, marked partial. For Google searches use the search tool, not a
-  fetch of google.com.
+- Sites with an official keyless API (Stack Exchange, GitHub, GitLab, Bluesky,
+  Mastodon, crates.io, the Internet Archive and others) are read through it when
+  it answers (attempt `api:<site>`), the normal read otherwise. ScienceDirect and
+  ResearchGate links return open metadata and the abstract, marked partial. For
+  Google searches use the search tool, not a fetch of google.com.
 - A `waymark_known_wall:…` failure means the site's challenge page has beaten
   the browser on recent reads. It is retried automatically later; find another
   source rather than retrying now.

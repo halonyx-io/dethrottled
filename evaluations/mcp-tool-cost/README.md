@@ -26,16 +26,16 @@ uses the smaller 1.11.4 figures.
 
 | Profile | 1.11.4 tools | 1.11.4 tokens per session | 1.12.0 tools | 1.12.0 tokens per session | Change |
 |---|---|---|---|---|---|
-| full (default) | 21 | 10,111 | 10 | 5,366 | −47% |
-| core | 6 | 7,033 | 6 | 4,090 | −42% |
-| legacy (1.11 names) | | | 21 | 6,088 | |
+| full (default) | 21 | 10,111 | 10 | 5,375 | −47% |
+| core | 6 | 7,033 | 6 | 4,098 | −42% |
+| legacy (1.11 names) | | | 21 | 6,096 | |
 
 Where it came from, for the default profile:
 
 | Part | 1.11.4 | 1.12.0 |
 |---|---|---|
 | Instructions | 3,014 | 1,211 |
-| Tool definitions | 7,097 | 4,155 |
+| Tool definitions | 7,097 | 4,163 |
 
 - **Merging tools** (21 into 10) saved about 700 tokens by itself: most of the
   weight was in the schemas, not the tool count.
@@ -47,8 +47,12 @@ Where it came from, for the default profile:
   The instructions went from 12,056 to 4,847 characters.
 
 The plan's own target for `core` was 2,500 tokens of tool definitions; it reached
-2,878. Going further would mean a `core` `fetch` with fewer arguments than the
+2,887. Going further would mean a `core` `fetch` with fewer arguments than the
 default one, a second contract for the same tool, so it stopped there.
+
+1.12.0.json was re-recorded on 20 Dec, after `search` began listing its
+`categories` values and `document`'s image size took the API's minimum: 8 tokens
+more per session in every profile (the table shows the re-recorded figures).
 
 `legacy` keeps the 21 names of 1.11 for one release; it costs less than 1.11.4
 did because it shares the shorter instructions and the cleaned schemas.

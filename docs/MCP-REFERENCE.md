@@ -58,7 +58,7 @@ domains/exclude_domains restrict hosts; prefer_domains only reorders.
 | `rank` | boolean | false |  |
 | `corpus` | integer | 0 |  |
 | `recency` | number | 0.0 |  |
-| `categories` | string | "" |  |
+| `categories` | "" \| "news" \| "academic" | "" |  |
 | `language` | string | "" |  |
 | `profile` | "fast" \| "web" \| "balanced" \| "thorough" \| "news" \| "academic" | "web" |  |
 | `engines` | string | "" |  |
@@ -273,7 +273,7 @@ The document hash names the retained version, not current web freshness.
 | `limit` | integer | optional | >= 1, <= 100 |
 | `page` | integer | optional | >= 1 |
 | `crop` | [integer, integer, integer, integer] | optional |  |
-| `max_dimension` | integer | optional | >= 64, <= 4000 |
+| `max_dimension` | integer | optional | >= 512, <= 4000 |
 | `page_start` | integer | optional | >= 1 |
 | `page_end` | integer | optional | >= 1 |
 | `row_start` | integer | optional | >= 1 |

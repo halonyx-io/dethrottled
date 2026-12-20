@@ -15,7 +15,7 @@ must be classified; unknown paths fail generation/checking.
 | harness-guide | 26 |
 | historical-evidence | 226 |
 | planned-work | 3 |
-| source-contract | 183 |
+| source-contract | 184 |
 | third-party-notice | 4 |
 | visual | 7 |
 
@@ -520,6 +520,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/netfilter.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/netfilter.py) |
 | [src/dethrottled/ocr.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/ocr.py) |
 | [src/dethrottled/paths.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/paths.py) |
+| [src/dethrottled/pdf.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/pdf.py) |
 | [src/dethrottled/providers.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/providers.py) |
 | [src/dethrottled/rank.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/rank.py) |
 | [src/dethrottled/readplan.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/readplan.py) |

@@ -8,6 +8,7 @@ services; a supported format does not guarantee a correct or complete extraction
 |---|---|---|
 | Web, news and academic discovery | `search`, `POST /search` or `/v2/search` | Keyless profiles, explicit engines, source attempts; v2 retains diagnostics for empty results |
 | Known-source reading | `fetch`, `POST /fetch` | HTTP/TLS/render/headed ladder, automatic challenge and script-shell recovery, explicit thin/failed outcomes |
+| Official site APIs | Automatic in `fetch` | Keyless APIs for Stack Exchange, GitHub, GitLab, Bluesky, Mastodon, crates.io, the Internet Archive and others (`sites.py`), each falling back to the normal read; attempts named `api:<site>` |
 | Mixed-content diagnostics | `fetch`, `research`, retained reads | Suspect banner spans and text hashes, preserved evidence, bounded recovery and agent inspection actions; narrow heuristics, not semantic verification |
 | Autonomous reading | Normal text `fetch` | Observed-gap planner, declared primary representations, browser state/details/scroll/network recovery, preserved attempts and stop reasons |
 | Combined discovery/read | `search_and_fetch`, `/search-and-fetch` | Ranked candidates with per-source extraction status |
