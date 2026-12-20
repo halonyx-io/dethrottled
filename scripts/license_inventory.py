@@ -1,6 +1,6 @@
 """List the Python packages inside built images and flag non-permissive licences.
 
-    python scripts/license_inventory.py dethrottled-api:1.9.0 dethrottled-dnb:1.9.0 ...
+    python scripts/license_inventory.py ghcr.io/halonyx-io/dethrottled-api:<version> ...
     python scripts/license_inventory.py --json inventory.json IMAGE ...
 
 Each image runs offline (`--network none`) with its own interpreter and reports
@@ -41,8 +41,6 @@ PERMISSIVE = re.compile(
 KNOWN = {
     "python-dateutil": "Apache-2.0 OR BSD-3-Clause (declared as 'Dual License')",
     "tiktoken": "MIT (licence file only)",
-    "pymupdf4llm": "empty 2.0 shim; the code ships inside PyMuPDF",
-    "pymupdf-layout": "empty 2.0 shim; the code ships inside PyMuPDF",
 }
 INTERPRETERS = ("python3", "/usr/local/searxng/.venv/bin/python")
 

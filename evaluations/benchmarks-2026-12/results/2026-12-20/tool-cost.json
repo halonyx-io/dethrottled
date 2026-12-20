@@ -1,0 +1,127 @@
+{
+ "dethrottled_full": {
+  "tools": 10,
+  "session_tokens_estimate": 5375
+ },
+ "dethrottled_core": {
+  "tools": 6,
+  "session_tokens_estimate": 4098
+ },
+ "dethrottled_legacy": {
+  "tools": 21,
+  "session_tokens_estimate": 6096
+ },
+ "playwright_mcp": {
+  "tools": 25,
+  "names": [
+   "browser_click",
+   "browser_close",
+   "browser_console_messages",
+   "browser_drag",
+   "browser_drop",
+   "browser_emulate_media",
+   "browser_evaluate",
+   "browser_file_upload",
+   "browser_fill_form",
+   "browser_find",
+   "browser_handle_dialog",
+   "browser_hover",
+   "browser_navigate",
+   "browser_navigate_back",
+   "browser_network_request",
+   "browser_network_requests",
+   "browser_press_key",
+   "browser_resize",
+   "browser_run_code_unsafe",
+   "browser_select_option",
+   "browser_snapshot",
+   "browser_tabs",
+   "browser_take_screenshot",
+   "browser_type",
+   "browser_wait_for"
+  ],
+  "tool_chars": 19962,
+  "instructions_chars": 0,
+  "session_tokens_estimate": 4990
+ },
+ "firecrawl_mcp": {
+  "tools": 30,
+  "names": [
+   "alexandria_library_read",
+   "alexandria_library_search",
+   "firecrawl_agent",
+   "firecrawl_agent_status",
+   "firecrawl_check_crawl_status",
+   "firecrawl_crawl",
+   "firecrawl_credit_usage",
+   "firecrawl_developer_search",
+   "firecrawl_feedback",
+   "firecrawl_gov_search",
+   "firecrawl_interact",
+   "firecrawl_interact_stop",
+   "firecrawl_map",
+   "firecrawl_monitor_check",
+   "firecrawl_monitor_checks",
+   "firecrawl_monitor_create",
+   "firecrawl_monitor_delete",
+   "firecrawl_monitor_get",
+   "firecrawl_monitor_list",
+   "firecrawl_monitor_run",
+   "firecrawl_monitor_update",
+   "firecrawl_parse",
+   "firecrawl_research_inspect_paper",
+   "firecrawl_research_lookup_protein",
+   "firecrawl_research_read_paper",
+   "firecrawl_research_related_papers",
+   "firecrawl_research_search_papers",
+   "firecrawl_save_skill",
+   "firecrawl_scrape",
+   "firecrawl_search"
+  ],
+  "tool_chars": 73049,
+  "instructions_chars": 1765,
+  "session_tokens_estimate": 18704,
+  "package": "firecrawl-mcp@3.46.0"
+ },
+ "crawl4ai": {
+  "tools": 7,
+  "names": [
+   "ask",
+   "crawl",
+   "execute_js",
+   "html",
+   "md",
+   "pdf",
+   "screenshot"
+  ],
+  "tool_chars": 9880,
+  "instructions_chars": 0,
+  "session_tokens_estimate": 2470
+ },
+ "jina_mcp": {
+  "tools": 14,
+  "names": [
+   "capture_screenshot_url",
+   "decide",
+   "deduplicate_strings",
+   "extract_pdf",
+   "guess_datetime_url",
+   "primer",
+   "read_url",
+   "search_arxiv",
+   "search_images",
+   "search_jina_blog",
+   "search_ssrn",
+   "search_web",
+   "security_check",
+   "sort_by_relevance"
+  ],
+  "tool_chars": 13143,
+  "instructions_chars": 1992,
+  "session_tokens_estimate": 3784,
+  "server": {
+   "name": "Jina AI Official MCP Server",
+   "version": "1.17.0"
+  }
+ }
+}

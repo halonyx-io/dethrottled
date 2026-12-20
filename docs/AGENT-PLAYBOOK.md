@@ -19,7 +19,17 @@ Refresh clients that retain old tool descriptions. Follow [public access](PUBLIC
 for remote bearer identity, scopes, proxy routes and namespace handling. Retained
 documents are per caller: the raw API keeps its own under `local` and each adapter
 token has its own, so a page read on the raw API is `unknown` to MCP's
-`document_status`. Read and look up through the same door.
+`document` status lookup. Read and look up through the same door.
+
+MCP serves ten tools by default. `document` and `fetch_job` take an `action`, and
+`server_info` a `section`; each refuses an argument that belongs to one of its
+other actions rather than dropping it. `MCP_TOOL_PROFILE=core` (or
+`dethrottled mcp --tools core`) keeps `search`, `fetch`, `research`, `document`,
+`drive` and `server_info`. `legacy` serves the 21 tool names of 1.11 until 1.13;
+the [MCP reference](MCP-REFERENCE.md#profiles) maps each to its 1.12 call.
+`workflow.next_actions` names the 1.12 tool; MCP folds a merged tool's action
+into `arguments` so the entry can be called as it stands, and REST keeps it as a
+separate `action` field so `arguments` stays a valid body for `endpoint`.
 
 ## Pick the shortest useful workflow
 
@@ -30,9 +40,9 @@ token has its own, so a page read on the raw API is `unknown` to MCP's
 | Need sources read immediately | `search_and_fetch` | Inspect each read independently |
 | Multi-source question | `research` | Inspect coverage/facets, clean/partial sources and unread candidates; the call is bounded by the server's default budget (20 s) or your `max_ms` (`0`: none), with `summary.stopped: time_budget` and the rest under `unread` |
 | One site's bounded collection | `crawl_site` | Inspect frontier/failures; continue deliberately within scope |
-| Long or previously read document | `read_document`, `inspect_document` | Request offsets, page/row ranges or source images |
+| Long or previously read document | `document` (`read`, `structure`) | Request offsets, page/row ranges or source images (`image`) |
 | Interaction, export, application data | `drive` | Reuse session; snapshot/read state before acting |
-| Slow media or independent reads | `start_fetch_job` | Poll by cursor; resume interrupted work explicitly |
+| Slow media or independent reads | `fetch_job` (`start`) | Poll by cursor (`read`); `resume` interrupted work explicitly |
 | Previously indexed local evidence | `corpus_search` | Read the retained/original source and check its date |
 
 Known URLs do not require a preliminary search. Returned `workflow.next_actions`
@@ -62,7 +72,7 @@ Standard checks and model agreement do not establish answer presence or truth.
 Model agreement is retriever corroboration, not independent source agreement.
 
 Review `coverage`, omissions, offsets, freshness and `document_available`.
-Reopen a valid `document_id` with `read_document`; if the handle has expired,
+Reopen a valid `document_id` with `document` (`action="read"`); if the handle has expired,
 the indexed passage can still be useful or the original URL can be fetched again.
 Corpus passages/vectors last 90 days; this does not extend the independent
 six-hour search cache, the extraction cache (21 days for articles; minutes for
@@ -184,7 +194,7 @@ path. Explicit rendering/OCR restrictions still apply during automatic recovery.
 | Controls | When to use them |
 |---|---|
 | `urls` | One to ten known URLs; choose sources for the task rather than fetching every candidate |
-| `focus`, `max_chars` | Question-oriented text and an appropriate response budget; text ceilings do not guarantee complete acquisition. The matching passages come back in document order with `[…]` at each gap; `evidence` carries each one's `offset` and relevance `rank` |
+| `focus`, `max_chars` | Question-oriented text and an appropriate response budget; text ceilings do not guarantee complete acquisition. The matching passages come back whole, in document order, with `[…]` wherever text was left out (before, between or after them); `evidence` carries each one's `offset` and relevance `rank` |
 | `if_changed_from` | A `document_sha256` from an earlier read: the page is read live, and an unchanged one returns `unchanged: true` with no text (a changed one returns in full with `unchanged: false`) |
 | `format="text"`, `"links"`, `"html"` | Prose, outbound-link discovery, or source inspection; `focus` requires text |
 | `render="auto"`, `"always"`, `"never"` | Default escalation, renderer-first, or no rendering; `never` is the fast path for checking whether links are dead |
@@ -193,7 +203,7 @@ path. Explicit rendering/OCR restrictions still apply during automatic recovery.
 | `recovery="auto"` or `"manual"` | Higher-level navigation/asset recovery on/off; manual does not turn off the underlying acquisition ladder |
 | `fresh`, `cache_mode`, `max_age` | Refresh, bypass or bound cached evidence; use the same cache semantics as search |
 | `response_format="detailed"` or `"concise"` | Prefer concise for agent reads (MCP default): omit duplicate PDF text blocks while retaining page summaries, warnings and continuation. REST defaults to detailed; request it explicitly for block text/coordinates. |
-| `document_mode="auto"`, `"native"`, `"layout"` | Native document extraction or optional layout inference when available |
+| `document_mode="auto"`, `"native"` | `auto` adds ruled PDF tables after the text; `native` returns the text alone |
 | `ocr_mode="auto"`, `"always"`, `"never"`, `ocr_language` | Explicit OCR policy and installed language choice; verify uncertain numbers against source pixels |
 | `page_start`, `page_end` | Bounded page windows; request another window for later pages |
 | `row_start`, `row_end`, `sheet`, `max_cell_chars` | Bounded spreadsheet/table windows and cell clipping controls |
@@ -237,8 +247,9 @@ not a request to fill every budget. See [limits](LIMITS.md).
   a `waymark_known_wall:…` failure means the site's browser challenge has not
   cleared on recent reads, so it was not tried again. Both are retried
   automatically later; use another source meanwhile. An attempt named
-  `api:stackexchange`, `api:pubmed`, `api:github`, `api:npm`, `api:crossref` or
-  `api:openalex` is an official keyless API used in place of the page. Paper
+  `api:<site>` (`api:github`, `api:bluesky`, `api:archive` and so on) is an
+  official keyless API used in place of the page; when it fails, the normal
+  read follows in the same call. Paper
   records from Crossref or OpenAlex are metadata and abstract only
   (`content_status: partial`); follow the DOI or open-access link for full text. A `direct` attempt with
   `no_response_in_3s; tls answered first` means plain HTTP was silent and TLS
@@ -248,9 +259,9 @@ not a request to fill every budget. See [limits](LIMITS.md).
   `fetch_relevance`, `tokens_estimated`, hashes and `read_plan`. `tokens_estimated`
   is a character-based approximation, not a tokenizer count. A long page may still include
   an error banner. Inspect the exact retained ranges rather than deleting a phrase.
-- Retain `document_id`/hash and use `read_document` with `offset`/`next_offset`,
-  focus and ranges. Use `inspect_document` for blocks, tables and citation positions.
-- `view_document_image` needs retained or reacquired matching source bytes. Forward
+- Retain `document_id`/hash and use `document` (`action="read"`) with `offset`/`next_offset`,
+  focus and ranges. Use `action="structure"` for blocks, tables and citation positions.
+- `document` with `action="image"` needs retained or reacquired matching source bytes. Forward
   its native image blocks to a vision-capable consumer. Changed source bytes need a
   new fetch; text-only clients cannot verify pixels by receiving a placeholder.
 - Research's facet ledger and term matches expose evidence/gaps. `partial_sources`
@@ -339,19 +350,19 @@ and connected server control which fields are supported. Framework `/docs` and
 | `POST /search` | `search` |
 | `POST /v2/search` | `search` with `diagnostics=true` |
 | `POST /fetch` | `fetch` |
-| `POST /extract-with-links` | `extract_with_links` |
+| `POST /extract-with-links` | `fetch` with `links=true` |
 | `POST /search-and-fetch` | `search_and_fetch` |
 | `POST /research` | `research` |
 | `POST /drive` | `drive` |
 | `POST /site/crawl` | `crawl_site` |
-| `POST /documents/read` | `read_document` |
-| `POST /documents/status` | `document_status` |
-| `POST /documents/structure` | `inspect_document` |
-| `POST /documents/image` | `view_document_image` |
-| `POST /jobs/fetch` | `start_fetch_job` |
-| `POST /jobs/read` | `read_fetch_job` |
-| `POST /jobs/cancel` | `cancel_fetch_job` |
-| `POST /jobs/resume` | `resume_fetch_job` |
+| `POST /documents/read` | `document` with `action="read"` |
+| `POST /documents/status` | `document` with `action="status"` |
+| `POST /documents/structure` | `document` with `action="structure"` |
+| `POST /documents/image` | `document` with `action="image"` |
+| `POST /jobs/fetch` | `fetch_job` with `action="start"` |
+| `POST /jobs/read` | `fetch_job` with `action="read"` |
+| `POST /jobs/cancel` | `fetch_job` with `action="cancel"` |
+| `POST /jobs/resume` | `fetch_job` with `action="resume"` |
 | `POST /v1/dpr/jobs` | [DPR](DPR.md) HTTP submission for large URL lists |
 | `POST /v1/dpr/jobs/read` | DPR progress and evidence pages |
 | `POST /v1/dpr/jobs/cancel` | DPR cooperative cancellation |
@@ -359,13 +370,13 @@ and connected server control which fields are supported. Framework `/docs` and
 | `POST /v1/dpr/jobs/retry` | DPR new job for failed items |
 | `POST /v1/dpr/resolve` | DPR query to one usable source |
 | `GET /corpus/search` | `corpus_search` |
-| `GET /corpus/stats` | `corpus_stats` |
-| `GET /ready` | `ready` |
-| `GET /v2/capabilities` | `capabilities` |
+| `GET /corpus/stats` | `server_info` with `section="corpus"` |
+| `GET /ready` | `server_info` with `section="ready"` |
+| `GET /v2/capabilities` | `server_info` (default `section="capabilities"`) |
 | `GET /skill` | MCP resource `dethrottled://skill`: the skill this build ships (sha256 in `X-Dethrottled-Skill-Sha256` and `skill_sha256`) |
 | `GET /v2/changelog` | MCP resource `dethrottled://changelog`: what changed in each release, `since` a version, with `breaking` per change |
-| `GET /v2/status` | `status` |
-| `GET /stats` | `stats` |
+| `GET /v2/status` | `server_info` with `section="status"` |
+| `GET /stats` | `server_info` with `section="stats"` |
 | `GET /health` | HTTP identity/liveness; MCP initialization and local adapter health expose separate identity |
 
 ## Retry and failure discipline

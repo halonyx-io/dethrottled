@@ -10,7 +10,7 @@ missing optional dependency is not a failure.
 """
 import pytest
 
-pymupdf = pytest.importorskip("pymupdf")
+pymupdf = pytest.importorskip("tests.pdfkit")
 
 from dethrottled import ocr  # noqa: E402
 
@@ -36,20 +36,18 @@ def scanned_pdf(text=SAMPLE, pages=1):
     the raster into a fresh one. That second step is what removes the text
     layer, and without it this would test nothing.
     """
+    from dethrottled import pdf
+
     typed = pymupdf.open()
     for _ in range(pages):
         page = typed.new_page()
-        page.insert_textbox(pymupdf.Rect(40, 40, 550, 750), text,
-                            fontsize=15, fontname="helv")
+        page.insert_textbox((40, 40, 550, 750), text, fontsize=15)
+    typed_bytes = typed.tobytes()
     scanned = pymupdf.open()
-    for page in typed:
-        pixmap = page.get_pixmap(dpi=160)
-        fresh = scanned.new_page(width=page.rect.width, height=page.rect.height)
-        fresh.insert_image(fresh.rect, pixmap=pixmap)
-    data = scanned.tobytes()
-    typed.close()
-    scanned.close()
-    return data
+    for number in range(1, pages + 1):
+        fresh = scanned.new_page()
+        fresh.insert_image(fresh.rect, stream=pdf.render_png(typed_bytes, number, 160))
+    return scanned.tobytes()
 
 
 # ── the fixture itself must be honest ────────────────────────────────────────
@@ -57,9 +55,7 @@ def scanned_pdf(text=SAMPLE, pages=1):
 def test_the_scanned_pdf_really_has_no_text_layer():
     """If this fails, every other test in the file is measuring the wrong
     thing -- they would be reading a text layer and calling it OCR."""
-    doc = pymupdf.open(stream=scanned_pdf(), filetype="pdf")
-    assert doc[0].get_text().strip() == ""
-    doc.close()
+    assert pymupdf.page_texts(scanned_pdf())[0].strip() == ""
 
 
 # ── the real thing ───────────────────────────────────────────────────────────
@@ -185,3 +181,46 @@ def test_markers_have_no_duplicates():
     assert len(ocr.FRENCH_MARKERS) == len(set(ocr.FRENCH_MARKERS))
     assert not (ocr.FRENCH_MARKERS & ocr.ENGLISH_MARKERS), \
         "a marker in both sets discriminates nothing"
+
+
+# ── one Tesseract read per English image ─────────────────────────────────────
+TSV_HEADER = ("level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\t"
+              "width\theight\tconf\ttext")
+
+
+def tsv_of(lines):
+    rows = [TSV_HEADER]
+    for line_number, line in enumerate(lines, 1):
+        for word_number, word in enumerate(line.split(), 1):
+            rows.append(f"5\t1\t1\t1\t{line_number}\t{word_number}\t0\t0\t9\t9\t95.5\t{word}")
+    return "\n".join(rows) + "\n"
+
+
+def test_tsv_text_keeps_lines():
+    assert ocr.tsv_text(tsv_of(["Quarterly revenue rose", "by twelve percent"])) == (
+        "Quarterly revenue rose\nby twelve percent")
+
+
+def test_an_english_image_is_read_once_and_the_probe_reused(monkeypatch):
+    import io
+
+    from PIL import Image
+
+    from dethrottled import formats
+    english = ["The board approved the budget for the coming year and the plan",
+               "for every region was reviewed against the measured results today"]
+    calls = []
+
+    def fake_run(args, png):
+        calls.append(args)
+        return tsv_of(english)
+    monkeypatch.setattr(ocr, "_run", fake_run)
+    monkeypatch.setattr(ocr, "installed", lambda: ["eng", "fra"])
+    monkeypatch.setattr(formats.subprocess, "run",
+                        lambda *a, **k: pytest.fail("the image was read a second time"))
+    buffer = io.BytesIO()
+    Image.new("RGB", (300, 120), "white").save(buffer, "PNG")
+    text, meta = formats.image_text(buffer.getvalue(), 10000)
+    assert calls == [["-l", "eng", "tsv"]]
+    assert text == "\n".join(english)
+    assert meta["pages"][0]["language"] == "eng" and meta["ocr_word_confidence"] == 95.5

@@ -7,7 +7,7 @@ will succeed. Inspect actual coverage, partial flags and continuation handles.
 
 | Operation | Default | Supported ceiling |
 |---|---|---|
-| Search choices | HTTP/MCP 15 | Web chain (DDG Lite, Yahoo, Bing, browser, Google) 10; each supplement 3, one after every three primary rows; supplements 6 total; complete menu 15. Supplements are waited for at most 1 s (Mwmbl 2.5 s) except on `thorough` |
+| Search choices | HTTP/MCP 15 | Web chain (DDG Lite, Yahoo, Bing, the browser, DuckDuckGo's and Brave's onions over Tor, Google last) 10; each supplement 3, one after every three primary rows; supplements 6 total; complete menu 15. Supplements are waited for at most 1 s (Mwmbl 2.5 s) except on `thorough` |
 | Local corpus search | HTTP 10; MCP 5 | 10 matches |
 | Research sources | 10 | 20 readable sources; 24 unique candidates across facets; at most four replacement primary URLs |
 | Research additional facets | Automatic primary-source probe | 10 additional queries, plus the question |
@@ -31,7 +31,7 @@ backend timeout; individual page and browser-operation budgets remain bounded.
 Start with a focused question and assess the returned evidence. If discovery is
 narrow, refine the question, select a fitting specialist profile or follow an
 observed site frontier. Additional facets share the same research candidate budget;
-they do not create another ten-choice menu each. If a known document is truncated, use `read_document` with
+they do not create another ten-choice menu each. If a known document is truncated, use `document` (`action="read"`) with
 `document_id`, `offset`, page or row controls. Use larger `max_chars` when the
 agent needs to examine more context together; an extraction may still be partial
 because of parser, file, page, model or publisher limits.

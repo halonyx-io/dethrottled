@@ -1,6 +1,6 @@
 # Operations
 
-Use the package-managed stack or build all enabled services from one checkout.
+Use the package-managed stack or run all enabled services from one checkout.
 Preserve mutable state during updates. Runtime version, image source and agent contract are separate checks;
 healthy processes alone do not establish useful web access.
 
@@ -15,18 +15,23 @@ dethrottled stack status
 ```
 
 Repeat the original `--project`, `--port` and `--profile` options when using a
-custom installation. `stack up` explicitly rebuilds/recreates the managed
-services using the installed package's matching context; upgrading the package
-alone does not change running services. `stack down` preserves volumes. Use
+custom installation. `stack up` downloads the installed release's prebuilt
+images, builds any it cannot download from the package's matching context, and
+recreates the managed services; `stack up --build` builds every image instead.
+Upgrading the package alone does not change running services. `stack down` preserves volumes. Use
 [the Python guide](PYTHON.md) for profiles, isolation and state locations.
 
 ## Build and verify
 
-For a Git checkout:
+For a Git checkout, get the images without starting anything (`create`
+downloads the release's images and builds any it cannot download; add
+`--build` to build them all from the checkout), check the API image offline,
+and start:
 
 ```sh
-docker compose build dethrottled dnb
-docker run --rm --network none dethrottled:local python /app/verify_image.py
+docker compose create
+api=$(docker compose config --images | grep dethrottled-api)
+docker run --rm --network none --entrypoint python "$api" /app/verify_image.py
 docker compose up -d
 docker compose ps
 curl -fsS http://127.0.0.1:8787/health
@@ -37,8 +42,9 @@ curl -fsS http://127.0.0.1:8787/v2/capabilities
 The Docker image installs the tested Linux/Python 3.12 package versions from
 `requirements/docker-py312.txt`; source installs retain their compatibility ranges.
 Dependency/model layers precede application source so code-only rebuilds reuse them.
-Changing the pins requires the release gates on both native architectures. All six Python Dockerfiles also pin the same multi-architecture base-image
-digest. This freezes the base image and declared Python package versions, not
+Changing the pins requires the release gates on both native architectures. All five Python Dockerfiles (API, browser, format, media and adapters) also pin
+the same multi-architecture base-image digest, and the Tor image pins its Alpine
+base by digest. This freezes the base image and declared Python package versions, not
 every later apt download, browser asset or build byte. Refresh base digests
 and dependency locks deliberately, then rerun native release gates.
 
@@ -55,8 +61,8 @@ host devices exist and supplies numeric groups. Verify `workers.browser.graphics
 in `/v2/status`; mapped devices alone do not establish hardware rendering. See
 the [read planner and GPU setup](READ-PLANNER.md).
 
-Speech/layout profiles live in the base file and connect automatically. Use
-`docker compose --profile full up -d --build` for both, as described in
+The speech profile lives in the base file and connects automatically. Use
+`docker compose --profile media up -d`, as described in
 [configuration](CONFIGURATION.md). Public adapters
 are a separate profile or host-managed deployment.
 
@@ -91,6 +97,34 @@ Configure the existing PyPI project's GitHub publisher with owner `halonyx-io`,
 repository `dethrottled`, workflow `release.yml` and environment `pypi`. A publisher
 for an old repository does not authorize this repository. Remove obsolete
 publishers after verifying the new one. TestPyPI requires its own publisher.
+
+After PyPI, the same workflow publishes the six images (`api`, `dnb`, `tor`,
+`formats`, `media`, `adapters`) as `ghcr.io/halonyx-io/dethrottled-<image>:<version>`.
+Each is built natively on an AMD64 and an ARM64 runner, pushed by digest, and
+joined under the version tag with a signed build-provenance attestation. The
+browser image (`dnb`) is published for ARM64 only: on AMD64 it contains Google
+Chrome, which is not ours to redistribute (THIRD-PARTY-NOTICES.md), so AMD64
+hosts build it themselves. Only the
+exact version is tagged (no `latest`), and the job fails rather than replace a
+version that is already published. CI builds all six on both architectures for
+every pull request, so a release cannot be the first build. New packages on
+GHCR start private: after the first release that publishes an image, set each
+package's visibility to public in the organization's package settings, once.
+Verify each image after the release:
+
+```sh
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+for image in api dnb tor formats media adapters; do
+  docker buildx imagetools inspect "ghcr.io/halonyx-io/dethrottled-$image:$version"
+  gh attestation verify "oci://ghcr.io/halonyx-io/dethrottled-$image:$version" --owner halonyx-io
+done
+```
+
+Each image must list `linux/amd64` and `linux/arm64` (`dnb`: `linux/arm64`
+only), and each attestation must verify. Then
+start a fresh managed stack from the published wheel in an empty directory and
+confirm that `stack up` downloads every image and builds none (on AMD64,
+all but `dnb`).
 
 Verify the release workflow and PyPI version/download hashes after upload; a
 GitHub release alone does not prove PyPI publication. Attach the tested wheel,
@@ -141,7 +175,7 @@ its private key as `dnb/issuer.pem` in the API data volume before the first star
 The API publishes the matching public key in `dnb-trust`. Keep the previous
 deployment configuration and image IDs until the new stack passes smoke checks.
 
-Layout and speech workers use Compose networking. Operators using a host wake
+The speech and format workers use Compose networking. Operators using a host wake
 proxy can retain their host-specific worker URL overrides.
 
 For 1.8.2, rebuild the API and DNB with the existing Compose project and enabled
@@ -229,6 +263,30 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.12.0, update the API, DNB, format, media and adapter images (Tor's
+contents are unchanged). With the default image names `docker compose up -d`
+downloads them from GHCR, except DNB on AMD64, which it builds (the image holds
+Google Chrome, so it is not published for AMD64); a deployment that builds its own under local names
+(`DETHROTTLED_IMAGE_REGISTRY=` in `.env`) rebuilds them with `docker compose
+build`. A managed stack (`dethrottled stack up`) downloads them and removes the
+images it built before 1.12.0. The docling layout worker is
+gone: stop and remove its container (`docker compose --profile layout down`
+before updating the checkout, whose new Compose file no longer knows that
+profile, or `docker rm -f <project>-docling-worker-1` after), drop
+`layout` from `COMPOSE_PROFILES`, remove `DETHROTTLED_LAYOUT_WORKER_URL`,
+`DETHROTTLED_LAYOUT_PAGE_BUDGET` and `DETHROTTLED_LAYOUT_WARM_SECONDS` from
+`.env`, and delete the `layout-models` volume once you no longer want it
+(`docker volume rm <project>_layout-models`); keep the other volumes. PDFs
+cached by the old reader are read again on their next request. MCP clients see
+ten tools instead of 21: `document`, `fetch_job` and `server_info` replace fourteen
+of the old ones, and `fetch` takes `links: true`. A client or agent prompt that
+calls an old name breaks until it is updated; set `MCP_TOOL_PROFILE=legacy` on the
+adapters service (or `dethrottled mcp --tools legacy`) to keep the 1.11 names
+until 1.13. Refresh copies of the skill (`GET /skill`). REST routes are
+unchanged, but `workflow.next_actions` entries now carry the 1.12 tool name and a
+separate `action`; a REST client that posts `arguments` to `endpoint` is
+unaffected.
 
 For 1.11.4, rebuild the API and adapter images; keep all volumes. The local Ettin
 reranker is now off by default: a deployment that sets `DETHROTTLED_RERANK=1`
@@ -488,7 +546,7 @@ interrupted after an API process restart and can be [resumed by the caller](DPR.
 | dnb-trust | Public DNB issuer key |
 | browser-state | Checkpoints for the optional legacy browser |
 | adblock-state | Last-good HaGeZi list, attribution, validators and worker observations |
-| media-models, layout-models | Optional downloaded model assets |
+| media-models | The optional speech model |
 | adapter-state / host admission path | Public shared request admission |
 | Registry bind / protected host path | Public bearer hashes and scopes |
 

@@ -41,8 +41,8 @@ async def main(args):
                 init.get("instructions", "").encode()).hexdigest()
             listing = await record("tools/list", client.list_tools())
             names = {t["name"] for t in listing["tools"]}
-            assert {"fetch", "inspect_document", "crawl_site", "resume_fetch_job"} <= names
-            capabilities = await record("capabilities", client.call_tool("capabilities", {}))
+            assert {"fetch", "document", "crawl_site", "fetch_job"} <= names
+            capabilities = await record("capabilities", client.call_tool("server_info", {}))
             caps = capabilities.get("structuredContent") or json.loads(
                 capabilities["content"][0]["text"])
             assert caps["client_contract"]["workflow_sha256"] == output["instructions_sha256"]
@@ -57,10 +57,10 @@ async def main(args):
                 data = data["result"]
             row = data[0] if isinstance(data, list) else data
             assert row.get("quality") == "ok" and row.get("document_id"), row
-            await record("inspect_document", client.call_tool("inspect_document", {
-                "document_id": row["document_id"], "limit": 3}))
-            await record("read_document", client.call_tool("read_document", {
-                "document_id": row["document_id"], "max_chars": 2000}))
+            await record("document structure", client.call_tool("document", {
+                "action": "structure", "document_id": row["document_id"], "limit": 3}))
+            await record("document read", client.call_tool("document", {
+                "action": "read", "document_id": row["document_id"], "max_chars": 2000}))
     output["completed"] = True
     args.output.write_text(json.dumps(output, indent=2, ensure_ascii=False))
     print("SDK workflow complete; recorded", len(output["events"]), "events")

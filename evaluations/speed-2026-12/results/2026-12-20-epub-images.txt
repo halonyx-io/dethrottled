@@ -1,0 +1,34 @@
+EPUB images, 20 Dec 2026. Project Gutenberg's EPUB 3 editions with images:
+Alice's Adventures in Wonderland (ebook 11: one image, the cover), Einstein's
+Relativity (30155: 61 images, cover, diagrams and equations) and Euclid's
+Elements (21076: 639 images, cover, geometry figures, inline glyphs and
+equations with alt text). formats.read_blob(kind="epub", limit 2,000,000)
+in the 1.12.0 API image with real Tesseract, one machine (8 cores, 16 threads).
+
+"before" is 1.12.0's stdlib EPUB reader with the generic embedded-image loop
+(every image in zip order, at most eight, appended after the book); "after"
+is the reading-order flow in documents._from_epub.
+
+book       before                                     after
+Alice      1689 ms  143,835 ch  cover OCR'd           356 ms  143,740 ch  cover skipped
+Einstein   2555 ms  180,593 ch  partial (8 of 61)    2347 ms  180,383 ch  complete, 61 considered
+Euclid     5215 ms  469,130 ch  partial (8 of 639)  11928 ms  469,330 ch  complete, 18 equations from alt text
+
+What the OCR found. Before: the three covers (title and author, already in the
+book), "MM! —_— Vv", "BIG. 2." (Fig. 2) and "(beginning of rod) = Q -". After:
+Einstein keeps two images' text (a labelled train diagram and "(beginning of
+rod) = Q - / (end of rod) = 1"); Euclid keeps no OCR (its figures are
+diagrams), but its equations arrive from their alt text, e.g.
+"[Image: vol. of cone = πr2h-. 3]", which the old reader never read.
+
+Steps measured on the way (Einstein, Euclid):
+  every image in reading order, one at a time       12006 ms, 21471 ms (Euclid partial: 498 unread at 20 s)
+  four Tesseract processes at once                   3634 ms, 17859 ms (both complete)
+  max(2, min(8, cpus/2)) processes, 1 thread each    2347 ms, 11928 ms (both complete; kept)
+
+A pixel test (background share, blank rows, ink bands) was tried first as a
+"does this image hold text" check, and rejected: on these books it could not
+tell a text figure (Einstein's mass/acceleration panel, 2 ink bands) from a
+diagram or an equation (1 to 5 bands), so the decision is made from the OCR
+result instead (three or more real words, confidence 60 or more, at least a
+fifth of them new to the book).

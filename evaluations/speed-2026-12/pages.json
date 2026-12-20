@@ -1,0 +1,358 @@
+{
+ "version": 1,
+ "note": "Fixed before any candidate was measured. facts are case-insensitive regexes that must appear in the returned text; expect=fail pages are judged on an honest failure (failure_kind) instead. Four entries were corrected after a vet run against live 1.11.4 and before any A/B run: httpbin's fact named the page's h1, which the extractor drops as a heading, and GitHub's named a phrase its current description no longer has, the RFC PDF had moved, and gnu.org timed out from this network.",
+ "pages": [
+  {
+   "id": "py-sqlite3",
+   "category": "docs",
+   "url": "https://docs.python.org/3/library/sqlite3.html",
+   "facts": [
+    "connect\\s*\\(\\s*database",
+    "isolation_level"
+   ]
+  },
+  {
+   "id": "py-asyncio",
+   "category": "long-docs",
+   "url": "https://docs.python.org/3/library/asyncio-task.html",
+   "facts": [
+    "TaskGroup",
+    "run_coroutine_threadsafe",
+    "all_tasks"
+   ]
+  },
+  {
+   "id": "sqlite-wal",
+   "category": "docs",
+   "url": "https://sqlite.org/wal.html",
+   "facts": [
+    "checkpoint",
+    "write-ahead log"
+   ]
+  },
+  {
+   "id": "mdn-418",
+   "category": "docs",
+   "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418",
+   "facts": [
+    "teapot"
+   ]
+  },
+  {
+   "id": "pg-select",
+   "category": "docs",
+   "url": "https://www.postgresql.org/docs/current/sql-select.html",
+   "facts": [
+    "DISTINCT ON",
+    "WITH RECURSIVE"
+   ]
+  },
+  {
+   "id": "rust-ownership",
+   "category": "docs",
+   "url": "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html",
+   "facts": [
+    "Each value in Rust has an owner",
+    "borrow"
+   ]
+  },
+  {
+   "id": "kernel-patches",
+   "category": "long-docs",
+   "url": "https://www.kernel.org/doc/html/latest/process/submitting-patches.html",
+   "facts": [
+    "Signed-off-by",
+    "Developer's Certificate of Origin"
+   ]
+  },
+  {
+   "id": "rfc9110",
+   "category": "long-docs",
+   "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+   "facts": [
+    "HTTP Semantics",
+    "Fielding"
+   ]
+  },
+  {
+   "id": "apache-license",
+   "category": "long-docs",
+   "url": "https://www.apache.org/licenses/LICENSE-2.0",
+   "facts": [
+    "Grant of Patent License",
+    "Redistribution"
+   ]
+  },
+  {
+   "id": "wiki-turing",
+   "category": "article",
+   "url": "https://en.wikipedia.org/wiki/Alan_Turing",
+   "facts": [
+    "23 June 1912",
+    "Bletchley Park"
+   ]
+  },
+  {
+   "id": "fowler-microservices",
+   "category": "article",
+   "url": "https://martinfowler.com/articles/microservices.html",
+   "facts": [
+    "smart endpoints and dumb pipes"
+   ]
+  },
+  {
+   "id": "pg-avg",
+   "category": "article",
+   "url": "https://www.paulgraham.com/avg.html",
+   "facts": [
+    "Blub"
+   ]
+  },
+  {
+   "id": "cf-quic",
+   "category": "article",
+   "url": "https://blog.cloudflare.com/the-road-to-quic/",
+   "facts": [
+    "QUIC",
+    "head-of-line blocking"
+   ]
+  },
+  {
+   "id": "httpbin-html",
+   "category": "static",
+   "url": "https://httpbin.org/html",
+   "facts": [
+    "Perth",
+    "blacksmith"
+   ]
+  },
+  {
+   "id": "quotes-js",
+   "category": "js-app",
+   "url": "https://quotes.toscrape.com/js/",
+   "facts": [
+    "The world as we have created it is a process of our thinking",
+    "Albert Einstein"
+   ]
+  },
+  {
+   "id": "react-learn",
+   "category": "js-app",
+   "url": "https://react.dev/learn",
+   "facts": [
+    "Creating and nesting components"
+   ]
+  },
+  {
+   "id": "vue-intro",
+   "category": "js-app",
+   "url": "https://vuejs.org/guide/introduction.html",
+   "facts": [
+    "progressive",
+    "Single-File Component"
+   ]
+  },
+  {
+   "id": "npm-express",
+   "category": "site-api",
+   "url": "https://www.npmjs.com/package/express",
+   "facts": [
+    "minimalist web framework"
+   ]
+  },
+  {
+   "id": "gh-requests",
+   "category": "site-api",
+   "url": "https://github.com/psf/requests",
+   "facts": [
+    "simple, yet elegant"
+   ]
+  },
+  {
+   "id": "so-yield",
+   "category": "site-api",
+   "url": "https://stackoverflow.com/questions/231767/what-does-the-yield-keyword-do-in-python",
+   "facts": [
+    "yield",
+    "generator"
+   ]
+  },
+  {
+   "id": "pdf-attention",
+   "category": "pdf",
+   "url": "https://arxiv.org/pdf/1706.03762v7",
+   "facts": [
+    "dominant sequence transduction models",
+    "Scaled Dot-Product Attention"
+   ]
+  },
+  {
+   "id": "pdf-bert",
+   "category": "pdf",
+   "url": "https://arxiv.org/pdf/1810.04805v2",
+   "facts": [
+    "Bidirectional Encoder Representations",
+    "GLUE"
+   ]
+  },
+  {
+   "id": "pdf-irs1040",
+   "category": "pdf",
+   "url": "https://www.irs.gov/pub/irs-pdf/f1040.pdf",
+   "facts": [
+    "Form 1040",
+    "Filing Status"
+   ]
+  },
+  {
+   "id": "pdf-rfc9110",
+   "category": "pdf",
+   "url": "https://www.rfc-editor.org/rfc/rfc9110.pdf",
+   "facts": [
+    "HTTP Semantics",
+    "Fielding"
+   ]
+  },
+  {
+   "id": "docx-calibre",
+   "category": "office",
+   "url": "https://calibre-ebook.com/downloads/demos/demo.docx",
+   "facts": [
+    "calibre"
+   ]
+  },
+  {
+   "id": "xlsx-financial",
+   "category": "office",
+   "url": "https://go.microsoft.com/fwlink/?LinkID=521962",
+   "facts": [
+    "Segment",
+    "Government"
+   ]
+  },
+  {
+   "id": "epub-frankenstein",
+   "category": "office",
+   "url": "https://www.gutenberg.org/ebooks/84.epub3.images",
+   "facts": [
+    "Frankenstein",
+    "Walton"
+   ]
+  },
+  {
+   "id": "csv-countries",
+   "category": "office",
+   "url": "https://raw.githubusercontent.com/datasets/country-codes/main/data/country-codes.csv",
+   "facts": [
+    "Afghanistan",
+    "Zimbabwe"
+   ]
+  },
+  {
+   "id": "feed-lwn",
+   "category": "feed",
+   "url": "https://lwn.net/headlines/rss",
+   "facts": [
+    "LWN"
+   ]
+  },
+  {
+   "id": "de-berlin",
+   "category": "non-english",
+   "url": "https://de.wikipedia.org/wiki/Berlin",
+   "facts": [
+    "Hauptstadt"
+   ]
+  },
+  {
+   "id": "fr-paris",
+   "category": "non-english",
+   "url": "https://fr.wikipedia.org/wiki/Paris",
+   "facts": [
+    "capitale"
+   ]
+  },
+  {
+   "id": "ja-tokyo",
+   "category": "non-english",
+   "url": "https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC%E9%83%BD",
+   "facts": [
+    "東京都"
+   ]
+  },
+  {
+   "id": "reddit-programming",
+   "category": "datacenter-blocked",
+   "url": "https://www.reddit.com/r/programming/",
+   "facts": [
+    "r/programming"
+   ]
+  },
+  {
+   "id": "g2-notion",
+   "category": "bot-challenge",
+   "url": "https://www.g2.com/products/notion/reviews",
+   "facts": [
+    "Notion",
+    "Reviews"
+   ]
+  },
+  {
+   "id": "crunchbase-openai",
+   "category": "bot-challenge",
+   "url": "https://www.crunchbase.com/organization/openai",
+   "facts": [
+    "OpenAI"
+   ]
+  },
+  {
+   "id": "linkedin-gates",
+   "category": "wall",
+   "url": "https://www.linkedin.com/in/williamhgates",
+   "facts": [
+    "Gates"
+   ]
+  },
+  {
+   "id": "gone-python",
+   "category": "gone",
+   "url": "https://docs.python.org/3/library/no-such-module-dethrottled.html",
+   "expect": "fail",
+   "failure_kind": [
+    "not_found"
+   ]
+  },
+  {
+   "id": "gone-dns",
+   "category": "gone",
+   "url": "https://zz-no-such-host-dethrottled.invalid/",
+   "expect": "fail",
+   "failure_kind": [
+    "unreachable",
+    "policy_blocked"
+   ]
+  }
+ ],
+ "queries": [
+  "sqlite wal checkpoint starvation",
+  "rust borrow checker two phase borrows",
+  "python 3.13 free threading build",
+  "postgres distinct on vs group by performance",
+  "http 418 teapot origin",
+  "linux kernel signed-off-by meaning",
+  "quic head of line blocking explained",
+  "alan turing bletchley park bombe",
+  "webassembly component model wit",
+  "zstd vs brotli compression ratio",
+  "kubernetes pod disruption budget",
+  "tls 1.3 0-rtt replay risk",
+  "duckdb parquet predicate pushdown",
+  "ipv6 privacy extensions linux",
+  "raft leader election timeout",
+  "git rebase autosquash fixup",
+  "nginx proxy_buffering streaming",
+  "systemd socket activation example",
+  "bloom filter false positive rate formula",
+  "lattice based cryptography ml-kem"
+ ]
+}

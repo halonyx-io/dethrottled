@@ -1,0 +1,10 @@
+rfc9110               1184k old=   376ms new=   268ms differ=[]
+wiki-turing           1366k old=   356ms new=   178ms differ=[]
+de-berlin             1675k old=   580ms new=   278ms differ=[]
+fr-paris              3173k old=  1252ms new=   618ms differ=[]
+ja-tokyo              1120k old=   373ms new=   377ms differ=[]
+linear                1801k old=   167ms new=   104ms differ=[]
+yt                    1471k old=    44ms new=    45ms differ=[]
+pages 40 with any difference 0 total old=4621ms new=3332ms
+
+[exited with code 0]

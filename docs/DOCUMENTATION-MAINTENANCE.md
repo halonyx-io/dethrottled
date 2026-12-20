@@ -34,7 +34,7 @@ report explicitly before adding it to Git or a packaged deployment context.
 | MCP tool/argument/result/image handling | `src/dethrottled/mcp_adapter.py`, `mcp_stdio.py`, SDK lock, adapter verifier | MCP reference, public access, client playbook, workflow and client integration |
 | Agent workflow or automatic recovery | `workflow.py`, read planner, fetch, browser recovery | Agent guide/playbook, read planner, pipeline, drive, reading/evidence and capability descriptions |
 | Search providers, profiles, caps or ranking | search/discovery/rank, workflow limits, SearXNG settings | API, limits, agent playbook, pipeline, configuration, README claims and ranking evidence |
-| File readers, OCR, tables, retained documents | document parsers, evidence, OCR, format/layout/media workers | Reading/evidence, features, API/MCP references, worker setup and format limitations |
+| File readers, OCR, tables, retained documents | document parsers, evidence, OCR, format/media workers | Reading/evidence, features, API/MCP references, worker setup and format limitations |
 | Browser actions, sessions, downloads or checkpoints | browser service/recovery, Drive models, adapter policy | Drive, client playbook, agent integration, public access and browser examples |
 | Authentication, scope, admission, namespaces or proxy | shared access, public adapters, agents overlay, dependency lock | Public access, operations, limits, client transport examples and deployment probes |
 | Configuration, defaults or worker dependencies | Compose/overlays, Dockerfiles, env examples, stack CLI, locks | Configuration, Python/quick start, requirements, profiles graphic and operations |

@@ -16,6 +16,7 @@ CURRENT = {
     "README.md",
     "AGENTS.md",
     "SKILL-dethrottled.md",
+    "docs/COMPARISON.md",
     "THIRD-PARTY-NOTICES.md",
     "SECURITY.md",
     "ROADMAP.md",
@@ -63,6 +64,7 @@ HISTORICAL = {
     "docs/ONE-ZERO.md",
     "docs/RECOVERY-GAPS.md",
     "docs/REVIEWED-BOT-FINDINGS.md",
+    "evaluations/benchmarks-2026-12/CAPABILITIES.md",
     "evaluations/module-refactor/README.md",
     "evaluations/retrieval-reliability/REPORT.md",
 }
@@ -135,7 +137,6 @@ def lifecycle(path):
             "workers/",
             "format-worker/",
             "media-worker/",
-            "docling-worker/",
             "scripts/",
         )
     ):
@@ -163,7 +164,6 @@ def selected(path):
                     "workers/",
                     "format-worker/",
                     "media-worker/",
-                    "docling-worker/",
                     "scripts/",
                 )
             )

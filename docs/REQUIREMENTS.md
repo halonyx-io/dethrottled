@@ -6,8 +6,8 @@ supply Docker workers, the browser, Tesseract or legacy system converters.
 
 | Route | Prerequisites | Capabilities |
 |---|---|---|
-| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Four default services, matching sources bundled in the distribution |
-| GitHub clone then `docker compose up -d --build` | Git, Linux Docker Engine and Compose | Same four default services; checkout supplies deployment sources |
+| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Five default services from the release's prebuilt images (four with the Light setup, which leaves out Tor); sources bundled in the distribution build any image that cannot be downloaded, and on AMD64 always build the browser image |
+| GitHub clone then `docker compose up -d` | Git, Linux Docker Engine and Compose | The same five default services from the prebuilt images; `--build` builds them from the checkout |
 | Standalone `dethrottled` or direct library calls | Python 3.10+; optional libraries/system tools/workers as needed | Available features depend on what is installed and configured |
 
 Docker Desktop must use Linux containers. Native Linux AMD64/ARM64 stacks were
@@ -16,8 +16,8 @@ evaluation. A GPU is optional. Default measurements use software rendering on
 both devices. [GPU setup](READ-PLANNER.md) and dated GPU evidence remain separate.
 
 Package installation starts no services and downloads no model weights. Explicit
-startup downloads/builds images and acquires corpus weights during the API image
-build. First use of speech/layout downloads their models into separate volumes.
+startup downloads the release's prebuilt images (the API image includes the corpus
+weights) and builds any it cannot download. First use of speech downloads its model into a separate volume.
 Network access and free disk space are required for these steps. The CLI checks
 Docker, Compose, platform and the requested port, reports host CPU/RAM, and never
 installs system packages, elevates privileges or changes firewall settings.
@@ -53,8 +53,8 @@ search, rendering and browser interaction: Google Chrome on amd64, Chromium on
 arm64. It runs two headed instances of it: the drive browser, and a
 render browser with default graphics that starts on demand and closes when idle.
 Rendered pages are extracted by the API; the worker carries no extraction
-library. The 1.9.0 worker image is 1.87 GB logical (amd64, Chrome; 1.8.11's
-Chromium-and-Crawl4AI image was 2.23 GB). Compose limits it to 4 GB of memory,
+library. The 1.12.0 worker image is 1.89 GB logical (amd64, Chrome). Compose
+limits it to 4 GB of memory,
 4 CPUs and 2,048 tasks (threads count: a full benchmark load peaked at 1,124)
 and grants `NET_ADMIN` for its egress firewall at start.
 
@@ -66,10 +66,9 @@ and grants `NET_ADMIN` for its egress firewall at start.
 
 | Profile | Adds | Resource policy |
 |---|---|---|
-| Default | API, DNB, SearXNG, format worker | DNB capped at 4 GiB and four CPUs; format worker capped at 2 GiB |
+| Default | API, DNB, SearXNG, format worker, Tor | DNB capped at 4 GiB and four CPUs; format worker 2 GiB; Tor 256 MiB and one CPU |
 | `media` | CPU speech recognition | Faster-Whisper `small`, int8; 3 GiB container cap; persistent model cache |
-| `layout` | PDF layout, OCR/table inference | Docling/CPU PyTorch; 8 GiB container cap, four CPUs; persistent model cache |
-| `full` | Both optional inference workers | Combined workload and model/cache costs; not required for default readers |
+| `full` | The same as `media` since 1.12.0 (the docling layout worker was removed) | As `media` |
 
 Container caps are safety ceilings, not memory reservations or proven minima.
 More concurrent pages, large workbooks, longer audio and corpus indexing can cost
@@ -78,7 +77,7 @@ apply. Read [configuration](CONFIGURATION.md) before increasing them.
 
 Selecting a different profile adds/updates its services; it does not remove
 previously started optional services. To return to a precise smaller selection,
-run `stack down`, then `stack up --profile default` (or `media`/`layout`). Data
+run `stack down`, then `stack up --profile default` (or `media`). Data
 and model volumes remain available across that cycle.
 
 [Benchmark results](BENCHMARKS.md) · [Python installation](PYTHON.md) · [Operations](OPERATIONS.md)
@@ -108,9 +107,9 @@ additional costs for the recorded snapshot, not new universal machine minimums.
 
 ## Comparing deployment memory
 
-Record the exact service set when comparing memory. A full eight-container
-installation (including optional layout/media and a separately deployed PDF
-worker) is not the five-service default stack. Report the memory metric, model
+Record the exact service set when comparing memory. A full installation
+(including the optional media worker and a separately deployed HTML-to-PDF
+worker) is not the default stack. Report the memory metric, model
 initialization, warmed browser/cache state and background load. Idle observations
 after one workload are not universal RAM requirements or proof of a memory leak;
 container limits are not reservations. Comparisons with other engines require

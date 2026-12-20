@@ -90,7 +90,7 @@ def test_failed_recovery_retains_original_evidence_and_warns_agents(tiers):
     workflow = guidance(row)
     assert workflow["state"] == "needs_inspection"
     assert workflow["answer_verified"] is False
-    assert any(a["tool"] == "read_document" and a["arguments"]["offset"] == 0
+    assert any(a.get("action") == {"action": "read"} and a["arguments"]["offset"] == 0
                for a in workflow["next_actions"])
 
 
@@ -212,6 +212,43 @@ def test_ordinary_article_with_a_sign_in_link_is_not_a_gate():
     assert gate_kind("How to sign in to your account",
                      ARTICLE + " Follow the sign-in link to continue.") == ""
     assert gate_kind("Region allocation report", ARTICLE + " Subscribe for updates.") == ""
+
+
+def test_a_read_redirected_to_a_login_form_is_a_login_gate():
+    from dethrottled.content import annotate_content, gate_kind
+
+    # LinkedIn's feed, read without a session (benchmark, 20 Dec 2026).
+    row = {"title": "LinkedIn Login, Sign in | LinkedIn",
+           "url": "https://www.linkedin.com/uas/login?session_redirect=https%3A%2F%2Fwww.linkedin.com%2Ffeed%2F",
+           "text": "Sign in New to LinkedIn? Join now Email or phone Password", "warnings": []}
+    annotate_content(row)
+    assert row["content_assessment"]["gate"] == "login"
+    assert row["quality"] == "thin"
+    for url in ("https://www.instagram.com/accounts/login/?next=%2Fnasa%2F",
+                "https://example.org/login?return_to=/reports/7",
+                "https://example.org/users/sign_in?redirect=/x"):
+        assert gate_kind("", ARTICLE, url=url) == "login", url
+
+
+def test_login_pages_asked_for_directly_and_login_articles_are_not_gates():
+    from dethrottled.content import gate_kind
+
+    # Asked for the login page itself: no return-to address.
+    assert gate_kind("", ARTICLE, url="https://example.org/login") == ""
+    # An article whose path merely contains the word.
+    assert gate_kind("", ARTICLE, url="https://example.org/blog/why-login-forms-fail?next=2") == ""
+    assert gate_kind("", ARTICLE, url="https://example.org/docs/login-flow?from=nav") == ""
+
+
+def test_subscribe_to_unlock_is_a_paywall():
+    from dethrottled.content import gate_kind
+
+    # The FT's barrier (benchmark, 20 Dec 2026): a headline, then the offer.
+    text = ("Federal Reserve raises rates and signals further increases in 2027 "
+            "Subscribe to unlock this article Try unlimited access Only $1 for 4 weeks")
+    assert gate_kind("", "Sign In Subscribe " + text) == "paywall"
+    # A newsletter box under a real article is not one.
+    assert gate_kind("", ARTICLE + " Subscribe to our newsletter for weekly updates.") == ""
 
 
 def test_structured_documents_are_not_classified_as_web_gates():

@@ -43,6 +43,7 @@ process. When unset, the legacy embedding-thread setting still applies.
 import os
 import re
 import subprocess
+from contextvars import ContextVar
 
 DPI = int(os.environ.get("DETHROTTLED_OCR_DPI", "150"))
 PAGE_CAP = int(os.environ.get("DETHROTTLED_OCR_PAGE_CAP", "8"))
@@ -50,6 +51,10 @@ _THREAD_LIMIT = int(os.getenv("DETHROTTLED_OCR_THREADS")
                     or os.getenv("DETHROTTLED_EMBED_THREADS") or 0)
 THREADS = _THREAD_LIMIT if _THREAD_LIMIT > 0 else (os.cpu_count() or 1)
 PAGE_TIMEOUT = int(os.environ.get("DETHROTTLED_OCR_PAGE_TIMEOUT", "30"))
+# Set by callers that run several small OCR jobs at once (EPUB images): one
+# thread per Tesseract process there, since startup dominates a small image
+# and N processes of THREADS threads each would oversubscribe the CPU.
+THREAD_OVERRIDE: ContextVar[int] = ContextVar("ocr_thread_override", default=0)
 
 # Language data installed without root. Tesseract reads TESSDATA_PREFIX, and a
 # user directory keeps this off the system packages.
@@ -95,7 +100,7 @@ def _environment() -> dict:
     then failed every page trying to load it.
     """
     environment = dict(os.environ)
-    environment["OMP_THREAD_LIMIT"] = str(THREADS)
+    environment["OMP_THREAD_LIMIT"] = str(THREAD_OVERRIDE.get() or THREADS)
     if os.path.isdir(TESSDATA):
         environment["TESSDATA_PREFIX"] = TESSDATA
     return environment
@@ -173,7 +178,17 @@ def _looks_french(text: str) -> bool:
     return hits / len(words) > 0.06
 
 
-def _choose(png: bytes, options: list) -> tuple:
+def tsv_text(raw: str) -> str:
+    """Plain text from Tesseract's TSV output, one line per OCR line."""
+    lines = {}
+    for row in raw.splitlines()[1:]:
+        cells = row.split("\t")
+        if len(cells) >= 12 and cells[11].strip():
+            lines.setdefault(tuple(cells[2:5]), []).append(cells[11].strip())
+    return "\n".join(" ".join(words) for words in lines.values())
+
+
+def _choose(png: bytes, options: list, *, tsv: bool = False) -> tuple:
     """(language, page_one_text). Detects once, and reuses the probe when it can.
 
     Ordered so the common case is free. Running OSD first cost a flat 2.5-3s a
@@ -184,6 +199,10 @@ def _choose(png: bytes, options: list) -> tuple:
 
     OSD is then only consulted when the probe comes back with almost no Latin
     words, which is what a non-Latin page looks like through English data.
+
+    With `tsv`, the probe is run in Tesseract's TSV form and returned raw, so a
+    caller that needs word confidences (formats.image_text) reuses it too
+    rather than reading the same image a second time.
     """
     if len(options) == 1:
         return options[0], None
@@ -195,7 +214,11 @@ def _choose(png: bytes, options: list) -> tuple:
             return "ara", None
         return (latin or options)[0], None
 
-    probe = _run(["-l", "eng", "--dpi", str(DPI)], png)
+    # The TSV probe is run exactly as formats.image_text runs its own read (no
+    # --dpi: an image file carries or implies its own), so reusing it cannot
+    # change the text. With --dpi 300 an EPUB cover lost two of five lines.
+    raw = _run(["-l", "eng", "tsv"] if tsv else ["-l", "eng", "--dpi", str(DPI)], png)
+    probe = tsv_text(raw) if tsv else raw
 
     # A probe that did not read real Latin prose means this is not a Latin
     # page. Only then is OSD worth its cost -- and this is a correctness
@@ -211,7 +234,7 @@ def _choose(png: bytes, options: list) -> tuple:
 
     if "fra" in latin and _looks_french(probe):
         return "fra", None                            # worth re-reading page 1
-    return "eng", probe                               # keep what we already have
+    return "eng", raw                                 # keep what we already have
 
 
 def ocr_pdf(data: bytes, limit: int) -> tuple:
@@ -222,27 +245,26 @@ def ocr_pdf(data: bytes, limit: int) -> tuple:
     pages are what any cap keeps anyway.
     """
     try:
-        import pymupdf
+        from . import pdf
     except ImportError:                               # pragma: no cover
-        return "", "ocr_unavailable:pymupdf"
+        return "", "ocr_unavailable:pypdfium2"
 
     options = installed()
     lang, reuse = None, None
     parts, total = [], 0
     try:
-        with pymupdf.open(stream=data, filetype="pdf") as doc:
-            for number, page in enumerate(doc):
-                if number >= PAGE_CAP or total >= limit:
-                    break
-                png = page.get_pixmap(dpi=DPI).tobytes("png")
-                if lang is None:
-                    lang, reuse = _choose(png, options)
-                text = reuse if reuse is not None else _run(
-                    ["-l", lang, "--dpi", str(DPI)], png)
-                reuse = None
-                if text.strip():
-                    parts.append(text)
-                    total += len(text)
+        for number in range(1, pdf.page_count(data) + 1):
+            if number > PAGE_CAP or total >= limit:
+                break
+            png = pdf.render_png(data, number, DPI)
+            if lang is None:
+                lang, reuse = _choose(png, options)
+            text = reuse if reuse is not None else _run(
+                ["-l", lang, "--dpi", str(DPI)], png)
+            reuse = None
+            if text.strip():
+                parts.append(text)
+                total += len(text)
     except Exception as exc:
         return "", "ocr_failed:%s" % type(exc).__name__
 

@@ -26,7 +26,6 @@ def request(method, url, **kwargs):
             "SEARXNG",
             "RENDER",
             "FORMAT_WORKER",
-            "LAYOUT_WORKER",
             "MEDIA_WORKER",
         ):
             configured = os.getenv("DETHROTTLED_" + variable + "_URL", "")

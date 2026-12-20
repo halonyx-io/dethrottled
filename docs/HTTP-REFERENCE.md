@@ -116,7 +116,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `max_cell_chars` | integer or null | factory/default; see runtime schema | minimum=1.0; maximum=1000000.0 |
 | `page_start` | integer | 1 | minimum=1.0; maximum=100000.0 |
 | `page_end` | integer or null | factory/default; see runtime schema | minimum=1.0; maximum=100000.0 |
-| `document_mode` | "auto", "native", "layout" | "auto" |  |
+| `document_mode` | "auto", "native" | "auto" |  |
 | `ocr_mode` | "auto", "always", "never" | "auto" |  |
 | `ocr_language` | string | "" | maxLength=100; pattern=^[a-z_]*(?:\+[a-z_]+)*$ |
 | `offset` | integer | 0 | minimum=0.0 |
@@ -190,7 +190,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `response_format` | "detailed", "concise" | "detailed" |  |
 | `evidence_namespace` | string | "local" | maxLength=100 |
 | `ocr_language` | string | "" | maxLength=100; pattern=^[a-z_]*(?:\+[a-z_]+)*$ |
-| `document_mode` | "auto", "native", "layout" | "auto" |  |
+| `document_mode` | "auto", "native" | "auto" |  |
 | `ocr_mode` | "auto", "always", "never" | "auto" |  |
 | `row_start` | integer | 1 | minimum=1.0; maximum=1048576.0 |
 | `row_end` | integer or null | factory/default; see runtime schema | minimum=1.0; maximum=1048576.0 |
@@ -224,7 +224,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `response_format` | "detailed", "concise" | "detailed" |  |
 | `evidence_namespace` | string | "local" | maxLength=100 |
 | `ocr_language` | string | "" | maxLength=100; pattern=^[a-z_]*(?:\+[a-z_]+)*$ |
-| `document_mode` | "auto", "native", "layout" | "auto" |  |
+| `document_mode` | "auto", "native" | "auto" |  |
 | `ocr_mode` | "auto", "always", "never" | "auto" |  |
 | `row_start` | integer | 1 | minimum=1.0; maximum=1048576.0 |
 | `row_end` | integer or null | factory/default; see runtime schema | minimum=1.0; maximum=1048576.0 |
@@ -261,7 +261,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `follow_assets` | boolean | true |  |
 | `engines` | string | "" |  |
 | `profile` | "web", "balanced", "thorough", "academic", "news" | "web" |  |
-| `categories` | string | "" |  |
+| `categories` | "", "news", "academic" | "" |  |
 | `response_format` | "detailed", "concise" | "detailed" |  |
 | `evidence_namespace` | string | "local" | maxLength=100 |
 | `max_ms` | integer or null | factory/default; see runtime schema | minimum=0.0; maximum=600000.0 |
@@ -331,7 +331,7 @@ Framework `/docs` and `/openapi.json` routes are available separately.
 | `corpus` | integer | 0 | minimum=0.0; maximum=20.0 |
 | `recency` | number | 0.0 | minimum=0.0; maximum=1.0 |
 | `response_format` | "detailed", "concise" | "detailed" |  |
-| `document_mode` | "auto", "native", "layout" | "auto" |  |
+| `document_mode` | "auto", "native" | "auto" |  |
 | `ocr_mode` | "auto", "always", "never" | "auto" |  |
 | `ocr_language` | string | "" | maxLength=100; pattern=^[a-z_]*(?:\+[a-z_]+)*$ |
 | `render` | "auto", "always", "never" or boolean | "auto" |  |

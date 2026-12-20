@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dethrottled"
-version = "1.11.4"
+version = "1.12.0"
 description = "The web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys."
 readme = "README.md"
 license = { text = "MIT" }
@@ -25,7 +25,7 @@ classifiers = [
 # The base install fetches, extracts and searches. Everything past that is an
 # extra, because the heavy pieces are exactly the ones most callers never use:
 # onnxruntime and tokenizers are sizable dependencies to make a feature
-# optional, and pymupdf is not free either. Every optional import in the source
+# optional, and the document readers are not free either. Every optional import in the source
 # is guarded, so an absent extra removes a capability rather than breaking one.
 dependencies = [
     "requests>=2.31",
@@ -65,7 +65,9 @@ browser = ["PyJWT[crypto]>=2.15,<3", "dnspython>=2.6"]
 documents = [
     "olefile>=0.47",
     "Pillow>=10",
-    "pymupdf>=1.24",
+    # PDF text, reading order, ruled tables and page images on PDFium.
+    # Apache-2.0 or BSD-3-Clause; replaced PyMuPDF (AGPL) in 1.12.0.
+    "pypdfium2>=5.0",
     "openpyxl>=3.1",
     "python-docx>=1.1",
     "python-pptx>=0.6.23",
@@ -73,8 +75,8 @@ documents = [
     # OpenDocument. Pure Python (an sdist, but nothing to compile) and what
     # most European public bodies publish in.
     "odfpy>=1.4",
-    # An EPUB is a zip of XHTML, read with the same extractor as a web page.
-    "ebooklib>=0.18",
+    # EPUB needs nothing: it is a zip of XHTML, read from its spine with the
+    # standard library and the same extractor as a web page.
     # RTF, tiny and pure Python.
     "striprtf>=0.0.26",
 ]

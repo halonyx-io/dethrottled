@@ -12,7 +12,7 @@ from pathlib import Path
 
 GIB = 1024**3
 PLAN_KEY = "x-dethrottled-guided"
-DISK_GIB = {"default": 12, "media": 15, "layout": 19, "full": 22}
+DISK_GIB = {"default": 12, "media": 15, "full": 15}
 
 
 _TIMEZONE = re.compile(r"[A-Za-z][A-Za-z0-9_+\-]*(?:/[A-Za-z0-9_+\-]+){0,2}")
@@ -149,8 +149,7 @@ def recommend(machine, usage, shared_host, profile):
     capacities = machine.get("cpu_capacities") or []
     equivalent = min(cpus, sum(capacities) / max(capacities)) if capacities else cpus
     ram = (machine["docker_ram"] or 0) / GIB
-    layout = profile in {"layout", "full"}
-    strong = equivalent >= 8 and ram >= (16 if layout else 12)
+    strong = equivalent >= 8 and ram >= 12
     concurrency = 2 if strong and (usage != "one" or not shared_host) else 1
     if machine["available_ram"] is not None and machine["available_ram"] < 4 * GIB:
         concurrency = 1
@@ -198,7 +197,7 @@ def override(project, port, profile, concurrency, threads, rerank, index, gpu, *
         "dethrottled": {"environment": settings},
         "dnb": browser,
         **{name: {"environment": {"OMP_NUM_THREADS": str(threads)}}
-           for name in ("media-worker", "docling-worker")},
+           for name in ("media-worker",)},
     }
     if tor is False:
         # Search over Tor is off, so its container is not started either. It is
@@ -328,19 +327,18 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
         profile = "default"
     else:
         profile = pick("Which readers do you need?",
-                       "All profiles include web, browser, and the standard document reader. "
-                       "Advanced layout and speech may download model weights on first use.",
+                       "All profiles include web, browser, and the document readers "
+                       "(PDF text and tables, OCR, Office, EPUB). Speech downloads its model "
+                       "weights on first use.",
                        {"default": "Default", "media": "Add speech transcription",
-                        "layout": "Add advanced PDF layout", "full": "Add both"},
+                        },
                        args.profile or previous.get("profile", "default"))
     disk = machine["disk_free"]
     estimate = DISK_GIB[profile]
-    print(f"Allow roughly {estimate} GiB free for a fresh {profile} build. "
+    print(f"Allow roughly {estimate} GiB free for a fresh {profile} stack. "
           "This is a planning estimate; cache and retained data vary.")
     if disk is not None and disk < estimate * GIB:
         print("The selected build may run out of disk. Free space or choose a smaller profile.")
-    if profile in {"layout", "full"} and (machine["docker_ram"] or 0) < 16 * GIB:
-        print("Layout inference can overlap with other workers. Prefer one render slot here.")
     advice = recommend(machine, usage, host == "shared", profile)
     concurrency = pick("How many browser render jobs should run at once?",
                        "Extra slots help simultaneous clients when CPU and RAM allow. "
@@ -365,8 +363,7 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                               "Half the logical CPUs visible to Docker is the starting point.",
                               options, rerank_threads)
     ocr_threads = pick("How many CPU threads per API-side OCR process?",
-                       "Half the visible CPUs, up to eight, leaves room for overlapping work. "
-                       "Docling keeps its own worker budget.",
+                       "Half the visible CPUs, up to eight, leaves room for overlapping work.",
                        {n: f"{n} threads" for n in sorted({1, 2, 4, 8, advice["ocr_threads"]})
                         if n <= (machine["cpus"] or 1)}, advice["ocr_threads"])
     index = False if light else pick(
@@ -433,7 +430,7 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
     print("From a GitHub checkout, using a POSIX shell:")
     profiles = f" --profile {profile}" if profile != "default" else ""
     print(f"DETHROTTLED_BIND=127.0.0.1 DETHROTTLED_PORT={port} docker compose -p {args.project}"
-          f" -f docker-compose.yml -f {shlex.quote(str(output.resolve()))}{profiles} up -d --build")
+          f" -f docker-compose.yml -f {shlex.quote(str(output.resolve()))}{profiles} up -d")
     if usage == "remote":
         print("Set up authenticated REST/MCP separately using docs/PUBLIC-ACCESS.md.")
     return 0

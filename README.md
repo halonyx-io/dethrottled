@@ -18,7 +18,7 @@
 
 dethrottled gives an agent, or your own scripts, the web: it searches several
 engines, reads whatever the results point to (pages, PDFs, spreadsheets, slide
-decks, scans, audio and video), opens pages in a real Chrome when they need one,
+decks, scans, audio and video), opens pages in a real browser when they need one,
 and keeps what it read so the next question starts where the last one stopped.
 It runs in Docker on your own hardware, AMD64 or ARM64.
 
@@ -39,10 +39,14 @@ as a success.
 - **Reads modern pages, not just static HTML.** Each read goes only as far as the
   page needs: plain HTTP, a browser-compatible HTTPS client, a JavaScript
   renderer, a real browser.
-  Sites with an official API (Stack Exchange, PubMed, GitHub, npm) are read
-  through it instead.
+  Sites with an official keyless API (Stack Exchange, GitHub, GitLab, PubMed,
+  npm, crates.io, Bluesky, Mastodon, the Internet Archive and more) are read
+  through it, with the normal read behind it.
 - **Honest results.** `quality`, `warnings`, partial and truncated flags, attempt
-  history, date sources and source hashes travel with the text.
+  history, date sources and source hashes travel with the text. In a blind test
+  of five free tools on 50 fixed pages, it read the most pages correctly and
+  passed off the fewest failures as successes
+  ([comparison](https://github.com/halonyx-io/dethrottled/blob/main/docs/COMPARISON.md)).
 - **Built for agents and scripts.** An MCP server and REST gateway with per-client
   tokens and scopes, an installable agent skill, a CLI, and responses sized for
   context windows: focused excerpts, token estimates and continuation handles.
@@ -57,7 +61,7 @@ as a success.
 | A search engine | Several engines, each given a cool-down when it is unavailable: DuckDuckGo, Yahoo, Bing, Brave, Google, Yandex, Mwmbl |
 | A search index | Five separate indexes: Bing's (behind DuckDuckGo, Yahoo and Bing), Brave's, Google's, Yandex's and Mwmbl's |
 | Network reachability | Direct connections first; the engines' official onion services as a last fallback for search |
-| A JavaScript-heavy website | Plain HTTP, a browser-compatible HTTPS client, a JavaScript renderer, then a real Chrome |
+| A JavaScript-heavy website | Plain HTTP, a browser-compatible HTTPS client, a JavaScript renderer, then a real browser |
 | A page that disappears | Documents kept for follow-up reads, and a local evidence corpus that keeps public evidence for 90 days |
 | Your hardware | The same stack on AMD64 and ARM64 |
 | A paid provider | None needed: no API key, account or subscription anywhere in the default stack |
@@ -75,18 +79,21 @@ A real `fetch` response, trimmed:
   "page_type": "article",
   "published": "2026-08-25",
   "date_source": "page",
-  "content": "In its default configuration, SQLite will checkpoint the WAL file at the conclusion of any transaction when the WAL file is more than 1000 pages long...",
-  "content_chars": 30118,
+  "date_basis": "inferred",
+  "content": "[…]\n\nThis is what happens: - One connection does a checkpoint. This first checkpoint must be complete. In other words, the checkpoint must successfully copy all...",
+  "content_chars": 30694,
   "truncated": true,
-  "document_id": "doc_8a903f5c0b48492fb6fcf21d236245fc",
+  "document_id": "doc_97c32718e11944648cd60cd3bf96d5a5",
   "warnings": [],
   "tokens_estimated": 150
 }
 ```
 
-`truncated` is true because `focus` returned only the matching passages, in the
-order they appear in the page with `[…]` marking each gap; the full
-30,118-character text is kept under `document_id`. When a read is incomplete,
+`truncated` is true because `focus` returned only the matching passages, whole
+sentences in the order they appear in the page, with `[…]` wherever text was
+left out; the full 30,694-character text is kept under `document_id`. The date
+came from the page itself, and `date_basis` says whether the page declared it
+(`declared`) or it was read from the page's text (`inferred`). When a read is incomplete,
 `workflow.next_actions` names the exact call to make next. A failed read says
 why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
 `warnings` entry in plain words, and each step it tried in `acquisition_attempts`.
@@ -98,12 +105,16 @@ You need Docker Engine with Compose.
 ```sh
 git clone https://github.com/halonyx-io/dethrottled.git
 cd dethrottled
-docker compose up -d --build --wait
+docker compose up -d --wait
 curl -fsS http://127.0.0.1:8787/health
 ```
 
-The first build downloads Chrome, OCR data and local models, so it takes a
-while. Then search:
+The first start downloads the release's prebuilt images for AMD64 or ARM64
+(about 5 GB on disk) and builds any it cannot download. On AMD64 the browser
+image is always built on your machine, because it contains Google Chrome, which
+is not ours to redistribute; that takes a few minutes.
+To run your own changes, add `--build` to build every image from your
+checkout. Then search:
 
 ```sh
 curl -sS http://127.0.0.1:8787/v2/search \
@@ -122,7 +133,7 @@ curl -sS http://127.0.0.1:8787/fetch \
 `/fetch` takes one page as `url` or up to ten as `urls`.
 
 To give an MCP client on the same machine (Claude Code, Claude Desktop, Codex,
-Cursor and others) all 21 tools, add the stdio server, for example:
+Cursor and others) its ten tools, add the stdio server, for example:
 
 ```sh
 claude mcp add dethrottled -- uvx dethrottled mcp
@@ -144,8 +155,8 @@ dethrottled stack status
 [Guided Setup](https://github.com/halonyx-io/dethrottled/blob/main/docs/GUIDED-SETUP.md) shows the plan before applying it.
 
 **Start light; the full stack is already inside.** Guided Setup's first question
-is Light or Full. Light leaves out the reranker, background corpus indexing,
-multilingual embeddings and Tor: a fresh Light stack idled at about 1.1 GB across
+is Light or Full. Light leaves out background corpus indexing, multilingual
+embeddings and Tor, and keeps the opt-in reranker off: a fresh Light stack idled at about 1.1 GB across
 its four containers and held about 2 GB after a few reads
 ([measured](https://github.com/halonyx-io/dethrottled/blob/main/evaluations/efficiency/results/2026-12-19/REPORT.md)). The API is the same
 either way, so switching is a re-run of setup, with nothing to migrate.
@@ -188,7 +199,7 @@ last. Alongside that chain:
 | Profile | What it does |
 |---|---|
 | `web` (default) | The chain plus Yahoo, Yandex and Mwmbl, waiting at most 1 s for the extras (2.5 s for Mwmbl, which is slower) |
-| `fast` | One quick round: the chain plus Yahoo if it answers within 0.3 s, no reranking |
+| `fast` | One quick round: the chain plus Yahoo if it answers within 0.3 s, and never the opt-in reranker |
 | `thorough` | Also Bing's page, and waits for every engine |
 | `news` | Dated news engines first (DuckDuckGo News, Google News, Qwant News, Reuters, Bing News), freshest first |
 | `academic` | Adds Crossref, OpenAlex and arXiv |
@@ -215,7 +226,7 @@ The same `fetch` call reads:
 | Source | What you get |
 |---|---|
 | Web pages | Main text with title, publisher-declared dates and identifiers (DOI, ISBN, package versions) |
-| PDF | Text layer, detected tables, page ranges and Tesseract OCR for scans; optional Docling layout analysis |
+| PDF | Text in reading order (columns too), ruled tables, page ranges, and Tesseract OCR for scans |
 | Office and OpenDocument | DOCX, PPTX, XLSX, XLS, ODT, ODS, ODP, EPUB, RTF, legacy DOC/PPT, MSG and XLSB |
 | Data and text | CSV and TSV row windows, JSON, XML, Markdown, plain text |
 | Feeds | RSS and Atom as dated items, newest first |
@@ -224,7 +235,7 @@ The same `fetch` call reads:
 
 ### Drive a real browser
 
-When reading isn't enough, `/drive` hands your agent a real Chrome session:
+When reading isn't enough, `/drive` hands your agent a real browser session:
 snapshot the page's controls, click, fill and submit forms, switch tabs and
 frames, capture network responses, download files and take screenshots. Sessions
 persist across calls, survive worker restarts through checkpoints, and stay
@@ -350,11 +361,24 @@ self-hosted stack, with every result reporting how good it is.
 | [Browserbase](https://www.browserbase.com/pricing) | Hosted browsers | API key, billed by use |
 | dethrottled | Search, page and document reads, a real browser, an evidence corpus | Self-hosted, MIT, no keys |
 
-On five fixed pages, read twice in one window beside Jina Reader, Crawl4AI and
-Playwright MCP, dethrottled read 8 of 10 correctly and reported the other two
-(a DataDome challenge) as blocked. It never returned a block page as a success,
-and it was the slowest on pages that needed a browser or a PDF reader
-([method and raw results](https://github.com/halonyx-io/dethrottled/blob/main/evaluations/comparison-2026-12/README.md)).
+On 50 fixed public pages (articles, JavaScript apps, PDFs, Office files,
+blocked and walled sites), each read twice by every tool in its free form and
+graded blind:
+
+| Tool | Correct reads | False successes | Median time |
+|---|---|---|---|
+| dethrottled | 74 of 100 | 2 | 1.0 s |
+| Firecrawl, self-hosted | 55 | 12 | 0.9 s |
+| Jina Reader, keyless | 50 | 21 | 2.7 s |
+| Crawl4AI | 36 | 20 | 0.7 s |
+| Playwright MCP | 36 | 32 | 0.5 s |
+
+A false success is a tool saying it read a page when it returned a block, a
+wall, an error or nothing useful. Claude Code given dethrottled instead of its
+own web tools answered all 17 checkable tasks of 20 correctly, against 15, in
+less total time, at a higher token cost. The losses, the method, what each
+tool can and cannot do, and everything not tested are in
+[How dethrottled compares](https://github.com/halonyx-io/dethrottled/blob/main/docs/COMPARISON.md).
 
 ## Responsible use
 
@@ -381,7 +405,7 @@ working in a browser would. It is not a bulk crawler.
 | [Client playbook](https://github.com/halonyx-io/dethrottled/blob/main/docs/AGENT-PLAYBOOK.md) | How agents should call each tool and read each field |
 | [HTTP API](https://github.com/halonyx-io/dethrottled/blob/main/docs/API.md) | Routes, examples and the [request reference](https://github.com/halonyx-io/dethrottled/blob/main/docs/HTTP-REFERENCE.md) |
 | [Browser operation](https://github.com/halonyx-io/dethrottled/blob/main/docs/DRIVE.md) | Actions, sessions, scope, checkpoints and downloads |
-| [Reading and evidence](https://github.com/halonyx-io/dethrottled/blob/main/docs/DEPENDABLE-WORKFLOWS.md) | Formats, OCR, layout, spreadsheets and continuation |
+| [Reading and evidence](https://github.com/halonyx-io/dethrottled/blob/main/docs/DEPENDABLE-WORKFLOWS.md) | Formats, OCR, PDF tables, spreadsheets and continuation |
 | [Configuration](https://github.com/halonyx-io/dethrottled/blob/main/docs/CONFIGURATION.md) | Workers, profiles, models and tuning |
 | [Requirements](https://github.com/halonyx-io/dethrottled/blob/main/docs/REQUIREMENTS.md) | Hardware, memory and disk |
 | [Operations](https://github.com/halonyx-io/dethrottled/blob/main/docs/OPERATIONS.md) | Upgrades, backups and releases |
@@ -395,15 +419,16 @@ contributors (human or AI) follow here, and the checks a change must pass.
 What comes next is in the [roadmap](https://github.com/halonyx-io/dethrottled/blob/main/ROADMAP.md);
 bugs and ideas go in [issues](https://github.com/halonyx-io/dethrottled/issues).
 
-This checkout is **1.11.4**. A running service reports its own version at `/health`.
+This checkout is **1.12.0**. A running service reports its own version at `/health`.
 
 ## License
 
 dethrottled's own code is [MIT](https://github.com/halonyx-io/dethrottled/blob/main/LICENSE). The default Docker stack also runs
-third-party software under its own licences: two AGPL-3.0 libraries in the API
-image (PyMuPDF for PDFs, EbookLib for EPUB), SearXNG in its own container, and on
-AMD64 Google Chrome in the browser worker, which is proprietary and downloaded
-from Google when the image is built. Running it for yourself adds no
+third-party software under its own licences. Nothing under the AGPL runs inside
+dethrottled's own process: SearXNG (AGPL-3.0) runs unmodified in its own
+container, and on AMD64 the browser worker runs Google Chrome, which is
+proprietary and downloaded from Google when the image is built on your machine
+(no published image contains Chrome). Running it for yourself adds no
 obligations. If you modify it and let other people use it over a network, or
 redistribute the images, read [third-party notices](https://github.com/halonyx-io/dethrottled/blob/main/THIRD-PARTY-NOTICES.md) first.
 

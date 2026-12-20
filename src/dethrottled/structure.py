@@ -61,15 +61,18 @@ def select(record, *, offset=0, limit=50, focus=""):
             block["kind"] = "timed_segment"
             block["citation"]["time_selector"] = {
                 "start_seconds": float(timed[1]), "end_seconds": float(timed[2])}
-    return {"document_id": record["document_id"],
-            "document_sha256": record["document_sha256"],
-            "blocks": selected, "matched_blocks": total,
-            "next_offset": offset + len(selected) if offset + len(selected) < total else None,
-            "layout": "Text blocks use retained-text offsets; PDF text-layer boxes "
-                      "use source page points and are not an OCR alignment.",
-            "page_layout": record.get("metadata", {}).get("extraction", {}).get("pages", [])[:5],
-            "native_pdf_tables": record.get("metadata", {}).get("extraction", {}).get(
-                "native_pdf_tables", []),
-            "layout_tables": record.get("metadata", {}).get("extraction", {}).get(
-                "layout_tables", []),
-            "answer_verified": False}
+    extraction = record.get("metadata", {}).get("extraction", {})
+    result = {"document_id": record["document_id"],
+              "document_sha256": record["document_sha256"],
+              "blocks": selected, "matched_blocks": total,
+              "next_offset": offset + len(selected) if offset + len(selected) < total else None,
+              "layout": "Text blocks use retained-text offsets; PDF text-layer boxes "
+                        "use source page points and are not an OCR alignment.",
+              "page_layout": extraction.get("pages", [])[:5],
+              "native_pdf_tables": extraction.get("native_pdf_tables", []),
+              "answer_verified": False}
+    # Documents read by the docling layout worker (removed in 1.12.0) keep its
+    # tables while they are retained.
+    if extraction.get("layout_tables"):
+        result["layout_tables"] = extraction["layout_tables"]
+    return result

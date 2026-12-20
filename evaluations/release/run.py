@@ -118,7 +118,7 @@ if a.phase == "contracts":
     def defaults():
         assert status["workers"]["formats"]["status"] == "ready"
         assert status["workers"]["speech"]["status"] == "not_configured"
-        assert status["workers"]["layout"]["status"] == "not_configured"
+        assert "layout" not in status["workers"]  # removed in 1.12.0
         assert {"msg", "xlsb"} <= set(caps["read"]["formats"])
         assert not any(caps["optional_search_providers"].values())
         return {

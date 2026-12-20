@@ -182,7 +182,7 @@ class FetchBody(BaseModel):
     response_format: Literal["detailed", "concise"] = "detailed"
     evidence_namespace: str = Field(default="local", max_length=100)
     ocr_language: str = Field(default="", pattern=r"^[a-z_]*(?:\+[a-z_]+)*$", max_length=100)
-    document_mode: Literal["auto", "native", "layout"] = "auto"
+    document_mode: Literal["auto", "native"] = "auto"
     ocr_mode: Literal["auto", "always", "never"] = "auto"
     row_start: int = Field(default=1, ge=1, le=1048576)
     row_end: int | None = Field(default=None, ge=1, le=1048576)
@@ -217,7 +217,7 @@ class FetchBody(BaseModel):
 
 class SearchFetchBody(SearchBody):
     response_format: Literal["detailed", "concise"] = "detailed"
-    document_mode: Literal["auto", "native", "layout"] = "auto"
+    document_mode: Literal["auto", "native"] = "auto"
     ocr_mode: Literal["auto", "always", "never"] = "auto"
     ocr_language: str = Field(default="", pattern=r"^[a-z_]*(?:\+[a-z_]+)*$", max_length=100)
     evidence_namespace: str = Field(default="local", max_length=100)
@@ -254,7 +254,7 @@ class ResearchBody(BaseModel):
     follow_assets: bool = True
     engines: str = ""
     profile: Literal["web", "balanced", "thorough", "academic", "news"] = "web"
-    categories: str = ""
+    categories: Literal["", "news", "academic"] = ""
     response_format: Literal["detailed", "concise"] = "detailed"
     evidence_namespace: str = Field(default="local", max_length=100)
     # A time budget for the whole call: when it runs out, research stops
@@ -289,7 +289,7 @@ class DocumentReadBody(BaseModel):
     max_cell_chars: int | None = Field(default=None, ge=1, le=1000000)
     page_start: int = Field(default=1, ge=1, le=100000)
     page_end: int | None = Field(default=None, ge=1, le=100000)
-    document_mode: Literal["auto", "native", "layout"] = "auto"
+    document_mode: Literal["auto", "native"] = "auto"
     ocr_mode: Literal["auto", "always", "never"] = "auto"
     ocr_language: str = Field(default="", pattern=r"^[a-z_]*(?:\+[a-z_]+)*$", max_length=100)
     offset: int = Field(default=0, ge=0)

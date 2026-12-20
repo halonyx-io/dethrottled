@@ -1,0 +1,217 @@
+{
+ "full": {
+  "tools": 10,
+  "chars": 16655,
+  "tokens_estimate": 4163,
+  "instructions_chars": 4847,
+  "instructions_tokens_estimate": 1211,
+  "session_tokens_estimate": 5375,
+  "rows": [
+   {
+    "name": "drive",
+    "chars": 3070,
+    "params": 12
+   },
+   {
+    "name": "fetch",
+    "chars": 2905,
+    "params": 26
+   },
+   {
+    "name": "document",
+    "chars": 2099,
+    "params": 22
+   },
+   {
+    "name": "fetch_job",
+    "chars": 1838,
+    "params": 22
+   },
+   {
+    "name": "search_and_fetch",
+    "chars": 1517,
+    "params": 18
+   },
+   {
+    "name": "search",
+    "chars": 1508,
+    "params": 17
+   },
+   {
+    "name": "research",
+    "chars": 1321,
+    "params": 13
+   },
+   {
+    "name": "crawl_site",
+    "chars": 999,
+    "params": 8
+   },
+   {
+    "name": "corpus_search",
+    "chars": 753,
+    "params": 6
+   },
+   {
+    "name": "server_info",
+    "chars": 645,
+    "params": 1
+   }
+  ]
+ },
+ "core": {
+  "tools": 6,
+  "chars": 11548,
+  "tokens_estimate": 2887,
+  "instructions_chars": 4847,
+  "instructions_tokens_estimate": 1211,
+  "session_tokens_estimate": 4098,
+  "rows": [
+   {
+    "name": "drive",
+    "chars": 3070,
+    "params": 12
+   },
+   {
+    "name": "fetch",
+    "chars": 2905,
+    "params": 26
+   },
+   {
+    "name": "document",
+    "chars": 2099,
+    "params": 22
+   },
+   {
+    "name": "search",
+    "chars": 1508,
+    "params": 17
+   },
+   {
+    "name": "research",
+    "chars": 1321,
+    "params": 13
+   },
+   {
+    "name": "server_info",
+    "chars": 645,
+    "params": 1
+   }
+  ]
+ },
+ "legacy": {
+  "tools": 21,
+  "chars": 19539,
+  "tokens_estimate": 4884,
+  "instructions_chars": 4847,
+  "instructions_tokens_estimate": 1211,
+  "session_tokens_estimate": 6096,
+  "rows": [
+   {
+    "name": "drive",
+    "chars": 3070,
+    "params": 12
+   },
+   {
+    "name": "fetch",
+    "chars": 2905,
+    "params": 26
+   },
+   {
+    "name": "start_fetch_job",
+    "chars": 1527,
+    "params": 19
+   },
+   {
+    "name": "search_and_fetch",
+    "chars": 1517,
+    "params": 18
+   },
+   {
+    "name": "search",
+    "chars": 1508,
+    "params": 17
+   },
+   {
+    "name": "read_document",
+    "chars": 1449,
+    "params": 15
+   },
+   {
+    "name": "research",
+    "chars": 1321,
+    "params": 13
+   },
+   {
+    "name": "crawl_site",
+    "chars": 999,
+    "params": 8
+   },
+   {
+    "name": "view_document_image",
+    "chars": 784,
+    "params": 4
+   },
+   {
+    "name": "corpus_search",
+    "chars": 753,
+    "params": 6
+   },
+   {
+    "name": "inspect_document",
+    "chars": 674,
+    "params": 4
+   },
+   {
+    "name": "read_fetch_job",
+    "chars": 506,
+    "params": 2
+   },
+   {
+    "name": "extract_with_links",
+    "chars": 486,
+    "params": 4
+   },
+   {
+    "name": "document_status",
+    "chars": 465,
+    "params": 3
+   },
+   {
+    "name": "resume_fetch_job",
+    "chars": 411,
+    "params": 1
+   },
+   {
+    "name": "cancel_fetch_job",
+    "chars": 255,
+    "params": 1
+   },
+   {
+    "name": "capabilities",
+    "chars": 199,
+    "params": 0
+   },
+   {
+    "name": "ready",
+    "chars": 183,
+    "params": 0
+   },
+   {
+    "name": "stats",
+    "chars": 181,
+    "params": 0
+   },
+   {
+    "name": "status",
+    "chars": 175,
+    "params": 0
+   },
+   {
+    "name": "corpus_stats",
+    "chars": 171,
+    "params": 0
+   }
+  ]
+ }
+}

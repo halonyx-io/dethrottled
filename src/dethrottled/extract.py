@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from urllib.parse import urljoin
 
 try:
@@ -148,6 +149,9 @@ def _tidy(text: str, limit: int | None = None) -> str:
     return out
 
 
+BIG_PAGE_BYTES = 1_000_000
+
+
 def _via_trafilatura(html: str, url: str) -> dict:
     if not HAVE_TRAFILATURA:
         return {}
@@ -177,26 +181,41 @@ def _via_trafilatura(html: str, url: str) -> dict:
         )
         if not text or len(text) < MIN_USEFUL_CHARS:
             return {}
-        meta = {}
-        try:
-            # extensive=False: the extensive htmldate search took 40% of all
-            # extraction time on the 35 reference pages and mostly invented
-            # dates (year-only 1 January guesses on 4 of the 7 pages where it
-            # differed); titles, authors and site names are identical.
-            # Declared dates come from page_metadata regardless.
-            doc = trafilatura.extract_metadata(html, default_url=url, extensive=False)
-            if doc:
-                meta = {
-                    "title": doc.title or "",
-                    "published": doc.date or "",
-                    "author": doc.author or "",
-                    "sitename": doc.sitename or "",
-                }
-        except Exception:
-            meta = {}
-        return {"text": text, "tier": "trafilatura", **meta}
+        return {"text": text, "tier": "trafilatura", **_trafilatura_metadata(html, url)}
     except Exception:
         return {}
+
+
+_LAST_METADATA = threading.local()
+
+
+def _trafilatura_metadata(html: str, url: str) -> dict:
+    """Trafilatura's title, author and date guess, computed once per page."""
+    if not HAVE_TRAFILATURA:
+        return {}
+    key = (hash(html), len(html), url)
+    cached = getattr(_LAST_METADATA, "value", None)
+    if cached and cached[0] == key:
+        return dict(cached[1])
+    meta = _trafilatura_metadata_uncached(html, url)
+    _LAST_METADATA.value = (key, meta)
+    return dict(meta)
+
+
+def _trafilatura_metadata_uncached(html: str, url: str) -> dict:
+    try:
+        # extensive=False: the extensive htmldate search took 40% of all
+        # extraction time on the 35 reference pages and mostly invented
+        # dates (year-only 1 January guesses on 4 of the 7 pages where it
+        # differed); titles, authors and site names are identical.
+        # Declared dates come from page_metadata regardless.
+        doc = trafilatura.extract_metadata(html, default_url=url, extensive=False)
+    except Exception:
+        return {}
+    if not doc:
+        return {}
+    return {"title": doc.title or "", "published": doc.date or "",
+            "author": doc.author or "", "sitename": doc.sitename or ""}
 
 
 def _via_resiliparse(html: str, url: str) -> dict:
@@ -351,8 +370,8 @@ def _structural_samples(html):
         return []
 
 
-def _compare_coverage(html, url, result):
-    samples = _structural_samples(html)
+def _compare_coverage(html, url, result, samples=None):
+    samples = _structural_samples(html) if samples is None else samples
     if not samples:
         return result, {"status": "unverified", "assessment": "not_checked"}
 
@@ -366,7 +385,8 @@ def _compare_coverage(html, url, result):
     # Multiple missing prose samples justify comparison. A small response limit
     # does not: this assessment always precedes caller-visible truncation.
     if len(samples) - len(kept) >= 2:
-        alternatives = {"resiliparse": _via_resiliparse, "selectolax": _via_selectolax}
+        alternatives = {"resiliparse": _via_resiliparse, "selectolax": _via_selectolax,
+                        "trafilatura": _via_trafilatura}
         for name, extractor in alternatives.items():
             if name == original_tier:
                 continue
@@ -460,6 +480,27 @@ _DATE_META = {
 }
 
 
+PARSE_WINDOW = 2_000_000
+_LD_JSON = re.compile(r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script>",
+                      re.I | re.S)
+# Weakest declared dates, read after meta tags and JSON-LD: the hAtom
+# convention. RFC 9110 marks its own date only this way; without it the guess
+# took 1998-04-01 from a cited RFC in its reference list.
+_TIME_DATES = {"published": "time.published[datetime]", "modified": "time.updated[datetime]"}
+
+
+def _ld_texts(tree, html: str) -> list[str]:
+    """JSON-LD blocks, including those past the parse window.
+
+    Wikipedia puts its JSON-LD (with the declared datePublished) at the end of
+    the page; French Wikipedia's Paris article is 3.2 MB, so the block was
+    never parsed and a guessed date was reported in its place.
+    """
+    if len(html) <= PARSE_WINDOW:
+        return [node.text() or "" for node in tree.css('script[type="application/ld+json"]')]
+    return _LD_JSON.findall(html)
+
+
 def _page_date(metadata: dict, guessed: str, html: str) -> str:
     """The page's date: declared metadata first, then the extractor's guess.
 
@@ -490,8 +531,9 @@ def page_metadata(html: str) -> dict:
     out = {"descriptions": meta_descriptions(html)}
     try:
         from selectolax.lexbor import LexborHTMLParser
-        tree = LexborHTMLParser(html[:2_000_000])
+        tree = LexborHTMLParser(html[:PARSE_WINDOW])
         identifiers, types = {}, []
+        ld_texts = _ld_texts(tree, html)
         for node in tree.css("meta[name]"):
             key = _ID_META.get((node.attributes.get("name") or "").lower())
             value = " ".join((node.attributes.get("content") or "").split())
@@ -503,9 +545,9 @@ def page_metadata(html: str) -> dict:
                 value = node.attributes.get("content") or " ".join(node.text().split())
                 if value:
                     identifiers.setdefault(prop, value[:300])
-        for node in tree.css('script[type="application/ld+json"]'):
+        for text in ld_texts:
             try:
-                data = json.loads(node.text() or "")
+                data = json.loads(text)
             except ValueError:
                 continue
             for item in _ld_items(data):
@@ -532,9 +574,9 @@ def page_metadata(html: str) -> dict:
                 if value:
                     dates.setdefault(key, value.strip()[:64])
                     break
-        for node in tree.css('script[type="application/ld+json"]'):
+        for text in ld_texts:
             try:
-                data = json.loads(node.text() or "")
+                data = json.loads(text)
             except ValueError:
                 continue
             for item in _ld_items(data):
@@ -542,6 +584,11 @@ def page_metadata(html: str) -> dict:
                     value = item.get(field)
                     if isinstance(value, str) and value.strip():
                         dates.setdefault(key, value.strip()[:64])
+        for key, selector in _TIME_DATES.items():
+            node = tree.css_first(selector)
+            value = node and (node.attributes.get("datetime") or "").strip()
+            if value and re.match(r"\d{4}(?:-\d{2}){0,2}", value):
+                dates.setdefault(key, value[:64])
         out.update(dates)
         canonical = tree.css_first('link[rel="canonical"]')
         if canonical and canonical.attributes.get("href"):
@@ -640,7 +687,19 @@ def extract(html: str, url: str = "", *, max_chars: int = 3500) -> dict:
                 "title": "", "published": "", "chars": 0}
 
     html = strip_consent_ui(_strip_control_chars(html))
-    for extractor in (_via_trafilatura, _via_resiliparse, _via_selectolax):
+    cascade, samples, seed = (_via_trafilatura, _via_resiliparse, _via_selectolax), None, {}
+    if len(html) >= BIG_PAGE_BYTES:
+        # A multi-megabyte page (Wikipedia's city articles, RFCs): trafilatura's
+        # text pass took 0.2-1.0 s on each and lost the coverage check every
+        # time, to selectolax (evaluations/speed-2026-12). The fast extractors
+        # go first; trafilatura still competes if they miss coverage samples,
+        # and its metadata (title, author, date guess) is kept as before. Only
+        # where samples exist, so the choice is still checked.
+        samples = _structural_samples(html)
+        if samples:
+            cascade = (_via_resiliparse, _via_selectolax, _via_trafilatura)
+            seed = _trafilatura_metadata(html, url)
+    for extractor in cascade:
         try:
             result = extractor(html, url)
         except Exception:
@@ -649,7 +708,8 @@ def extract(html: str, url: str = "", *, max_chars: int = 3500) -> dict:
             result = {}
         if not result:
             continue
-        result, completeness = _compare_coverage(html, url, result)
+        result = {**seed, **result}
+        result, completeness = _compare_coverage(html, url, result, samples)
         result, completeness = _guard_thin_choice(html, url, result, completeness)
         text = _tidy(result["text"])
         block = _title_block(html)

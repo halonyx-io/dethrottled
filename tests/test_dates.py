@@ -114,3 +114,41 @@ def test_guessed_date_whose_year_is_not_in_the_page_is_rejected():
     assert extract._page_date({}, "2025-10-07", html) == "2025-10-07"
     assert extract._page_date({"published": "2025-10-07T12:00:00Z"}, "2010-03-14", html) == \
         "2025-10-07T12:00:00Z"
+
+
+def test_json_ld_past_the_parse_window_is_still_read():
+    # French Wikipedia's Paris article: 3.2 MB, its JSON-LD at the very end.
+    filler = "<p>%s</p>" % ("Paris est la capitale de la France. " * 30)
+    html = ("<html><head><title>Paris</title></head><body>"
+            + filler * (extract.PARSE_WINDOW // len(filler) + 10)
+            + '<script type="application/ld+json">{"@type": "Article", '
+              '"datePublished": "2002-09-25T23:02:30Z"}</script></body></html>')
+    assert len(html) > extract.PARSE_WINDOW
+    meta = extract.page_metadata(html)
+    assert meta["published"] == "2002-09-25T23:02:30Z"
+    assert "Article" in meta["types"]
+
+
+def test_a_documents_own_published_time_beats_dates_it_cites():
+    # RFC 9110: its own date only in <time class="published">; the guess took
+    # a cited RFC's date from the reference list.
+    html = ('<html><body><dl><dd class="published"><time datetime="2022-06" '
+            'class="published">June 2022</time></dd></dl><main>'
+            + "<p>HTTP semantics, the protocol's shared architecture.</p>" * 40
+            + '<section id="references"><time datetime="1998-04-01" class="refDate">'
+              '1 April 1998</time></section></main></body></html>')
+    assert extract.page_metadata(html)["published"] == "2022-06"
+    assert extract.extract(html, "https://www.rfc-editor.org/rfc/rfc9110.html",
+                           max_chars=50000)["published"] == "2022-06"
+
+
+def test_meta_and_json_ld_dates_outrank_a_time_element():
+    html = ('<html><head><meta property="article:published_time" content="2024-05-01">'
+            '</head><body><time class="published" datetime="2019-01-01">old</time>'
+            '</body></html>')
+    assert extract.page_metadata(html)["published"] == "2024-05-01"
+
+
+def test_month_precision_dates_parse_for_age_arithmetic():
+    assert signals.parse_date("2022-06") == datetime(2022, 6, 1, tzinfo=timezone.utc)
+    assert signals.parse_date("2022-13") is None

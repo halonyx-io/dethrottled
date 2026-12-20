@@ -9,11 +9,11 @@ must be classified; unknown paths fail generation/checking.
 
 | Lifecycle | Files |
 |---|---:|
-| current-guide | 31 |
+| current-guide | 32 |
 | dependency-input | 4 |
 | generated | 5 |
-| harness-guide | 24 |
-| historical-evidence | 222 |
+| harness-guide | 27 |
+| historical-evidence | 227 |
 | planned-work | 3 |
 | source-contract | 184 |
 | third-party-notice | 4 |
@@ -37,6 +37,7 @@ Change author: reconcile current behaviour, examples and navigation.
 | [docs/AGENT-UPGRADES.md](AGENT-UPGRADES.md) |
 | [docs/API.md](API.md) |
 | [docs/BENCHMARKS.md](BENCHMARKS.md) |
+| [docs/COMPARISON.md](COMPARISON.md) |
 | [docs/CONFIGURATION.md](CONFIGURATION.md) |
 | [docs/CORPUS.md](CORPUS.md) |
 | [docs/DEPENDABLE-WORKFLOWS.md](DEPENDABLE-WORKFLOWS.md) |
@@ -89,6 +90,7 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | [evaluations/adblock/README.md](../evaluations/adblock/README.md) |
 | [evaluations/agent-search/README.md](../evaluations/agent-search/README.md) |
 | [evaluations/agent-workflow/README.md](../evaluations/agent-workflow/README.md) |
+| [evaluations/benchmarks-2026-12/README.md](../evaluations/benchmarks-2026-12/README.md) |
 | [evaluations/compact-discovery/README.md](../evaluations/compact-discovery/README.md) |
 | [evaluations/comparison-2026-12/README.md](../evaluations/comparison-2026-12/README.md) |
 | [evaluations/content-validity/README.md](../evaluations/content-validity/README.md) |
@@ -101,6 +103,7 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | [evaluations/fetch-edge-cases/README.md](../evaluations/fetch-edge-cases/README.md) |
 | [evaluations/install-showcase/README.md](../evaluations/install-showcase/README.md) |
 | [evaluations/layout-prewarm/README.md](../evaluations/layout-prewarm/README.md) |
+| [evaluations/mcp-tool-cost/README.md](../evaluations/mcp-tool-cost/README.md) |
 | [evaluations/post160-review/README.md](../evaluations/post160-review/README.md) |
 | [evaluations/read-loop/README.md](../evaluations/read-loop/README.md) |
 | [evaluations/release/README.md](../evaluations/release/README.md) |
@@ -109,6 +112,7 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | [evaluations/retrieval-review/README.md](../evaluations/retrieval-review/README.md) |
 | [evaluations/scoped-retrieval/README.md](../evaluations/scoped-retrieval/README.md) |
 | [evaluations/search-policy/README.md](../evaluations/search-policy/README.md) |
+| [evaluations/speed-2026-12/README.md](../evaluations/speed-2026-12/README.md) |
 | [experiments/dnb/README.md](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/README.md) |
 
 ## historical-evidence
@@ -130,6 +134,7 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/agent-workflow/results/2026-11-01/RESULTS.md](../evaluations/agent-workflow/results/2026-11-01/RESULTS.md) |
 | [evaluations/agent-workflow/results/2026-11-01/case-results.md](../evaluations/agent-workflow/results/2026-11-01/case-results.md) |
 | [evaluations/audit/results/2026-11-02/REPORT.md](../evaluations/audit/results/2026-11-02/REPORT.md) |
+| [evaluations/benchmarks-2026-12/CAPABILITIES.md](../evaluations/benchmarks-2026-12/CAPABILITIES.md) |
 | [evaluations/broad-search/results/2026-11-02/REPORT.md](../evaluations/broad-search/results/2026-11-02/REPORT.md) |
 | [evaluations/compact-discovery/results/2026-11-06/REPORT.md](../evaluations/compact-discovery/results/2026-11-06/REPORT.md) |
 | [evaluations/compact-search/results/2026-11-03/REPORT.md](../evaluations/compact-search/results/2026-11-03/REPORT.md) |
@@ -169,6 +174,10 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/search-latency/results/2026-11-27/REPORT.md](../evaluations/search-latency/results/2026-11-27/REPORT.md) |
 | [evaluations/search-policy/results/2026-11-03/ATTRIBUTION.md](../evaluations/search-policy/results/2026-11-03/ATTRIBUTION.md) |
 | [evaluations/search-policy/results/2026-11-03/REPORT.md](../evaluations/search-policy/results/2026-11-03/REPORT.md) |
+| [evaluations/speed-2026-12/results/2026-12-20-epub-images.txt](../evaluations/speed-2026-12/results/2026-12-20-epub-images.txt) |
+| [evaluations/speed-2026-12/results/2026-12-20-extract-big-pages.txt](../evaluations/speed-2026-12/results/2026-12-20-extract-big-pages.txt) |
+| [evaluations/speed-2026-12/results/2026-12-20-shell-corpus-offline.txt](../evaluations/speed-2026-12/results/2026-12-20-shell-corpus-offline.txt) |
+| [evaluations/speed-2026-12/results/2026-12-20-site-readers.txt](../evaluations/speed-2026-12/results/2026-12-20-site-readers.txt) |
 | [evaluations/wayback-rate/results/2026-11-27/REPORT.md](../evaluations/wayback-rate/results/2026-11-27/REPORT.md) |
 | [evaluations/worker-audit/2026-11-01/REPORT.md](../evaluations/worker-audit/2026-11-01/REPORT.md) |
 | [experiments/dnb/results/2026-11-06/REPORT.md](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/results/2026-11-06/REPORT.md) |
@@ -379,9 +388,6 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [docker/tor/Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/docker/tor/Dockerfile) |
 | [docker/tor/entrypoint.sh](https://github.com/halonyx-io/dethrottled/blob/main/docker/tor/entrypoint.sh) |
 | [docker/tor/torrc](https://github.com/halonyx-io/dethrottled/blob/main/docker/tor/torrc) |
-| [docling-worker/Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/docling-worker/Dockerfile) |
-| [docling-worker/convert.py](https://github.com/halonyx-io/dethrottled/blob/main/docling-worker/convert.py) |
-| [docling-worker/service.py](https://github.com/halonyx-io/dethrottled/blob/main/docling-worker/service.py) |
 | [experiments/dnb/Dockerfile](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/Dockerfile) |
 | [experiments/dnb/Dockerfile.api](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/Dockerfile.api) |
 | [experiments/dnb/compare.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/compare.py) |
@@ -406,6 +412,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [experiments/dnb/session_owners.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/session_owners.py) |
 | [experiments/dnb/start.sh](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/start.sh) |
 | [experiments/dnb/summarize.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/summarize.py) |
+| [experiments/dnb/test_canary.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_canary.py) |
 | [experiments/dnb/test_dnb.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_dnb.py) |
 | [experiments/dnb/test_lifecycle.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_lifecycle.py) |
 | [experiments/dnb/test_navigation_scope.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_navigation_scope.py) |
@@ -442,6 +449,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/fetch-rerank-model.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/fetch-rerank-model.sh) |
 | [scripts/license_inventory.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/license_inventory.py) |
 | [scripts/live_smoke.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/live_smoke.py) |
+| [scripts/mcp_tool_cost.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/mcp_tool_cost.py) |
 | [scripts/probe_blocked.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_blocked.py) |
 | [scripts/probe_embed.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_embed.py) |
 | [scripts/probe_extract.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_extract.py) |
@@ -515,6 +523,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [src/dethrottled/netfilter.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/netfilter.py) |
 | [src/dethrottled/ocr.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/ocr.py) |
 | [src/dethrottled/paths.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/paths.py) |
+| [src/dethrottled/pdf.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/pdf.py) |
 | [src/dethrottled/providers.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/providers.py) |
 | [src/dethrottled/rank.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/rank.py) |
 | [src/dethrottled/readplan.py](https://github.com/halonyx-io/dethrottled/blob/main/src/dethrottled/readplan.py) |

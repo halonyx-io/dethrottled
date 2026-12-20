@@ -7,7 +7,7 @@ from dethrottled.readplan import run
 
 
 def pdf_bytes(labels):
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     with pymupdf.open() as doc:
         for label in labels:
             doc.new_page().insert_text((50, 70), label)
@@ -142,14 +142,15 @@ def test_late_clipped_page_inspection_targets_the_actual_page():
     }
     actions = guidance(row)["next_actions"]
     assert (
-        next(a for a in actions if a["tool"] == "view_document_image")["arguments"]["page"] == 105
+        next(a for a in actions
+             if a.get("action") == {"action": "image"})["arguments"]["page"] == 105
     )
 
 
 def test_ocr_budget_continuation_starts_at_first_unread_scan(monkeypatch):
     import io
 
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     image = pytest.importorskip("PIL.Image")
     from dethrottled import ocr
 
@@ -170,3 +171,25 @@ def test_ocr_budget_continuation_starts_at_first_unread_scan(monkeypatch):
     _, continued = formats.pdf_text(blob, 1000000, True, {"page_start": 2})
     assert [p["page"] for p in continued["pages"]] == [2]
     assert continued["next_page"] == 3
+
+
+def test_reparse_without_a_pdf_reader_is_a_clear_422(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from dethrottled import formats, server
+    from dethrottled.evidence import Documents
+
+    store = Documents(tmp_path / "documents.sqlite")
+    monkeypatch.setattr(server, "_documents", store)
+    artifact = store.put_artifact("test", "report.pdf", b"%PDF-1.7 stand-in")
+    original = store.put("test", "https://example.org/report.pdf", "old read",
+                         {"artifact_id": artifact, "content_type": "application/pdf"})
+
+    def missing(*args, **kwargs):
+        raise ModuleNotFoundError("No module named 'pypdfium2'", name="pypdfium2")
+
+    monkeypatch.setattr(formats, "read_blob", missing)
+    response = TestClient(server.app).post("/documents/read", json={
+        "document_id": original["document_id"], "evidence_namespace": "test", "reparse": True})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "document_reader_unavailable:pypdfium2"

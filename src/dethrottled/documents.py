@@ -19,6 +19,7 @@ Binary Office stream names take precedence over misleading MIME/filename hints.
 """
 
 import csv
+import html
 import io
 import os
 from contextvars import ContextVar
@@ -462,34 +463,261 @@ def _from_odf(data: bytes, limit: int) -> str:
     return "\n".join(lines)
 
 
+EPUB_MEMBER_LIMIT = 32 * 1024 * 1024     # one chapter, uncompressed
+EPUB_TOTAL_LIMIT = 256 * 1024 * 1024     # all chapters read, uncompressed
+
+
+def _epub_open(archive):
+    """(member, chapter names in reading order, cover image name or None).
+
+    container.xml names the package file; its spine lists the chapters in
+    reading order, skipping those marked linear="no". A book without a usable
+    spine falls back to every XHTML item in the manifest. Standard library
+    only: this replaced EbookLib (AGPL) in 1.12.0. Members are size-checked
+    before they are read, so a compressed bomb is refused, not inflated.
+    """
+    import posixpath
+    import urllib.parse
+    from xml.etree import ElementTree
+
+    container_ns = "{urn:oasis:names:tc:opendocument:xmlns:container}"
+    opf_ns = "{http://www.idpf.org/2007/opf}"
+    total = 0
+
+    def member(name: str) -> bytes | None:
+        nonlocal total
+        try:
+            info = archive.getinfo(name)
+        except KeyError:
+            return None
+        if info.file_size > EPUB_MEMBER_LIMIT or total + info.file_size > EPUB_TOTAL_LIMIT:
+            raise ValueError("epub_member_too_large")
+        total += info.file_size
+        return archive.read(info)
+
+    container = ElementTree.fromstring(member("META-INF/container.xml") or b"")
+    rootfile = container.find(f".//{container_ns}rootfile")
+    if rootfile is None or not rootfile.get("full-path"):
+        raise ValueError("epub_without_package")
+    package_path = rootfile.get("full-path")
+    package = ElementTree.fromstring(member(package_path) or b"")
+    base = posixpath.dirname(package_path)
+
+    def resolve(href):
+        return posixpath.normpath(posixpath.join(base, urllib.parse.unquote(href)))
+
+    manifest = {item.get("id"): item for item in package.iter(f"{opf_ns}item")}
+    spine = [ref.get("idref") for ref in package.iter(f"{opf_ns}itemref")
+             if (ref.get("linear") or "yes") != "no"]
+    hrefs = [manifest[idref].get("href") for idref in spine if idref in manifest]
+    if not hrefs:
+        hrefs = [item.get("href") for item in manifest.values()
+                 if item.get("media-type") in ("application/xhtml+xml", "text/html")]
+    # The cover: EPUB 3 marks it cover-image, EPUB 2 names it in <meta name="cover">.
+    cover = next((item.get("href") for item in manifest.values()
+                  if "cover-image" in (item.get("properties") or "").split()), None)
+    if cover is None:
+        meta = next((m for m in package.iter(f"{opf_ns}meta") if m.get("name") == "cover"), None)
+        item = manifest.get(meta.get("content")) if meta is not None else None
+        cover = item.get("href") if item is not None else None
+    return member, [resolve(href) for href in hrefs if href], resolve(cover) if cover else None
+
+
+def _epub_chapters(data: bytes) -> list[bytes]:
+    """An EPUB's readable chapters in spine order, straight from the zip."""
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        member, names, _ = _epub_open(archive)
+        return [content for content in map(member, names) if content is not None]
+
+
+# Images in an EPUB (1.12.0). A text book's pictures are mostly covers,
+# ornaments, diagrams and equations, where OCR reads nothing or noise, and
+# sometimes a figure or table that is real text; a scanned or comic book is
+# all images. So, in reading order, after the chapter's own text:
+#   - the cover is skipped (its text is the title and author: the book has them);
+#   - an image smaller than EPUB_GLYPH_PIXELS on a side is an inline glyph or
+#     ornament, which Tesseract cannot read on its own;
+#   - an image with real alt text is given by its alt text, not OCR;
+#   - a chapter that is only an image (under EPUB_IMAGE_PAGE_CHARS of text) is
+#     a page: its OCR is always kept;
+#   - any other image's OCR is kept only if it adds real words the book does
+#     not already have.
+# Measured on Project Gutenberg's illustrated Alice, Einstein's Relativity (61
+# images) and Euclid (639); see evaluations/speed-2026-12.
+EPUB_IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff")
+EPUB_GLYPH_PIXELS = 40
+EPUB_IMAGE_PAGE_CHARS = 200
+EPUB_OCR_SECONDS = 20.0
+EPUB_OCR_WORKERS = max(2, min(8, (os.cpu_count() or 2) // 2))
+_EPUB_IMG = None
+
+
+def _epub_images(markup: str, chapter: str) -> list[tuple[str, str]]:
+    """(member name, alt text) for each image the chapter shows, in order."""
+    import posixpath
+    import re
+    import urllib.parse
+
+    global _EPUB_IMG
+    if _EPUB_IMG is None:
+        _EPUB_IMG = re.compile(r"<(?:img|image)\b[^>]*>", re.I)
+    found = []
+    for tag in _EPUB_IMG.findall(markup):
+        source = re.search(r"""(?:\bsrc|xlink:href|\bhref)\s*=\s*["']([^"']+)["']""", tag, re.I)
+        if not source or source.group(1).startswith(("data:", "http:", "https:")):
+            continue
+        alt = re.search(r"""\balt\s*=\s*["']([^"']*)["']""", tag, re.I)
+        name = posixpath.normpath(posixpath.join(posixpath.dirname(chapter),
+                                                 urllib.parse.unquote(source.group(1))))
+        if name.lower().endswith(EPUB_IMAGE_TYPES):
+            found.append((name, html.unescape(alt.group(1)).strip() if alt else ""))
+    return found
+
+
+def _words(text: str) -> list[str]:
+    import re
+
+    return re.findall(r"[^\W\d_]{3,}", text.lower())
+
+
+def _real_alt(alt: str, name: str) -> bool:
+    """Alt text that describes the image, not a file name or placeholder."""
+    import posixpath
+    import re
+
+    stem = posixpath.splitext(posixpath.basename(name))[0].lower()
+    if not alt or alt.lower() in stem or re.fullmatch(r"(?i)(?:image|img|figure|fig|pict|"
+                                                       r"picture|illustration|cover)?[\s_.-]*\d*",
+                                                       alt):
+        return False
+    return len(_words(alt)) >= 2
+
+
+def _adds_words(recovered: str, confidence, known: set) -> bool:
+    words = _words(recovered)
+    if len(words) < 3 or (confidence is not None and confidence < 60):
+        return False
+    return sum(word not in known for word in words) / len(words) > 0.2
+
+
 def _from_epub(data: bytes, limit: int) -> str:
-    """An EPUB is a zip of XHTML, so it goes through the same extractor as a
-    web page -- which is what those documents are."""
-    import ebooklib
-    from ebooklib import epub
+    """An EPUB is a zip of XHTML, so each chapter goes through the same
+    extractor as a web page, which is what those documents are; its images
+    follow the rules above, OCR'd EPUB_OCR_WORKERS at a time within
+    EPUB_OCR_SECONDS and placed after their chapter's text."""
+    import concurrent.futures
+    import time
+    import zipfile
 
     from . import extract as _fx
+    from .content import short_text
 
-    book = epub.read_epub(io.BytesIO(data), options={"ignore_ncx": True})
+    context = _DOC_CONTEXT.get() or {}
+    allow_ocr = bool((context.get("options") or {}).get("allow_ocr"))
+    metadata = context.get("metadata")
+    chapters, shown, size = [], [], 0
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        member, names, cover = _epub_open(archive)
+        for name in names:
+            content = member(name)
+            if content is None:
+                continue
+            markup = content.decode("utf-8", "replace")
+            got = _fx.extract(markup, max_chars=limit)
+            text = (got["text"] if got["ok"] else short_text(markup)).strip()
+            page = len(text) < EPUB_IMAGE_PAGE_CHARS
+            images = []
+            for image, alt in _epub_images(markup, name):
+                shown.append(image)
+                if image == cover:
+                    continue
+                images.append(("alt", alt) if _real_alt(alt, image) else ("ocr", image))
+            chapters.append({"text": text, "page": page, "images": images})
+            size += len(text)
+            if size > limit:
+                break
+        # Images are read from the zip here, while it is open; OCR runs after.
+        jobs = []
+        if allow_ocr:
+            for number, chapter in enumerate(chapters):
+                for kind, image in chapter["images"]:
+                    if kind == "ocr":
+                        blob = _epub_image_blob(member, image, chapter["page"])
+                        if blob:
+                            jobs.append((number, image, blob))
+    known = set()
+    for chapter in chapters:
+        known.update(_words(chapter["text"]))
+    found, unread = {}, 0
+    if jobs:
+        started = time.monotonic()
+        pool = concurrent.futures.ThreadPoolExecutor(EPUB_OCR_WORKERS)
+        futures = {pool.submit(_epub_ocr, blob, limit): (number, image)
+                   for number, image, blob in jobs}
+        try:
+            for future in concurrent.futures.as_completed(
+                    futures, timeout=max(0.0, EPUB_OCR_SECONDS - (time.monotonic() - started))):
+                result = future.result()
+                if result is not None:
+                    found[futures[future]] = result
+        except concurrent.futures.TimeoutError:
+            pass
+        unread = sum(not future.done() for future in futures)
+        pool.shutdown(wait=False, cancel_futures=True)
     parts = []
-    ordered = [
-        book.get_item_with_id(identifier) for identifier, linear in book.spine if linear != "no"
-    ]
-    for item in ordered or book.get_items_of_type(ebooklib.ITEM_DOCUMENT):
-        if item is None:
-            continue
-        got = _fx.extract(item.get_content().decode("utf-8", "replace"), max_chars=limit)
-        if got["ok"]:
-            parts.append(got["text"])
-        else:
-            from .content import short_text
-
-            recovered = short_text(item.get_content().decode("utf-8", "replace"))
-            if recovered:
-                parts.append(recovered)
-        if sum(len(x) for x in parts) > limit:
-            break
+    for number, chapter in enumerate(chapters):
+        notes = []
+        for kind, image in chapter["images"]:
+            if kind == "alt":
+                notes.append("[Image: %s]" % image)
+                continue
+            words, confidence = found.get((number, image), ("", None))
+            if (chapter["page"] and _words(words)) or _adds_words(words, confidence, known):
+                notes.append("[Text in image %s]\n%s" % (image.rsplit("/", 1)[-1], words))
+                known.update(_words(words))
+        block = "\n\n".join(filter(None, [chapter["text"], *notes]))
+        if block:
+            parts.append(block)
+    if metadata is not None:
+        metadata["embedded_images"] = list(dict.fromkeys(shown))
+        if unread:
+            metadata["partial"] = True
+            metadata.setdefault("warnings", []).append(
+                "%d of %d images were not read by OCR within the %d s image budget; the text "
+                "is complete." % (unread, len(jobs), EPUB_OCR_SECONDS))
     return "\n\n".join(parts)
+
+
+def _epub_image_blob(member, image, page):
+    """The image's bytes, or None for a glyph-sized one outside an image page."""
+    from PIL import Image
+
+    try:
+        blob = member(image)
+        if not blob:
+            return None
+        with Image.open(io.BytesIO(blob)) as picture:
+            if min(picture.size) < EPUB_GLYPH_PIXELS and not page:
+                return None
+    except (ValueError, OSError):
+        return None
+    return blob
+
+
+def _epub_ocr(blob, limit):
+    """(text, word confidence) from one image, or None when OCR fails."""
+    import subprocess
+
+    from . import formats, ocr
+
+    ocr.THREAD_OVERRIDE.set(1)  # this worker thread's own context
+    try:
+        text, details = formats.image_text(blob, limit)
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return None
+    return text.strip(), details.get("ocr_word_confidence")
 
 
 def _from_rtf(data: bytes, limit: int) -> str:

@@ -7,7 +7,7 @@ import pytest
 from dethrottled import fetch
 
 openpyxl = pytest.importorskip("openpyxl")
-pymupdf = pytest.importorskip("pymupdf")
+pymupdf = pytest.importorskip("tests.pdfkit")
 
 
 class Response:

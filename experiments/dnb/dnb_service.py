@@ -589,15 +589,31 @@ async def _crawl(body: CrawlRequest, request: Request = None):
                 )
                 page.remove_listener("response", capture)
                 response = responses[-1] if responses else None
+                loaded = time.monotonic()
                 if config["wait"]:
                     await page.locator(config["wait"]).first.wait_for(
                         state="attached", timeout=config["timeout"]
                     )
-                if config["delay"]:
-                    await asyncio.sleep(config["delay"])
+                waited = time.monotonic()
                 deadline = started + config["timeout"] / 1000 + config["delay"]
-                await _settle_network(page, deadline)
+                # `render_delay` is the least time to wait after load, and runs
+                # alongside the settle, which waits for the same thing (network
+                # idle or stable text). Until 1.12.0 it was slept first and the
+                # settle followed it, adding the delay to every render.
+                settle_outcome = await _settle_network(page, deadline)
+                floor = waited + config["delay"] - time.monotonic()
+                if floor > 0:
+                    await asyncio.sleep(floor)
+                settled = time.monotonic()
                 await _settle_infinite_scroll(page, deadline)
+                scrolled = time.monotonic()
+                phases = {
+                    "navigate_ms": round((loaded - started) * 1000),
+                    "wait_for_ms": round((waited - loaded) * 1000),
+                    "settle_ms": round((settled - waited) * 1000),
+                    "settle_outcome": settle_outcome,
+                    "scroll_ms": round((scrolled - settled) * 1000),
+                }
                 final_url = page.url
                 status = navigation["status"]
                 headers = await response.all_headers() if response else {}
@@ -629,6 +645,7 @@ async def _crawl(body: CrawlRequest, request: Request = None):
                     **_render_browser_report(started),
                     "page_mode": key[-1] if key else "anonymous",
                     "elapsed_ms": round((time.monotonic() - started) * 1000, 2),
+                    "phases": phases,
                 },
             )
             if navigation["access"]["status"] in {"challenge", "login_required"}:

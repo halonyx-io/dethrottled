@@ -1,0 +1,8 @@
+{
+ "dethrottled": "1.12.0",
+ "crawl4ai": "0.9.6",
+ "jina": "hosted r.jina.ai, keyless tier (no version exposed)",
+ "firecrawl": "ghcr.io/firecrawl/firecrawl:2.11.979",
+ "playwright_mcp": "0.0.88",
+ "playwright_mcp_image": "mcr.microsoft.com/playwright/mcp@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3"
+}

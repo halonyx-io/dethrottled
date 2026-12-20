@@ -20,7 +20,7 @@ def test_source_installs_do_not_guess_network_services(monkeypatch):
     assert workers.endpoint("speech") == ""
 
 
-@pytest.mark.parametrize("name", ["speech", "layout", "formats"])
+@pytest.mark.parametrize("name", ["speech", "formats"])
 def test_started_worker_discovery_is_cached_and_explicit_settings_win(monkeypatch, name):
     monkeypatch.setenv("DETHROTTLED_AUTO_WORKERS", "1")
     calls = []

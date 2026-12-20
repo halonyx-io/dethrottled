@@ -33,20 +33,10 @@ def audit(root):
             + ", unknown="
             + repr(sorted(listed - routes))
         )
-    tree = ast.parse((root / "src/dethrottled/mcp_adapter.py").read_text())
-    tools = {
-        node.name
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and any(
-            isinstance(d, ast.Call)
-            and isinstance(d.func, ast.Attribute)
-            and isinstance(d.func.value, ast.Name)
-            and d.func.value.id == "mcp"
-            and d.func.attr == "tool"
-            for d in node.decorator_list
-        )
-    }
+    sys.path.insert(0, str(root / "scripts"))
+    from mcp_tool_cost import registered_tools
+
+    tools = {tool["name"] for tool in registered_tools("full")["tools"]}
     skill = (root / "SKILL-dethrottled.md").read_text()
     for name in sorted(tools):
         if "`" + name + "`" not in text:

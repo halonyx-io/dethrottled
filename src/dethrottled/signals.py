@@ -147,6 +147,11 @@ def parse_date(value: str):
         return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
     except ValueError:
         pass
+    # Month precision, as RFCs declare their own date (`2022-06`): the first of
+    # the month, for age arithmetic; the value shown to callers is unchanged.
+    month = re.fullmatch(r"(\d{4})-(\d{2})", raw)
+    if month and 1 <= int(month[2]) <= 12:
+        return datetime(int(month[1]), int(month[2]), 1, tzinfo=timezone.utc)
     for pattern in _DATE_PATTERNS:
         match = pattern.search(raw)
         if not match:

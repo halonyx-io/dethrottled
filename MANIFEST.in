@@ -6,7 +6,6 @@ recursive-include browser-search *
 recursive-include workers *
 recursive-include format-worker *
 recursive-include media-worker *
-recursive-include docling-worker *
 recursive-include docker *
 recursive-include adapters *
 recursive-include scripts *

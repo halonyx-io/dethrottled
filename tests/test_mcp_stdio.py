@@ -1,7 +1,6 @@
 """`dethrottled mcp`: the adapter's own tools over stdio, against a stand-in API."""
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
 import os
@@ -16,17 +15,17 @@ import pytest
 from dethrottled import mcp_stdio
 
 ROOT = Path(__file__).resolve().parents[1]
-ADAPTER = ROOT / "src/dethrottled/mcp_adapter.py"
 
-
-def _adapter_tool_names():
-    tree = ast.parse(ADAPTER.read_text())
-    names = set()
-    for node in tree.body:
-        if isinstance(node, ast.AsyncFunctionDef) and any(
-                "mcp.tool" in ast.unparse(d) for d in node.decorator_list):
-            names.add(node.name)
-    return names
+# The 1.12 contract. A change here is a breaking change for MCP clients: it needs a
+# changelog entry, the skill and the client playbook updated together.
+FULL = {"search", "fetch", "research", "search_and_fetch", "crawl_site", "corpus_search",
+        "drive", "document", "fetch_job", "server_info"}
+CORE = {"search", "fetch", "research", "document", "drive", "server_info"}
+LEGACY = {"search", "fetch", "extract_with_links", "search_and_fetch", "research", "drive",
+          "read_document", "document_status", "view_document_image", "start_fetch_job",
+          "read_fetch_job", "cancel_fetch_job", "resume_fetch_job", "inspect_document",
+          "crawl_site", "corpus_search", "corpus_stats", "ready", "capabilities", "status",
+          "stats"}
 
 
 class _Backend(BaseHTTPRequestHandler):
@@ -52,7 +51,18 @@ class _Backend(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.seen.append({"method": "POST", "path": self.path, "body": body,
                           "authorization": self.headers.get("Authorization")})
-        self._reply([{"url": "https://1.1.1.1/", "quality": "ok", "content": "stand-in"}])
+        if self.path.startswith(("/jobs/", "/documents/")):  # these return one object
+            self._reply({"status": "ok", "workflow": {"next_actions": []}})
+            return
+        # A follow-up as the server emits it: the 1.12 tool, a separate action, and
+        # arguments that are a valid REST body for endpoint.
+        self._reply([{"url": "https://1.1.1.1/", "quality": "ok", "content": "stand-in",
+                      "workflow": {"next_actions": [
+                          {"tool": "document", "action": {"action": "read"},
+                           "endpoint": "/documents/read",
+                           "arguments": {"document_id": "doc_a", "offset": 10}},
+                          {"tool": "fetch", "endpoint": "/fetch",
+                           "arguments": {"urls": ["https://1.1.1.1/"]}}]}}])
 
 
 @pytest.fixture
@@ -91,7 +101,7 @@ def test_stdio_serves_the_adapters_tools_and_reads_as_the_local_caller(backend):
             return info, tools, searched, fetched, refused
 
     info, tools, searched, fetched, refused = asyncio.run(run())
-    assert tools == _adapter_tool_names() and len(tools) >= 20
+    assert tools == FULL
     assert info.instructions  # the same agent workflow the HTTP adapter serves
     assert not searched.isError and not fetched.isError
     assert refused.isError  # unknown arguments are refused, as over HTTP
@@ -101,17 +111,87 @@ def test_stdio_serves_the_adapters_tools_and_reads_as_the_local_caller(backend):
     assert all(call["authorization"] is None for call in seen)
 
 
-def test_stdio_core_profile_keeps_six_tools(backend):
+@pytest.mark.parametrize("profile,expected", [("core", CORE), ("legacy", LEGACY)])
+def test_stdio_profiles(backend, profile, expected):
     url, _ = backend
 
     async def run():
-        transport, ClientSession = await _session(url, "--tools", "core")
+        transport, ClientSession = await _session(url, "--tools", profile)
         async with transport as (read, write), ClientSession(read, write) as session:
             await session.initialize()
             return {tool.name for tool in (await session.list_tools()).tools}
 
-    assert asyncio.run(run()) == {"search", "fetch", "search_and_fetch", "read_document",
-                                  "drive", "capabilities"}
+    assert asyncio.run(run()) == expected
+
+
+def _call(url, calls, *extra):
+    async def run():
+        transport, ClientSession = await _session(url, *extra)
+        async with transport as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            return [await session.call_tool(name, arguments) for name, arguments in calls]
+    return asyncio.run(run())
+
+
+def test_merged_tools_route_to_the_same_endpoints(backend):
+    url, seen = backend
+    results = _call(url, [
+        ("document", {"action": "read", "document_id": "doc_a", "offset": 5}),
+        ("document", {"action": "structure", "document_id": "doc_a", "limit": 3}),
+        ("document", {"action": "status", "url": "https://1.1.1.1/"}),
+        ("fetch_job", {"action": "start", "urls": ["https://1.1.1.1/"]}),
+        ("fetch_job", {"action": "read", "job_id": "job_a"}),
+        ("fetch_job", {"action": "cancel", "job_id": "job_a"}),
+        ("fetch", {"urls": ["https://1.1.1.1/"], "links": True}),
+        ("server_info", {"section": "corpus"}),
+        ("server_info", {}),
+    ])
+    assert not any(result.isError for result in results)
+    posts = [(call["path"], call["body"]) for call in seen if call["method"] == "POST"]
+    paths = [path for path, _ in posts]
+    assert paths == ["/documents/read", "/documents/structure", "/documents/status",
+                     "/jobs/fetch", "/jobs/read", "/jobs/cancel", "/extract-with-links"]
+    read = posts[0][1]
+    assert read["document_id"] == "doc_a" and read["offset"] == 5
+    assert read["max_chars"] == 12000 and read["response_format"] == "concise"
+    assert "action" not in read and "limit" not in read  # only the action's own fields
+    assert posts[4][1]["cursor"] == 0
+    assert [c["path"] for c in seen if c["method"] == "GET"] == ["/corpus/stats",
+                                                                 "/v2/capabilities"]
+
+
+def test_an_argument_for_another_action_is_refused_not_dropped(backend):
+    url, seen = backend
+    results = _call(url, [
+        ("document", {"action": "structure", "document_id": "doc_a", "page_start": 2}),
+        ("document", {"action": "status", "url": "https://1.1.1.1/", "document_id": "d"}),
+        ("document", {"action": "read"}),
+        ("fetch_job", {"action": "cancel", "job_id": "job_a", "cursor": 4}),
+        ("fetch_job", {"action": "read"}),
+        ("fetch", {"urls": ["https://1.1.1.1/"], "links": True, "focus": "pricing"}),
+    ])
+    assert all(result.isError for result in results)
+    assert "page_start" in results[0].content[0].text
+    assert "focus" in results[-1].content[0].text
+    assert not [call for call in seen if call["method"] == "POST"]
+
+
+@pytest.mark.parametrize("profile,first", [
+    ("full", {"tool": "document",
+              "arguments": {"action": "read", "document_id": "doc_a", "offset": 10}}),
+    ("core", {"tool": "document",
+              "arguments": {"action": "read", "document_id": "doc_a", "offset": 10}}),
+    ("legacy", {"tool": "read_document",
+                "arguments": {"document_id": "doc_a", "offset": 10}}),
+])
+def test_next_actions_are_callable_in_each_profile(backend, profile, first):
+    url, _ = backend
+    result, = _call(url, [("fetch", {"urls": ["https://1.1.1.1/"]})], "--tools", profile)
+    actions = json.loads(result.content[0].text)["workflow"]["next_actions"]  # first row
+    assert {k: actions[0][k] for k in ("tool", "arguments")} == first
+    assert "action" not in actions[0] and actions[0]["endpoint"] == "/documents/read"
+    assert actions[1]["tool"] == "fetch" and actions[1]["arguments"] == {
+        "urls": ["https://1.1.1.1/"]}
 
 
 def test_a_token_is_sent_as_a_bearer_to_a_gateway(backend):

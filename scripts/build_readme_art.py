@@ -198,9 +198,9 @@ def escalation(fonts):
         ("01", "Plain HTTP", ["Static pages, PDFs and", "files usually stop here."]),
         ("02", "Browser-compatible", ["The same HTTPS handshake", "a browser makes, for sites",
                                       "built for browsers."]),
-        ("03", "JavaScript render", ["Chrome renders the page,", "waits for text to settle",
+        ("03", "JavaScript render", ["A browser renders the page,", "waits for text to settle",
                                      "and scrolls endless feeds."]),
-        ("04", "Real browser", ["Full Chrome loads the page", "as a visitor would, opens",
+        ("04", "Real browser", ["A full browser loads it", "as a visitor would, opens",
                                 "sections, waits out loaders."]),
     ]
     width, gap, base = 262, 40, 352

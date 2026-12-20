@@ -13,18 +13,26 @@
 #   dnb          private Chrome worker for discovery, rendering and interaction
 #   format-worker   private MSG/XLSB parsing, discovered automatically
 #
-# Add --profile media, --profile layout, or --profile full for local inference.
+# Add --profile media for local speech-to-text (--profile full is the same).
 #
-# The two upstream images are pinned by tag AND digest rather than :latest, so
+# dethrottled's own images (api, dnb, tor, formats, media) are published for
+# AMD64 and ARM64 at each release as ghcr.io/halonyx-io/dethrottled-*:<version>,
+# except dnb on AMD64, which runs Google Chrome and is always built locally.
+# `up` downloads the ones it does not have and builds any it cannot download, so
+# an unreleased checkout still starts. `up --build` builds every one from this
+# checkout instead. DETHROTTLED_IMAGE_REGISTRY changes the prefix: set it empty
+# (DETHROTTLED_IMAGE_REGISTRY=) for local names that are never downloaded.
+#
+# The upstream SearXNG image is pinned by tag AND digest rather than :latest, so
 # this file describes one stack rather than whatever upstream shipped today.
-# See the comments at each image for how to move them forward.
+# See the comment at that image for how to move it forward.
 
 name: dethrottled
 
 services:
   dethrottled:
     build: .
-    image: dethrottled-api:${DETHROTTLED_VERSION:-1.11.4}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-api:${DETHROTTLED_VERSION:-1.12.0}
     ulimits:
       core: 0
     restart: unless-stopped
@@ -68,7 +76,6 @@ services:
       DETHROTTLED_RENDER_URL: http://dnb:19888
       DETHROTTLED_AUTO_WORKERS: "${DETHROTTLED_AUTO_WORKERS:-1}"
       DETHROTTLED_DATA_DIR: /data
-      DETHROTTLED_LAYOUT_WORKER_URL: "${DETHROTTLED_LAYOUT_WORKER_URL:-}"
       DETHROTTLED_EXA_API_KEY: "${DETHROTTLED_EXA_API_KEY:-}"
       DETHROTTLED_TAVILY_API_KEY: "${DETHROTTLED_TAVILY_API_KEY:-}"
       DETHROTTLED_PARALLEL_API_KEY: "${DETHROTTLED_PARALLEL_API_KEY:-}"
@@ -125,7 +132,7 @@ services:
       context: .
       dockerfile: browser-search/Dockerfile
       target: dnb
-    image: dethrottled-dnb:${DETHROTTLED_VERSION:-1.11.4}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-dnb:${DETHROTTLED_VERSION:-1.12.0}
     group_add: ["10001"]
     init: true
     restart: unless-stopped
@@ -211,7 +218,7 @@ services:
     build:
       context: .
       dockerfile: docker/tor/Dockerfile
-    image: dethrottled-tor:${DETHROTTLED_VERSION:-1.11.4}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-tor:${DETHROTTLED_VERSION:-1.12.0}
     restart: unless-stopped
     init: true
     read_only: true
@@ -228,31 +235,11 @@ services:
     tmpfs: [/tmp]
     expose: ["9050"]
 
-  docling-worker:
-    profiles: [layout, full]
-    build:
-      context: .
-      dockerfile: docling-worker/Dockerfile
-    image: dethrottled-docling:${DETHROTTLED_VERSION:-1.11.4}
-    ulimits:
-      core: 0
-    init: true
-    restart: unless-stopped
-    environment:
-      OMP_NUM_THREADS: "${DETHROTTLED_WORKER_THREADS:-4}"
-      # Seconds a loaded child waits for the next PDF after a conversion: ~620 MB
-      # while it waits, ~6 s saved on each conversion it serves. 0: always cold.
-      WORKER_WARM_SECONDS: "${DETHROTTLED_LAYOUT_WARM_SECONDS:-180}"
-    volumes: [layout-models:/models]
-    expose: ["19891"]
-    mem_limit: 8g
-    cpus: 4
-    pids_limit: 256
   format-worker:
     build:
       context: .
       dockerfile: format-worker/Dockerfile
-    image: dethrottled-formats:${DETHROTTLED_VERSION:-1.11.4}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-formats:${DETHROTTLED_VERSION:-1.12.0}
     ulimits:
       core: 0
     init: true
@@ -266,7 +253,7 @@ services:
     build:
       context: .
       dockerfile: media-worker/Dockerfile
-    image: dethrottled-media:${DETHROTTLED_VERSION:-1.11.4}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-media:${DETHROTTLED_VERSION:-1.12.0}
     ulimits:
       core: 0
     init: true
@@ -285,6 +272,5 @@ volumes:
   adblock-state:
   dethrottled-data:
   media-models:
-  layout-models:
   tor-state:
   tor-control:

@@ -20,7 +20,9 @@ from pathlib import Path
 from . import __version__
 
 LABEL = 'io.dethrottled.managed'
-PROFILES = {'default': [], 'media': ['media'], 'layout': ['layout'], 'full': ['full']}
+# 'full' is kept so existing COMPOSE_PROFILES=full keeps working: since the
+# docling layout worker left in 1.12.0 it means the same as 'media'.
+PROFILES = {'default': [], 'media': ['media'], 'full': ['full']}
 BASE = ['dethrottled', 'dnb', 'searxng', 'format-worker']
 
 
@@ -56,10 +58,32 @@ def prerequisites():
                                        'DockerRootDir', 'OperatingSystem')}
 
 
+# Before 1.12.0 the managed stack built its own images under these names; the
+# prebuilt ghcr.io images replace them, so unused ones are only lost disk space.
+SUPERSEDED = re.compile(
+    r'^dethrottled-managed-(?:dethrottled|dnb|format-worker|media-worker|tor):[\w.-]+$')
+
+
+def remove_superseded_images():
+    """Remove pre-1.12 managed images that no container uses; return their names."""
+    listed = run(['docker', 'image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'])
+    removed = []
+    for name in (line.strip() for line in (listed or '').splitlines()):
+        if not SUPERSEDED.match(name):
+            continue
+        try:  # without --force Docker refuses an image any container uses
+            run(['docker', 'image', 'rm', name])
+            removed.append(name)
+        except StackError:
+            pass
+    return removed
+
+
 def clean_environment(port):
     env = {k: v for k, v in os.environ.items() if not k.startswith(
         ('DETHROTTLED_', 'COMPOSE_', 'CRAWL4AI_'))}
-    for switch in ('DETHROTTLED_ADBLOCK', 'DETHROTTLED_RERANK', 'DETHROTTLED_RERANK_DEPTH',
+    for switch in ('DETHROTTLED_ADBLOCK', 'DETHROTTLED_IMAGE_REGISTRY',
+                   'DETHROTTLED_RERANK', 'DETHROTTLED_RERANK_DEPTH',
                    'DETHROTTLED_RERANK_MAX_TOKENS', 'DETHROTTLED_RERANK_TEXT_CHARS',
                    'DETHROTTLED_RERANK_THREADS', 'DETHROTTLED_RERANK_KEEP_FIRST',
                    'DETHROTTLED_TOR'):
@@ -174,8 +198,7 @@ def inspect_status(project, port, profile):
                          'starting': 'initializing'}.get(health, 'unavailable')
         services[name] = {'state': readiness, 'container_state': state['Status'],
                           'health': health}
-    expected = BASE + (['media-worker'] if profile in {'media', 'full'} else []) + (
-        ['docling-worker'] if profile in {'layout', 'full'} else [])
+    expected = BASE + (['media-worker'] if profile in {'media', 'full'} else [])
     for name in expected:
         services.setdefault(name, {'state': 'unavailable', 'container_state': 'missing'})
     api = next((c for c in active if c['Config']['Labels'][
@@ -191,7 +214,7 @@ def inspect_status(project, port, profile):
             workers = json.loads(run(['docker', 'exec', api['Id'], 'python', '-c', probe]))
             names = {'browser': 'dnb', 'renderer': 'dnb',
                      'formats': 'format-worker', 'speech': 'media-worker',
-                     'layout': 'docling-worker', 'searxng': 'searxng'}
+                     'searxng': 'searxng'}
             for worker, report in workers.items():
                 name = names[worker]
                 if name not in services:
@@ -234,7 +257,10 @@ def main(argv=None):
     parser.add_argument('--port', type=int)
     parser.add_argument('--profile', choices=list(PROFILES))
     parser.add_argument('--timeout', type=int, default=180,
-                        help='Readiness wait after build, seconds')
+                        help='Readiness wait after the images are ready, seconds')
+    parser.add_argument('--build', action='store_true',
+                        help='Build every image from the bundled sources instead of '
+                             'downloading the prebuilt ones (stack up)')
     parser.add_argument('--json', action='store_true', help='Machine-readable final report')
     parser.add_argument('--output', type=Path, help='Save a Guided Setup override here')
     parser.add_argument('--config', type=Path, help='Apply a saved Guided Setup override')
@@ -244,6 +270,8 @@ def main(argv=None):
 
         if args.config and args.action != 'up':
             raise StackError('--config is supported by stack up.')
+        if args.build and args.action != 'up':
+            raise StackError('--build is supported by stack up.')
         if args.output and args.action != 'configure':
             raise StackError('--output is supported by stack configure.')
         plan = guided.load(args.config) if args.config else None
@@ -286,14 +314,11 @@ def main(argv=None):
             if not port_is_ours:
                 check_port(port)
             context = prepare_context(root)
-            # Managed image names never overwrite the production :local tags.
-            build_services = ['dethrottled', 'dnb', 'format-worker',
-                              'media-worker', 'docling-worker', 'tor']
+            # Images keep the bundled Compose file's names: the prebuilt
+            # ghcr.io/halonyx-io/dethrottled-*:<version> of this exact release.
             override = {'services': {n: {'labels': {LABEL: '1',
-                         'io.dethrottled.version': __version__},
-                         **({'image': f'dethrottled-managed-{n}:{__version__}'}
-                            if n in build_services else {})}
-                         for n in [*BASE, 'tor', 'media-worker', 'docling-worker']}}
+                         'io.dethrottled.version': __version__}}
+                         for n in [*BASE, 'tor', 'media-worker']}}
             if plan:
                 for name, options in plan['services'].items():
                     override['services'][name].update(options)
@@ -311,15 +336,32 @@ def main(argv=None):
                       'Model downloads require network access and disk space; see '
                       'https://github.com/halonyx-io/dethrottled/blob/main/docs/REQUIREMENTS.md '
                       'for measured costs.', file=sys.stderr)
-            print('Preparing selected worker images (first build downloads dependencies/models). '
-                  'Optional speech/layout models initialize on first use.', file=sys.stderr)
+            if args.build:
+                print('Building every image from the bundled sources; the first build '
+                      'downloads dependencies and models, so it takes a while.', file=sys.stderr)
+            else:
+                print(f'Downloading the prebuilt {__version__} images (once, about 5 GB on disk); '
+                      'any that cannot be downloaded are built from the bundled sources. '
+                      'The optional speech model initializes on first use.', file=sys.stderr)
+                if (engine or {}).get('Architecture') in {'x86_64', 'amd64'}:
+                    print('On AMD64 the browser image is built here, because it contains '
+                          'Google Chrome, which is not redistributed; that takes a few '
+                          'minutes.', file=sys.stderr)
             started = time.monotonic()
             cmd = command(context, args.project)
             for selected in PROFILES[profile]:
                 cmd += ['--profile', selected]
+            environment = clean_environment(port)
             try:
-                run([*cmd, 'up', '-d', '--build'], capture=False,
-                    env=clean_environment(port), cwd=context)
+                if args.build:
+                    run([*cmd, 'up', '-d', '--build'], capture=False,
+                        env=environment, cwd=context)
+                else:
+                    # A failed download is not fatal: `up` builds whatever is still
+                    # missing from the bundled sources, which every Compose v2 does.
+                    run([*cmd, 'pull', '--ignore-pull-failures'], capture=False,
+                        env=environment, cwd=context)
+                    run([*cmd, 'up', '-d'], capture=False, env=environment, cwd=context)
             except StackError as exc:
                 report = inspect_status(args.project, port, profile)
                 report.update(started=False, error=str(exc),
@@ -330,7 +372,7 @@ def main(argv=None):
             while True:
                 report = inspect_status(args.project, port, profile)
                 accepted = all(s['state'] == 'ready' or (
-                    n in {'media-worker', 'docling-worker'} and s['state'] == 'initializing'
+                    n == 'media-worker' and s['state'] == 'initializing'
                     and s.get('probe', {}).get('initialization') == 'first_use_download')
                     for n, s in report['services'].items() if n in report['selected_services'])
                 if accepted or time.monotonic() >= deadline:
@@ -342,6 +384,7 @@ def main(argv=None):
                           {'browser-search', 'crawl4ai'}]
                 if legacy:
                     run(['docker', 'stop', *legacy])
+                report['removed_images'] = remove_superseded_images()
             report['startup_seconds'] = round(time.monotonic() - started, 2)
             report['started'] = accepted
             print(json.dumps(report, indent=2))

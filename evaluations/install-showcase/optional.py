@@ -1,4 +1,8 @@
-"""Four real inference requests: first-use initialization, then three cached-model jobs."""
+"""Four real inference requests: first-use initialization, then three cached-model jobs.
+
+`--kind layout` measured the docling layout worker, removed in 1.12.0; its
+recorded results stay under results/. Only `media` can run against 1.12.0.
+"""
 
 import argparse
 import hashlib

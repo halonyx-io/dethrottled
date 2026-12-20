@@ -2,7 +2,7 @@
 
 import pytest
 
-pymupdf = pytest.importorskip("pymupdf")
+pymupdf = pytest.importorskip("tests.pdfkit")
 
 from dethrottled import formats  # noqa: E402
 

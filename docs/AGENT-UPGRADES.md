@@ -35,8 +35,8 @@ gaps; it does not verify semantic support or operate arbitrary application contr
    `research` assembles diverse sources and a coverage ledger without generating
    an answer.
 3. Inspect every source's quality and completeness. Continue a `document_id`
-   through `read_document`, inspect structure through `inspect_document`, and
-   view retained source images with `view_document_image` where available.
+   with `document` (`action="read"`), inspect structure with `action="structure"`,
+   and view retained source images with `action="image"` where available.
 4. Follow relevant `workflow.next_actions` when evidence is missing. Automatic
    recovery can try rendering, headed challenge/script-shell acquisition and
    bounded asset recovery. Explicit render/OCR restrictions take precedence.
@@ -79,8 +79,9 @@ inspection. A wrapper that exposes only flat text can hide document continuation
 and recovery even when the server supports them.
 
 Use canonical parameter names: `categories`, not `category`, and
-`format="html"`/`format="links"`, not MCP `raw`/`links` aliases. All 21 tools
-reject unexpected fields. A client that discards a field before transmission
+`format="html"`/`format="links"`, not MCP `raw`/`links` aliases. Every tool
+rejects unexpected fields, and a merged tool (`document`, `fetch_job`) also rejects
+an argument that belongs to one of its other actions. A client that discards a field before transmission
 remains outside server-side validation. [MCP reference](MCP-REFERENCE.md) lists
 source-derived tool parameters; the connected server's schemas are authoritative.
 

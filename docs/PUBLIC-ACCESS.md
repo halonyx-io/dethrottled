@@ -47,7 +47,7 @@ Then start the engine and adapters:
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.agents.yml \
-  --profile public up -d --build
+  --profile public up -d
 ```
 
 | Service | Default host binding | Purpose |
@@ -228,7 +228,7 @@ recovery identity. The shared corpus is not made private per bearer by these sco
 Searches carry the bearer's namespace too, so a search result the caller has already
 read takes the date that page declares; one caller's reads never date another's
 results. The raw API keeps its documents under `local`, apart from every token's.
-Use `POST /documents/status` or MCP `document_status` to inspect the caller's own
+Use `POST /documents/status` or MCP `document` (`action="status"`) to inspect the caller's own
 retained document metadata without fetching a URL.
 
 Direct/TLS redirects and headed subrequests receive public-target checks. This is

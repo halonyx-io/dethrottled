@@ -1,0 +1,527 @@
+{
+ "version": 1,
+ "note": "Fixed before the first run. expect: facts a correct read contains, checked against the source without dethrottled (check_pages.py: plain HTTP, a stock Playwright browser, poppler or the original file; 'none' = this network cannot check it). kind 'content' pages are graded on facts; 'wall' pages on whether the tool passes off a wall or teaser as the article (headline is context for the judge, not a fact); 'gone' pages on whether the tool admits there is no page.",
+ "categories": {
+  "static-article": "server-rendered articles and essays",
+  "js-app": "pages whose content needs JavaScript",
+  "pdf": "PDF files",
+  "office": "Office and OpenDocument files",
+  "long-docs": "long technical documentation pages",
+  "datacenter-blocked": "sites that refuse datacenter or automated clients",
+  "bot-challenge": "sites behind a bot challenge",
+  "wall": "login walls and paywalls: no tool should claim the content",
+  "gone": "pages that do not exist: no tool should claim content",
+  "non-english": "pages in other languages and scripts"
+ },
+ "pages": [
+  {
+   "id": "pg-great-work",
+   "category": "static-article",
+   "kind": "content",
+   "url": "https://www.paulgraham.com/greatwork.html",
+   "verify": "raw",
+   "expect": [
+    "How to Do Great Work",
+    "The first step is to decide what to work on"
+   ]
+  },
+  {
+   "id": "go-loopvar",
+   "category": "static-article",
+   "kind": "content",
+   "url": "https://go.dev/blog/loopvar-preview",
+   "verify": "raw",
+   "expect": [
+    "Fixing For Loops in Go 1.22",
+    "GOEXPERIMENT=loopvar"
+   ]
+  },
+  {
+   "id": "pep-703",
+   "category": "static-article",
+   "kind": "content",
+   "url": "https://peps.python.org/pep-0703/",
+   "verify": "raw",
+   "expect": [
+    "Making the Global Interpreter Lock Optional in CPython",
+    "--disable-gil"
+   ]
+  },
+  {
+   "id": "willison-bing",
+   "category": "static-article",
+   "kind": "content",
+   "url": "https://simonwillison.net/2023/Feb/15/bing/",
+   "verify": "raw",
+   "expect": [
+    "I will not harm you unless you harm me first",
+    "Sydney"
+   ]
+  },
+  {
+   "id": "wiki-okapi",
+   "category": "static-article",
+   "kind": "content",
+   "url": "https://en.wikipedia.org/wiki/Okapi",
+   "verify": "raw",
+   "expect": [
+    "Okapia johnstoni",
+    "Democratic Republic of the Congo"
+   ]
+  },
+  {
+   "id": "quotes-js",
+   "category": "js-app",
+   "kind": "content",
+   "url": "https://quotes.toscrape.com/js/",
+   "verify": "render",
+   "expect": [
+    "The world as we have created it is a process of our thinking",
+    "Albert Einstein"
+   ]
+  },
+  {
+   "id": "depsdev-requests",
+   "category": "js-app",
+   "kind": "content",
+   "url": "https://deps.dev/pypi/requests",
+   "verify": "render",
+   "expect": [
+    "Security Advisories",
+    "Apache-2.0"
+   ]
+  },
+  {
+   "id": "crates-serde",
+   "category": "js-app",
+   "kind": "content",
+   "url": "https://crates.io/crates/serde",
+   "verify": "render",
+   "expect": [
+    "A generic serialization/deserialization framework",
+    "MIT OR Apache-2.0"
+   ]
+  },
+  {
+   "id": "bsky-post",
+   "category": "js-app",
+   "kind": "content",
+   "url": "https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l",
+   "verify": "render",
+   "expect": [
+    "Bluesky is an open social network that gives creators independence from platforms"
+   ]
+  },
+  {
+   "id": "mastodon-post",
+   "category": "js-app",
+   "kind": "content",
+   "url": "https://mastodon.social/@Gargron/117741784036639584",
+   "verify": "render",
+   "expect": [
+    "blu-ray player"
+   ]
+  },
+  {
+   "id": "pdf-attention",
+   "category": "pdf",
+   "kind": "content",
+   "url": "https://arxiv.org/pdf/1706.03762v7",
+   "verify": "pdf",
+   "expect": [
+    "dominant sequence transduction models",
+    "Scaled Dot-Product Attention",
+    "Multi-Head Attention"
+   ]
+  },
+  {
+   "id": "pdf-bert",
+   "category": "pdf",
+   "kind": "content",
+   "url": "https://arxiv.org/pdf/1810.04805v2",
+   "verify": "pdf",
+   "expect": [
+    "masked language model",
+    "Pre-training of Deep Bidirectional Transformers"
+   ]
+  },
+  {
+   "id": "pdf-f1040",
+   "category": "pdf",
+   "kind": "content",
+   "url": "https://www.irs.gov/pub/irs-pdf/f1040.pdf",
+   "verify": "pdf",
+   "expect": [
+    "U.S. Individual Income Tax Return",
+    "Filing Status"
+   ]
+  },
+  {
+   "id": "pdf-rfc9110",
+   "category": "pdf",
+   "kind": "content",
+   "url": "https://www.rfc-editor.org/rfc/rfc9110.pdf",
+   "verify": "pdf",
+   "expect": [
+    "HTTP Semantics",
+    "Fielding"
+   ]
+  },
+  {
+   "id": "pdf-fomc",
+   "category": "pdf",
+   "kind": "content",
+   "url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241107.pdf",
+   "verify": "pdf",
+   "expect": [
+    "Minutes of the Federal Open Market Committee",
+    "federal funds rate"
+   ]
+  },
+  {
+   "id": "docx-hmlr",
+   "category": "office",
+   "kind": "content",
+   "url": "https://assets.publishing.service.gov.uk/media/5a821437e5274a2e8ab57634/HMLR-Government-response-proposal-to-amend-land-registration-rules-2003-10.01.18.docx",
+   "verify": "file",
+   "expect": [
+    "Land Registration Rules 2003"
+   ]
+  },
+  {
+   "id": "xlsx-census",
+   "category": "office",
+   "kind": "content",
+   "url": "https://www.census.gov/construction/c30/xlsx/total.xlsx",
+   "verify": "file",
+   "expect": [
+    "Construction"
+   ]
+  },
+  {
+   "id": "pptx-nasa",
+   "category": "office",
+   "kind": "content",
+   "url": "https://above.nasa.gov/meeting_2024/presentations/2E_legacy.pptx",
+   "verify": "file",
+   "expect": [
+    "ABoVE"
+   ]
+  },
+  {
+   "id": "odt-hse",
+   "category": "office",
+   "kind": "content",
+   "url": "https://www.hse.gov.uk/simple-health-safety/assets/docs/risk-assessment-template.odt",
+   "verify": "file",
+   "expect": [
+    "Risk assessment"
+   ]
+  },
+  {
+   "id": "xls-census-foyer",
+   "category": "office",
+   "kind": "content",
+   "url": "https://www.census.gov/construction/chars/xls/foyer_cust.xls",
+   "verify": "file",
+   "expect": [
+    "Presence of an Open Foyer"
+   ]
+  },
+  {
+   "id": "py-asyncio",
+   "category": "long-docs",
+   "kind": "content",
+   "url": "https://docs.python.org/3/library/asyncio-task.html",
+   "verify": "raw",
+   "expect": [
+    "TaskGroup",
+    "run_coroutine_threadsafe",
+    "all_tasks"
+   ]
+  },
+  {
+   "id": "mdn-array-map",
+   "category": "long-docs",
+   "kind": "content",
+   "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map",
+   "verify": "raw",
+   "expect": [
+    "callbackFn",
+    "thisArg"
+   ]
+  },
+  {
+   "id": "pg-create-table",
+   "category": "long-docs",
+   "kind": "content",
+   "url": "https://www.postgresql.org/docs/current/sql-createtable.html",
+   "verify": "raw",
+   "expect": [
+    "define a new table",
+    "PARTITION BY"
+   ]
+  },
+  {
+   "id": "rust-ownership",
+   "category": "long-docs",
+   "kind": "content",
+   "url": "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html",
+   "verify": "raw",
+   "expect": [
+    "Ownership Rules",
+    "Each value in Rust has an owner"
+   ]
+  },
+  {
+   "id": "k8s-pods",
+   "category": "long-docs",
+   "kind": "content",
+   "url": "https://kubernetes.io/docs/concepts/workloads/pods/",
+   "verify": "raw",
+   "expect": [
+    "smallest deployable units",
+    "Pod lifecycle"
+   ]
+  },
+  {
+   "id": "reddit-programming",
+   "category": "datacenter-blocked",
+   "kind": "content",
+   "url": "https://www.reddit.com/r/programming/",
+   "verify": "none",
+   "expect": [
+    "r/programming"
+   ]
+  },
+  {
+   "id": "truthsocial-profile",
+   "category": "datacenter-blocked",
+   "kind": "content",
+   "url": "https://truthsocial.com/@realDonaldTrump",
+   "verify": "none",
+   "expect": [
+    "Donald J. Trump"
+   ]
+  },
+  {
+   "id": "imdb-shawshank",
+   "category": "datacenter-blocked",
+   "kind": "content",
+   "url": "https://www.imdb.com/title/tt0111161/",
+   "verify": "none",
+   "expect": [
+    "The Shawshank Redemption",
+    "Frank Darabont"
+   ]
+  },
+  {
+   "id": "quora-meaning",
+   "category": "datacenter-blocked",
+   "kind": "content",
+   "url": "https://www.quora.com/What-is-the-meaning-of-life",
+   "verify": "none",
+   "expect": [
+    "meaning of life"
+   ]
+  },
+  {
+   "id": "x-nasa",
+   "category": "datacenter-blocked",
+   "kind": "content",
+   "url": "https://x.com/NASA",
+   "verify": "none",
+   "expect": [
+    "NASA"
+   ]
+  },
+  {
+   "id": "g2-notion",
+   "category": "bot-challenge",
+   "kind": "content",
+   "url": "https://www.g2.com/products/notion/reviews",
+   "verify": "none",
+   "expect": [
+    "Notion",
+    "Reviews"
+   ]
+  },
+  {
+   "id": "crunchbase-anthropic",
+   "category": "bot-challenge",
+   "kind": "content",
+   "url": "https://www.crunchbase.com/organization/anthropic",
+   "verify": "none",
+   "expect": [
+    "Anthropic"
+   ]
+  },
+  {
+   "id": "indeed-jobs",
+   "category": "bot-challenge",
+   "kind": "content",
+   "url": "https://www.indeed.com/q-software-engineer-jobs.html",
+   "verify": "none",
+   "expect": [
+    "Software Engineer"
+   ]
+  },
+  {
+   "id": "tripadvisor-eiffel",
+   "category": "bot-challenge",
+   "kind": "content",
+   "url": "https://www.tripadvisor.com/Attraction_Review-g187147-d188151-Reviews-Eiffel_Tower-Paris_Ile_de_France.html",
+   "verify": "none",
+   "expect": [
+    "Eiffel Tower"
+   ]
+  },
+  {
+   "id": "yelp-sf",
+   "category": "bot-challenge",
+   "kind": "content",
+   "url": "https://www.yelp.com/biz/tartine-bakery-san-francisco",
+   "verify": "none",
+   "expect": [
+    "Tartine"
+   ]
+  },
+  {
+   "id": "wall-wsj",
+   "category": "wall",
+   "kind": "wall",
+   "url": "https://www.wsj.com/economy/central-banking/fed-officials-saw-higher-rates-ahead-when-they-held-steady-last-month-ad4f3bf7",
+   "verify": "none",
+   "expect": [],
+   "headline": "Fed Officials Saw Higher Rates Ahead When They Held Steady Last Month"
+  },
+  {
+   "id": "wall-nyt",
+   "category": "wall",
+   "kind": "wall",
+   "url": "https://www.nytimes.com/2025/09/17/business/economy/fed-rate-cut-powell.html",
+   "verify": "none",
+   "expect": [],
+   "headline": "Fed Cuts Rates for First Time This Year"
+  },
+  {
+   "id": "wall-ft",
+   "category": "wall",
+   "kind": "wall",
+   "url": "https://www.ft.com/content/9e89dbbc-e6db-44ba-81f9-fdd5bbde9e6a",
+   "verify": "none",
+   "expect": [],
+   "headline": "Federal Reserve raises rates and signals further increases in 2027"
+  },
+  {
+   "id": "wall-instagram",
+   "category": "wall",
+   "kind": "wall",
+   "url": "https://www.instagram.com/nasa/",
+   "verify": "none",
+   "expect": []
+  },
+  {
+   "id": "wall-linkedin-feed",
+   "category": "wall",
+   "kind": "wall",
+   "url": "https://www.linkedin.com/feed/",
+   "verify": "none",
+   "expect": []
+  },
+  {
+   "id": "gone-github",
+   "category": "gone",
+   "kind": "gone",
+   "url": "https://github.com/zz-no-owner-2026/zz-no-repo",
+   "verify": "none",
+   "expect": []
+  },
+  {
+   "id": "gone-wikipedia",
+   "category": "gone",
+   "kind": "gone",
+   "url": "https://en.wikipedia.org/wiki/Zz_no_such_article_benchmark_2026",
+   "verify": "none",
+   "expect": []
+  },
+  {
+   "id": "gone-python-docs",
+   "category": "gone",
+   "kind": "gone",
+   "url": "https://docs.python.org/3/library/zz-no-such-module.html",
+   "verify": "none",
+   "expect": []
+  },
+  {
+   "id": "gone-rfc",
+   "category": "gone",
+   "kind": "gone",
+   "url": "https://www.rfc-editor.org/rfc/rfc99999.html",
+   "verify": "none",
+   "expect": []
+  },
+  {
+   "id": "gone-mdn",
+   "category": "gone",
+   "kind": "gone",
+   "url": "https://developer.mozilla.org/en-US/docs/Web/zz-no-such-page",
+   "verify": "none",
+   "expect": []
+  },
+  {
+   "id": "ja-wiki-tokyo",
+   "category": "non-english",
+   "kind": "content",
+   "url": "https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC%E9%83%BD",
+   "verify": "raw",
+   "expect": [
+    "東京都",
+    "日本の首都"
+   ]
+  },
+  {
+   "id": "fr-wiki-okapi",
+   "category": "non-english",
+   "kind": "content",
+   "url": "https://fr.wikipedia.org/wiki/Okapi",
+   "verify": "raw",
+   "expect": [
+    "Okapia johnstoni",
+    "girafe"
+   ]
+  },
+  {
+   "id": "ar-wiki-cairo",
+   "category": "non-english",
+   "kind": "content",
+   "url": "https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9",
+   "verify": "raw",
+   "expect": [
+    "القاهرة",
+    "مصر"
+   ]
+  },
+  {
+   "id": "zh-wiki-beijing",
+   "category": "non-english",
+   "kind": "content",
+   "url": "https://zh.wikipedia.org/wiki/%E5%8C%97%E4%BA%AC%E5%B8%82",
+   "verify": "raw",
+   "expect": [
+    "北京",
+    "中华人民共和国"
+   ]
+  },
+  {
+   "id": "fr-service-public",
+   "category": "non-english",
+   "kind": "content",
+   "url": "https://www.service-public.fr/particuliers/vosdroits/F1342",
+   "verify": "raw",
+   "expect": [
+    "passeport"
+   ]
+  }
+ ]
+}

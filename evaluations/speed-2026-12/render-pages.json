@@ -1,0 +1,224 @@
+{
+ "version": 2,
+ "note": "Render set for browser-worker A/B runs: URLs not fetched by any earlier run in this evaluation, chosen because they go through the browser. Facts fixed before any A/B run; entries that fail the single vet run through the production API are removed before the first A/B run, and listed here. Version 2 (before the scroll A/B, after the render-floor A/B): added quotes-scroll, a page that grows on every scroll, so a scroll change is also checked on how much a growing page returns.",
+ "pages": [
+  {
+   "id": "quotes-js-3",
+   "category": "js-app",
+   "url": "https://quotes.toscrape.com/js/page/3/",
+   "facts": [
+    "Tags"
+   ]
+  },
+  {
+   "id": "quotes-js-5",
+   "category": "js-app",
+   "url": "https://quotes.toscrape.com/js/page/5/",
+   "facts": [
+    "Tags"
+   ]
+  },
+  {
+   "id": "bsky-atproto",
+   "category": "js-app",
+   "url": "https://bsky.app/profile/atproto.com",
+   "facts": [
+    "AT Protocol"
+   ]
+  },
+  {
+   "id": "mastodon-official",
+   "category": "js-app",
+   "url": "https://mastodon.social/@Mastodon",
+   "facts": [
+    "Mastodon"
+   ]
+  },
+  {
+   "id": "crates-tokio",
+   "category": "js-app",
+   "url": "https://crates.io/crates/tokio",
+   "facts": [
+    "tokio",
+    "asynchronous"
+   ]
+  },
+  {
+   "id": "crates-rand",
+   "category": "js-app",
+   "url": "https://crates.io/crates/rand",
+   "facts": [
+    "random"
+   ]
+  },
+  {
+   "id": "itch-free",
+   "category": "js-app",
+   "url": "https://itch.io/games/free",
+   "facts": [
+    "free"
+   ]
+  },
+  {
+   "id": "vercel-nextjs",
+   "category": "js-app",
+   "url": "https://vercel.com/templates/next.js",
+   "facts": [
+    "Next\\.js"
+   ]
+  },
+  {
+   "id": "airbnb-paris",
+   "category": "js-app",
+   "url": "https://www.airbnb.com/s/Paris/homes",
+   "facts": [
+    "Paris"
+   ]
+  },
+  {
+   "id": "nse-infy",
+   "category": "js-app",
+   "url": "https://www.nseindia.com/get-quotes/equity?symbol=INFY",
+   "facts": [
+    "Infosys"
+   ]
+  },
+  {
+   "id": "tw-radius",
+   "category": "docs-rendered",
+   "url": "https://tailwindcss.com/docs/border-radius",
+   "facts": [
+    "rounded"
+   ]
+  },
+  {
+   "id": "tw-font-size",
+   "category": "docs-rendered",
+   "url": "https://tailwindcss.com/docs/font-size",
+   "facts": [
+    "text-sm"
+   ]
+  },
+  {
+   "id": "tw-opacity",
+   "category": "docs-rendered",
+   "url": "https://tailwindcss.com/docs/opacity",
+   "facts": [
+    "opacity"
+   ]
+  },
+  {
+   "id": "py313-index",
+   "category": "docs-rendered",
+   "url": "https://docs.python.org/3.13/library/index.html",
+   "facts": [
+    "Standard Library"
+   ]
+  },
+  {
+   "id": "ap-sports",
+   "category": "news-hub",
+   "url": "https://apnews.com/hub/sports",
+   "facts": [
+    "sports"
+   ]
+  },
+  {
+   "id": "ap-health",
+   "category": "news-hub",
+   "url": "https://apnews.com/hub/health",
+   "facts": [
+    "health"
+   ]
+  },
+  {
+   "id": "mw-colander",
+   "category": "reference",
+   "url": "https://www.merriam-webster.com/dictionary/colander",
+   "facts": [
+    "colander"
+   ]
+  },
+  {
+   "id": "mw-spatula",
+   "category": "reference",
+   "url": "https://www.merriam-webster.com/dictionary/spatula",
+   "facts": [
+    "spatula"
+   ]
+  },
+  {
+   "id": "reddit-python",
+   "category": "pinned-render",
+   "url": "https://www.reddit.com/r/Python/",
+   "facts": [
+    "Python"
+   ]
+  },
+  {
+   "id": "reddit-rust",
+   "category": "pinned-render",
+   "url": "https://www.reddit.com/r/rust/",
+   "facts": [
+    "Rust"
+   ]
+  },
+  {
+   "id": "imdb-matrix",
+   "category": "pinned-render",
+   "url": "https://www.imdb.com/title/tt0133093/",
+   "facts": [
+    "Matrix"
+   ]
+  },
+  {
+   "id": "gh-topic-rust",
+   "category": "pinned-render",
+   "url": "https://github.com/topics/rust",
+   "facts": [
+    "Rust"
+   ]
+  },
+  {
+   "id": "mslearn-string",
+   "category": "pinned-render",
+   "url": "https://learn.microsoft.com/en-us/dotnet/api/system.string",
+   "facts": [
+    "String"
+   ]
+  },
+  {
+   "id": "docker-ls",
+   "category": "pinned-render",
+   "url": "https://docs.docker.com/reference/cli/docker/container/ls/",
+   "facts": [
+    "docker container ls"
+   ]
+  },
+  {
+   "id": "cf-workers",
+   "category": "pinned-render",
+   "url": "https://developers.cloudflare.com/workers/",
+   "facts": [
+    "Workers"
+   ]
+  },
+  {
+   "id": "cf-r2",
+   "category": "pinned-render",
+   "url": "https://developers.cloudflare.com/r2/",
+   "facts": [
+    "R2"
+   ]
+  },
+  {
+   "id": "quotes-scroll",
+   "category": "js-app",
+   "url": "https://quotes.toscrape.com/scroll",
+   "facts": [
+    "Tags"
+   ]
+  }
+ ],
+ "queries": []
+}

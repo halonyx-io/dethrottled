@@ -9,7 +9,7 @@ search uses it only when the caller explicitly requests corpus candidates.
 Both that path and `/corpus/search` use the same configured retriever.
 
 Corpus v2 names the storage schema. The HTTP routes remain `/corpus/search` and
-`/corpus/stats`; there is no `/v2/corpus/stats` route. MCP uses `corpus_stats`.
+`/corpus/stats`; there is no `/v2/corpus/stats` route. MCP uses `server_info` with `section="corpus"`.
 Dethrottled 1.6.0 advertises both canonical URLs in
 `/v2/capabilities` → `corpus.endpoints`.
 
@@ -153,7 +153,7 @@ The MCP `corpus_search` tool exposes `mode`, `domains` and `support`. Explicit
 corpus rows in normal search include `corpus_evidence` with coverage, support
 checks, warnings and retained-document references. HTTP responses expose
 `retrieval_warnings` even when a failed/unavailable model produces no hits.
-Use `read_document` / `POST /documents/read` to reopen a public
+Use `document` (`action="read"`) / `POST /documents/read` to reopen a public
 corpus handle from another agent namespace.
 
 ## Indexing and resource bounds

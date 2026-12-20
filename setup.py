@@ -11,7 +11,7 @@ from setuptools.command.build_py import build_py
 
 ROOT = Path(__file__).parent
 DIRECTORIES = ('src', 'requirements', 'browser-search', 'workers', 'format-worker',
-               'media-worker', 'docling-worker', 'docker', 'adapters',
+               'media-worker', 'docker', 'adapters',
                'scripts', 'docs', 'evaluations')
 LOCAL_SCRIPTS = {'bootstrap', 'ensure-dnb-keys', 'seed-model-cache',
                  'worker-idle-stop', 'worker-wake-proxy'}

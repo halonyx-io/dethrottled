@@ -28,9 +28,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -70,7 +70,7 @@ jobs:
           cd /tmp
           /tmp/fresh/bin/dethrottled stack --help > /dev/null
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -87,7 +87,7 @@ jobs:
       # Required for Trusted Publishing. Nothing else needs write access.
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -118,13 +118,13 @@ jobs:
       # From registry_1.8.1_checksums.txt in that release.
       MCP_PUBLISHER_SHA256: a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Wait until PyPI serves this version
         # The registry validates the package against PyPI, which can lag the upload.
         run: |
           version=$(python3 -c "import json; print(json.load(open('server.json'))['version'])")
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             curl -fsS "https://pypi.org/pypi/dethrottled/$version/json" > /dev/null && exit 0
             sleep 10
           done
@@ -142,3 +142,165 @@ jobs:
         run: |
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish
+
+  # Prebuilt images, so `dethrottled stack up` and `docker compose up` download
+  # the release instead of building six images on first run. Each image is
+  # built natively on AMD64 and ARM64 runners (no emulation), pushed by digest,
+  # then joined under one multi-architecture tag: ghcr.io/halonyx-io/
+  # dethrottled-<image>:<version>. Only the exact version is tagged, never
+  # `latest`, and a version that is already published is refused, not replaced.
+  #
+  # dnb is published for ARM64 only. On AMD64 it runs Google Chrome, whose terms
+  # govern redistribution (THIRD-PARTY-NOTICES.md), so AMD64 hosts find no
+  # matching image and build dnb themselves, Chrome downloaded from Google as
+  # before. The ARM64 image runs Chromium (BSD-3-Clause).
+  images:
+    needs: publish
+    if: github.event_name == 'release'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [api, dnb, tor, formats, media, adapters]
+        arch: [amd64, arm64]
+        include:
+          - {image: api, dockerfile: Dockerfile, target: ""}
+          - {image: dnb, dockerfile: browser-search/Dockerfile, target: dnb}
+          - {image: tor, dockerfile: docker/tor/Dockerfile, target: ""}
+          - {image: formats, dockerfile: format-worker/Dockerfile, target: ""}
+          - {image: media, dockerfile: media-worker/Dockerfile, target: ""}
+          - {image: adapters, dockerfile: adapters/Dockerfile, target: ""}
+          - {arch: amd64, runner: ubuntu-latest}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+        exclude:
+          - {image: dnb, arch: amd64}
+    env:
+      NAME: ghcr.io/${{ github.repository_owner }}/dethrottled-${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version, and refuse one that is already published
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          test "$RELEASE_TAG" = "v$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if docker buildx imagetools inspect "$NAME:$version" > /dev/null 2>&1; then
+            echo "$NAME:$version is already published; a published version is never replaced" >&2
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push linux/${{ matrix.arch }} by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          platforms: linux/${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=dethrottled-${{ matrix.image }}
+          outputs: type=image,name=${{ env.NAME }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Keep the digest for the multi-architecture tag
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.image }}-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  image-tags:
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        image: [api, dnb, tor, formats, media, adapters]
+        include:
+          - {image: api, platforms: "amd64 arm64"}
+          - {image: dnb, platforms: "arm64"}
+          - {image: tor, platforms: "amd64 arm64"}
+          - {image: formats, platforms: "amd64 arm64"}
+          - {image: media, platforms: "amd64 arm64"}
+          - {image: adapters, platforms: "amd64 arm64"}
+    env:
+      NAME: ghcr.io/${{ github.repository_owner }}/dethrottled-${{ matrix.image }}
+      PLATFORMS: ${{ matrix.platforms }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-${{ matrix.image }}-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the architectures as the release version
+        id: tag
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          digests=()
+          for d in /tmp/digests/*; do digests+=("$NAME@sha256:$(basename "$d")"); done
+          read -ra expected <<< "$PLATFORMS"
+          test "${#digests[@]}" -eq "${#expected[@]}"
+          if docker buildx imagetools inspect "$NAME:$version" > /dev/null 2>&1; then
+            echo "$NAME:$version is already published; a published version is never replaced" >&2
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$NAME:$version" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "index:org.opencontainers.image.description=dethrottled ${{ matrix.image }} image, version $version: self-hosted web access for AI agents" \
+            --annotation "index:org.opencontainers.image.licenses=MIT" \
+            --annotation "index:org.opencontainers.image.version=$version" \
+            "${digests[@]}"
+          docker buildx imagetools inspect "$NAME:$version" --format '{{json .Manifest}}' > /tmp/index.json
+          python3 - <<'PY'
+          import json, os
+          index = json.load(open("/tmp/index.json"))
+          found = {m["platform"]["architecture"] for m in index["manifests"]
+                   if m.get("platform", {}).get("os") == "linux"}
+          assert found == set(os.environ["PLATFORMS"].split()), found
+          print("platforms:", sorted(found), "digest:", index["digest"])
+          PY
+          echo "digest=$(python3 -c 'import json; print(json.load(open("/tmp/index.json"))["digest"])')" >> "$GITHUB_OUTPUT"
+
+      - name: Record build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.NAME }}
+          subject-digest: ${{ steps.tag.outputs.digest }}
+          push-to-registry: true

@@ -5,6 +5,7 @@ from __future__ import annotations
 import codecs
 import hashlib
 import re
+import urllib.parse
 from urllib.parse import urljoin, urlsplit
 
 
@@ -102,27 +103,52 @@ def failed_row(url: str, exc: BaseException) -> dict:
                                    "usable_content": "none"}}
 
 
-def gate_kind(title: str, text: str, html: str = "") -> str:
+_LOGIN_PATH = re.compile(r"/(?:uas/|accounts/|auth/|account/|users?/)?"
+                         r"(?:log[-_]?in|sign[-_]?in|login\.php)/?$", re.I)
+_RETURN_PARAMS = {"next", "session_redirect", "return_to", "returnto", "returnurl", "return",
+                  "redirect", "redirect_uri", "redirect_url", "continue", "from", "dest",
+                  "destination"}
+_PAYWALL_PHRASES = ("available to subscribers", "free trial to read", "subscribe to unlock",
+                    "unlock this article", "subscribe to continue reading",
+                    "subscribe to read the full", "this article is for subscribers",
+                    "for subscribers only", "subscriber-only content")
+
+
+def _redirected_to_login(url: str) -> bool:
+    """A read that ended on a login path carrying a return-to address: the page
+    asked for was replaced by a sign-in form (LinkedIn's /uas/login?session_redirect=)."""
+    if not url:
+        return False
+    parts = urllib.parse.urlsplit(url)
+    if not _LOGIN_PATH.search(parts.path):
+        return False
+    params = {k.casefold() for k in urllib.parse.parse_qs(parts.query)}
+    return bool(params & _RETURN_PARAMS)
+
+
+def gate_kind(title: str, text: str, html: str = "", url: str = "") -> str:
     """Name an explicit login, paywall, access-denied or maintenance gate.
 
     A gate is different from an error banner: the page may contain paragraphs
     of real prose, but the requested content is still behind a wall. Require
     both a gate-like title and a visible gate signal so an ordinary article
-    that merely links to a sign-in page is not downgraded.
+    that merely links to a sign-in page is not downgraded. A read redirected to
+    a login path with a return-to address is a login gate whatever the title.
     """
     title = " ".join((title or "").split()).casefold()
     if not title and html:
         match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
         title = " ".join(match[1].split()).casefold() if match else ""
     visible = " ".join((text or "").split()).casefold()
+    if _redirected_to_login(url):
+        return "login"
     if (title.startswith(("sign in", "log in", "login"))
             and len(title) <= 60
             and any(marker in visible for marker in
                     ("password", "signed in", "sign in", "log in"))):
         return "login"
     if (("subscribe to continue" in title
-         or "available to subscribers" in visible
-         or "free trial to read" in visible)
+         or any(phrase in visible for phrase in _PAYWALL_PHRASES))
             and "subscrib" in visible):
         return "paywall"
     if "access denied" in title or "403 forbidden" in title:
@@ -175,7 +201,8 @@ def annotate_content(row: dict, html: str = "", *, structured: bool = False) -> 
     assessment = assess_content(row.get("text", ""), html, structured=structured)
     if row.get("extraction", {}).get("completeness", {}).get("status") == "suspected_incomplete":
         assessment["completeness"] = "suspected_incomplete"
-    gate = "" if structured else gate_kind(row.get("title", ""), row.get("text", ""), html)
+    gate = "" if structured else gate_kind(row.get("title", ""), row.get("text", ""), html,
+                                           row.get("final_url") or row.get("url") or "")
     if gate:
         assessment["gate"] = gate
         if row.get("quality") not in {"suspect", "failed"}:
@@ -263,11 +290,20 @@ def page_details(html: str, url: str) -> dict:
         anchors = sum(len(n.text(strip=True)) for n in tree.css("a"))
         for node in tree.css("script,style,nav,header,footer,aside,form,noscript,svg"):
             node.decompose()
-        main = tree.css_first("main,article,[role=main]") or tree.body
+        explicit = tree.css_first("main,article,[role=main]")
+        main = explicit or tree.body
         text = main.text(separator=" ", strip=True) if main else ""
         image_table = any(re.search(r"schedule|timetable|chart|infographic", a["url"] +
                                    a["label"], re.I) for a in assets if a["kind"] == "image")
         density = anchors / max(len(all_text), 1)
+        if explicit is not None and text:
+            # Judge the page's own main content, not its sidebar: MDN's status
+            # pages wrap an 814-character article in thousands of navigation
+            # links, and were rendered as "navigation only" (2.8 s, same
+            # article back). An index page keeps its links inside <main> and
+            # is still navigation (evaluations/speed-2026-12).
+            density = (sum(len(n.text(strip=True)) for n in explicit.css("a"))
+                       / max(len(text), 1))
         status = "complete"
         warnings = []
         if image_table and (len(text) < 1500 or density > 0.4):
@@ -317,19 +353,22 @@ def passage_excerpt(text: str, question: str, budget: int) -> tuple[str, list[di
     import math
     from collections import Counter
 
-    from .research import _STOP, _WORDS, evidence_windows
+    from .research import _STOP, _WORDS, evidence_windows, word_window
     if len(text) <= budget:
         return text, evidence_windows(text, question)
     terms = {w.casefold() for w in _WORDS.findall(question)
              if len(w) > 2 and w.casefold() not in _STOP}
-    width = min(1000, budget)
+    # Room for the marks that say text was left out before and after.
+    edges = len(LEAD) + len(TRAIL) if budget > 4 * (len(LEAD) + len(TRAIL)) else 0
+    width = min(1000, budget - edges)
     candidates = []
     for at in range(0, len(text), max(100, width // 2)):
-        raw = text[at:at + width]
+        start, end = word_window(text, at, at + width)
+        raw = text[start:end]
         excerpt = raw.strip()
         matched = terms & {w.casefold() for w in _WORDS.findall(excerpt)}
         if matched:
-            offset = at + len(raw) - len(raw.lstrip())
+            offset = start + len(raw) - len(raw.lstrip())
             counts = Counter(w.casefold() for w in _WORDS.findall(excerpt))
             candidates.append((offset, excerpt, matched, counts))
     if not candidates:
@@ -351,7 +390,7 @@ def passage_excerpt(text: str, question: str, budget: int) -> tuple[str, list[di
     for offset, excerpt, matched, _ in candidates:
         if any(abs(offset - e["offset"]) < width for e in evidence):
             continue
-        if used + len(excerpt) + (len(GAP) if evidence else 0) > budget:
+        if used + len(excerpt) + (len(GAP) if evidence else 0) + edges > budget:
             continue
         used += len(excerpt) + (len(GAP) if evidence else 0)
         evidence.append({"offset": offset, "excerpt": excerpt, "rank": len(evidence) + 1,
@@ -366,11 +405,21 @@ def passage_excerpt(text: str, question: str, budget: int) -> tuple[str, list[di
             between = text[previous["offset"] + len(previous["excerpt"]):item["offset"]]
             parts.append("\n\n" if not between.strip() else GAP)
         parts.append(item["excerpt"])
+    if edges and evidence:
+        # Say so when text was left out before the first window or after the last.
+        if text[:evidence[0]["offset"]].strip():
+            parts.insert(0, LEAD)
+        last = evidence[-1]
+        if text[last["offset"] + len(last["excerpt"]):].strip():
+            parts.append(TRAIL)
     return "".join(parts), evidence
 
 
-# Marks text left out between two focus windows.
+# Marks text left out between two focus windows, and before the first or after
+# the last.
 GAP = "\n\n[…]\n\n"
+LEAD = "[…]\n\n"
+TRAIL = "\n\n[…]"
 
 
 def compact_row(row: dict) -> dict:

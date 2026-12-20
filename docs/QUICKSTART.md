@@ -34,24 +34,26 @@ py -m venv .venv
 ```
 
 The package includes matching deployment sources; no Git clone is required.
-Installation alone starts nothing and downloads no models. Explicit startup can
-build/download images and acquire corpus weights. The default starts the API, DNB browser, SearXNG and the format reader. First-time builds need network/disk/time;
+Installation alone starts nothing and downloads no models. Explicit startup
+downloads the release's prebuilt images (about 5 GB on disk; any that cannot be
+downloaded are built, which takes longer, and on AMD64 the browser image, which
+contains Google Chrome, is always built locally). The default starts the API, DNB
+browser, SearXNG, the format reader and Tor (the last search fallback; the Light
+setup leaves it out). The first start needs network/disk/time;
 read the reported failure or initialization state rather than assuming a hang.
 
 Use [Guided Setup](GUIDED-SETUP.md) if you want a machine-specific recommendation
 before starting. For lists of public URLs, use [DPR](DPR.md) to submit a durable
 batch and export its evidence.
 
-Choose one optional worker profile:
+Add speech-to-text for audio and video:
 
 ```sh
 dethrottled stack up --profile media
-dethrottled stack up --profile layout
-dethrottled stack up --profile full
 ```
 
-Media adds speech; layout adds PDF layout inference; full adds both. Their models
-can download on first use. These are worker profiles, distinct from search/read
+Its model can download on first use. PDF text, tables and OCR are in every
+profile. These are worker profiles, distinct from search/read
 profiles in API requests. Status distinguishes ready, initializing and unavailable.
 
 The normal API is `http://127.0.0.1:8787`. If that port is already used, create an
@@ -151,7 +153,7 @@ and [agent/client playbook](AGENT-PLAYBOOK.md) for controls and continuations.
 
 ## Connect an MCP client
 
-`dethrottled mcp` serves the same 21 MCP tools as the authenticated adapter, over
+`dethrottled mcp` serves the same ten MCP tools as the authenticated adapter, over
 stdio, for your own MCP client. Most clients take a command; with `uvx` there is
 nothing to install first:
 
@@ -171,7 +173,8 @@ The tools need a running stack to talk to (see the top of this page).
 It calls the API at `http://127.0.0.1:8787` (or `--url`, or `DETHROTTLED_URL`) as
 the local caller. Fetch, crawl, drive and document reads still accept public
 targets only, as through the remote adapter, so a page an agent reads cannot steer
-it into your private network. `--tools core` keeps six tools. To use a REST
+it into your private network. `--tools core` keeps six tools (search, fetch, research, document, drive and
+server_info); `--tools legacy` serves the 1.11 tool names until 1.13. To use a REST
 gateway on another machine, pass its HTTPS address as `--url` and the bearer in
 `DETHROTTLED_TOKEN`; the gateway's scopes then apply. A token is never sent over
 plain HTTP to another machine.
@@ -185,7 +188,10 @@ dethrottled stack down
 Down preserves data volumes and downloaded models. For a named installation use
 `--project my-web-tools` consistently. To update the managed engine, upgrade the
 Python package and run `stack up` explicitly; upgrading a package alone does not
-replace running containers. Back up data before operational upgrades.
+replace running containers. `stack up` downloads the new release's prebuilt
+images and removes images the managed stack built before 1.12.0 once nothing
+uses them; `stack up --build` builds every image from the bundled sources
+instead. Back up data before operational upgrades.
 
 Profile changes add/update services. To remove previously enabled optional workers,
 use down then up with the desired smaller profile, retaining the data volumes.
@@ -201,7 +207,7 @@ dethrottled --host 127.0.0.1 --port 8791
 ```
 
 The standalone command starts the Python server. Use `dethrottled stack up`
-to launch DNB with Chrome, SearXNG and the format worker.
+to launch the DNB browser, SearXNG, the format worker and Tor.
 Optional Python extras add libraries, not those services or system converters.
 Use the complete managed stack for the broad default engine. Direct library calls
 are also available; their return shape differs from HTTP (`text`/`ok` versus HTTP

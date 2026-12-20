@@ -21,6 +21,21 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 IDENTITY = {'version': 'older-backend-fixture'}
+# The 1.12 tool surface per MCP_TOOL_PROFILE (tests/test_mcp_stdio.py holds the same).
+PROFILES = {
+    'full': {'search', 'fetch', 'research', 'search_and_fetch', 'crawl_site', 'corpus_search',
+             'drive', 'document', 'fetch_job', 'server_info'},
+    'core': {'search', 'fetch', 'research', 'document', 'drive', 'server_info'},
+    'legacy': {'search', 'fetch', 'extract_with_links', 'search_and_fetch', 'research', 'drive',
+               'read_document', 'document_status', 'view_document_image', 'start_fetch_job',
+               'read_fetch_job', 'cancel_fetch_job', 'resume_fetch_job', 'inspect_document',
+               'crawl_site', 'corpus_search', 'corpus_stats', 'ready', 'capabilities',
+               'status', 'stats'},
+}
+# A follow-up as the API emits it: arguments stay a valid REST body for endpoint.
+FOLLOW_UP = {'tool': 'document', 'action': {'action': 'read'}, 'endpoint': '/documents/read',
+             'arguments': {'document_id': 'doc_fixture', 'offset': 12000},
+             'reason': 'fixture', 'automatic': False}
 SKILL_FIXTURE = '# Skill fixture\n\nUse dethrottled for the web.\n'
 
 
@@ -87,7 +102,10 @@ class Backend(BaseHTTPRequestHandler):
         elif self.path == '/fetch':
             self.answer([{'content': 'X' * (payload['max_chars'] - 13) + '7341 tonnes!!',
                           'echo_selectors': payload.get('selectors', {}),
-                          'echo_urls': payload.get('urls')}])
+                          'echo_urls': payload.get('urls'),
+                          'workflow': {'next_actions': [dict(FOLLOW_UP)]}}])
+        elif self.path == '/documents/read':
+            self.answer({'echo': payload})
         elif self.path == '/site/crawl':
             self.answer({'mode': payload.get('mode'), 'echo_urls': payload.get('urls'),
                          'max_discovery_requests': payload.get('max_discovery_requests')})
@@ -116,7 +134,7 @@ async def verify(url, rest_url, token, registry):
             async with ClientSession(read, write) as client:
                 init = await client.initialize()
                 assert init.serverInfo.version == __version__, init.serverInfo
-                assert init.instructions and 'read_document' in init.instructions
+                assert init.instructions and 'document action=read' in init.instructions
                 assert init.instructions == INSTRUCTIONS
                 resource = await client.read_resource('dethrottled://skill')
                 assert resource.contents[0].text == SKILL_FIXTURE
@@ -124,15 +142,14 @@ async def verify(url, rest_url, token, registry):
                 changes = await client.read_resource('dethrottled://changelog')
                 assert json.loads(changes.contents[0].text)['path'] == '/v2/changelog'
                 listing = await client.list_tools()
-                assert len(listing.tools) == 21
-                assert any(t.name == 'document_status' for t in listing.tools)
-                for name in ('fetch', 'research', 'read_document'):
+                assert {t.name for t in listing.tools} == PROFILES['full']
+                for name in ('fetch', 'research'):
                     tool = next(t for t in listing.tools if t.name == name)
                     assert tool.inputSchema['properties']['response_format']['default'] == 'concise'
                 drive = next(t for t in listing.tools if t.name == 'drive')
                 assert all(s in json.dumps(drive.inputSchema) for s in
                            ['scroll', 'read_state', 'expand_details'])
-                extra = await client.call_tool('capabilities', {'unexpected': True})
+                extra = await client.call_tool('server_info', {'unexpected': True})
                 assert extra.isError and 'extra' in str(extra.content).lower()
                 private = await client.call_tool('fetch', {'urls': ['http://127.0.0.1/']})
                 assert private.isError
@@ -179,7 +196,7 @@ async def verify(url, rest_url, token, registry):
                 assert not selected_search.isError
                 assert json.loads(selected_search.content[0].text)['echo_domains'] == [
                     'example.org']
-                structured = await client.call_tool('capabilities', {})
+                structured = await client.call_tool('server_info', {})
                 assert structured.structuredContent['version'] == 'older-backend-fixture'
                 assert json.loads(structured.content[0].text) == structured.structuredContent
                 large = await client.call_tool('fetch', {'urls': ['https://93.184.216.34/'],
@@ -205,8 +222,23 @@ async def verify(url, rest_url, token, registry):
                     'echo_urls'] == ['https://93.184.216.34/']
                 single_read = await client.call_tool('fetch', {'url': 'https://93.184.216.34/'})
                 assert not single_read.isError, single_read
-                queued = await client.call_tool('start_fetch_job', {
-                    'urls': ['https://93.184.216.34/'],
+                # next_actions come back as calls this profile can make (1.12).
+                follow = json.loads(single_read.content[0].text)['workflow']['next_actions'][0]
+                assert follow['tool'] == 'document' and 'action' not in follow
+                assert follow['endpoint'] == '/documents/read'
+                assert follow['arguments'] == {'action': 'read', 'document_id': 'doc_fixture',
+                                               'offset': 12000}
+                again = await client.call_tool(follow['tool'], follow['arguments'])
+                assert not again.isError, again
+                assert again.structuredContent['echo'] == {
+                    'document_id': 'doc_fixture', 'offset': 12000, 'max_chars': 12000,
+                    'response_format': 'concise', 'public_only': True,
+                    'evidence_namespace': again.structuredContent['echo']['evidence_namespace']}
+                wrong = await client.call_tool('document', {
+                    'action': 'structure', 'document_id': 'doc_fixture', 'page_start': 2})
+                assert wrong.isError  # an argument for another action is refused, not dropped
+                queued = await client.call_tool('fetch_job', {
+                    'action': 'start', 'urls': ['https://93.184.216.34/'],
                     'selectors': {'title': {'selector': 'h1'}}, 'response_format': 'concise'})
                 assert not queued.isError and queued.structuredContent == {
                     'selectors': {'title': {'selector': 'h1'}}, 'response_format': 'concise'}
@@ -308,6 +340,24 @@ async def verify(url, rest_url, token, registry):
                           'equivalent_pretty_bytes_8_rows': pretty_bytes}))
 
 
+async def verify_profile(url, token, profile):
+    """A second adapter process per profile: its tool names, and next_actions it can call."""
+    headers = {'Authorization': 'Bearer ' + token}
+    async with streamablehttp_client(url + '/mcp', headers=headers) as (read, write, _):
+        async with ClientSession(read, write) as client:
+            await client.initialize()
+            names = {t.name for t in (await client.list_tools()).tools}
+            assert names == PROFILES[profile], (profile, names ^ PROFILES[profile])
+            read_one = await client.call_tool('fetch', {'url': 'https://93.184.216.34/'})
+            follow = json.loads(read_one.content[0].text)['workflow']['next_actions'][0]
+            expected = ('read_document', {'document_id': 'doc_fixture', 'offset': 12000}) \
+                if profile == 'legacy' else \
+                ('document', {'action': 'read', 'document_id': 'doc_fixture', 'offset': 12000})
+            assert (follow['tool'], follow['arguments']) == expected, follow
+            again = await client.call_tool(follow['tool'], follow['arguments'])
+            assert not again.isError, again
+
+
 def main():
     lock = Path(__file__).with_name('requirements.txt')
     pins = [line.split('==') for line in lock.read_text().splitlines() if '==' in line]
@@ -343,11 +393,21 @@ def main():
                 sys.executable, '-m', 'uvicorn', 'public_gateway:app',
                 '--host', '127.0.0.1', '--port', str(rest_port)],
                 env=env, stdout=log, stderr=log)
+            profile_processes = {}
+            for profile in ('core', 'legacy'):
+                with socket.socket() as sock:
+                    sock.bind(('127.0.0.1', 0))
+                    profile_port = sock.getsockname()[1]
+                profile_processes[profile] = (f'http://127.0.0.1:{profile_port}', subprocess.Popen(
+                    [sys.executable, '-m', 'uvicorn', 'server:app', '--host', '127.0.0.1',
+                     '--port', str(profile_port)],
+                    env=dict(env, MCP_TOOL_PROFILE=profile), stdout=log, stderr=log))
             try:
                 for _ in range(100):
                     try:
                         if all(httpx.get(base + '/health', timeout=1).status_code == 200
-                               for base in [url, rest_url]):
+                               for base in [url, rest_url, *(u for u, _ in
+                                                             profile_processes.values())]):
                             break
                     except httpx.HTTPError:
                         pass
@@ -356,6 +416,9 @@ def main():
                     time.sleep(.1)
                 else:
                     raise RuntimeError('adapter readiness timeout')
+                # Before verify(): it ends by rotating the registry, revoking this token.
+                for profile, (profile_url, _) in profile_processes.items():
+                    asyncio.run(verify_profile(profile_url, token, profile))
                 asyncio.run(verify(url, rest_url, token, registry))
                 log.flush()
                 assert 'backend identity mismatch' in (root / 'server.log').read_text()
@@ -368,6 +431,9 @@ def main():
                 process.wait(timeout=15)
                 rest_process.terminate()
                 rest_process.wait(timeout=15)
+                for _, profile_process in profile_processes.values():
+                    profile_process.terminate()
+                    profile_process.wait(timeout=15)
                 backend.shutdown()
 
 

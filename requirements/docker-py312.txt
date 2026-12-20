@@ -14,7 +14,6 @@ courlan==1.4.0
 curl_cffi==0.17.0
 dateparser==1.4.3
 defusedxml==0.7.1
-EbookLib==0.21
 et_xmlfile==2.0.0
 fastapi==0.162.0
 FastWARC==2.0.0
@@ -52,9 +51,7 @@ pycparser==3.12
 pydantic==2.14.2
 pydantic-settings==2.16.2
 pydantic_core==2.50.2
-pymupdf==2.0
-pymupdf4llm==2.0
-pymupdf_layout==2.0
+pypdfium2==5.15.2
 python-dateutil==2.9.0.post0
 python-docx==1.2.0
 python-dotenv==1.2.4

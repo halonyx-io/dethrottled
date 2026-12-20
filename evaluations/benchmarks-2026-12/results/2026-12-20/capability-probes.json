@@ -1,0 +1,100 @@
+{
+ "firecrawl.search": {
+  "http": 200,
+  "success": true,
+  "error": "",
+  "results": 3,
+  "at": "2026-12-20T03:33:21Z"
+ },
+ "firecrawl.actions": {
+  "http": 400,
+  "success": false,
+  "error": "Actions are not supported by any available engines. Actions require Fire Engine (fire-engine) to be enabled.",
+  "results": 0,
+  "at": "2026-12-20T03:33:21Z"
+ },
+ "firecrawl.json_without_llm": {
+  "http": 400,
+  "success": false,
+  "error": "The \"json\" format requires an LLM provider. Set OPENAI_API_KEY, OPENAI_BASE_URL or OLLAMA_BASE_URL on the server.",
+  "results": 0,
+  "at": "2026-12-20T03:33:21Z"
+ },
+ "firecrawl.screenshot": {
+  "http": 500,
+  "success": false,
+  "error": "All scraping engines failed to retrieve content from this URL. Engines tried: []. This usually happens when: (1) The URL is invalid or the page doesn't exist (4",
+  "results": 0,
+  "at": "2026-12-20T03:33:21Z"
+ },
+ "firecrawl.change_tracking": {
+  "http": 400,
+  "success": false,
+  "error": "Bad Request",
+  "results": 0,
+  "at": "2026-12-20T03:33:21Z"
+ },
+ "crawl4ai.screenshot": {
+  "http": 200,
+  "success": true,
+  "detail": null,
+  "screenshot": true,
+  "extracted": null,
+  "at": "2026-12-20T03:33:22Z"
+ },
+ "crawl4ai.css_extraction": {
+  "http": 200,
+  "success": true,
+  "detail": null,
+  "screenshot": false,
+  "extracted": "[\n    {\n        \"author\": \"Albert Einstein\"\n    },\n    {\n        \"author\": \"J.K.",
+  "at": "2026-12-20T03:33:23Z"
+ },
+ "crawl4ai.js_code_default": {
+  "http": 400,
+  "success": null,
+  "detail": "Rejected config: field 'js_code' is not permitted on CrawlerRunConfig from an untrusted request",
+  "screenshot": false,
+  "extracted": null,
+  "at": "2026-12-20T03:33:23Z"
+ },
+ "crawl4ai.deep_crawl_default": {
+  "http": 400,
+  "success": null,
+  "detail": "Rejected config: field 'deep_crawl_strategy' is not permitted on CrawlerRunConfig from an untrusted request",
+  "screenshot": false,
+  "extracted": null,
+  "at": "2026-12-20T03:33:23Z"
+ },
+ "jina.search_keyless": {
+  "http": 401,
+  "at": "2026-12-20T03:33:23Z"
+ },
+ "jina.css_selector": {
+  "http": 200,
+  "at": "2026-12-20T03:33:24Z"
+ },
+ "jina.screenshot": {
+  "http": 200,
+  "is_link": false,
+  "sample": "\ufffdPNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0005\u0000\u0000\u0000\u0005\u0000\b\u0002\u0000\u0000\u0000\ufffd\ufffdh\ufffd\u0000\u0000\u0010\u0000IDA",
+  "at": "2026-12-20T03:33:27Z"
+ },
+ "dethrottled.search": {
+  "http": 200,
+  "results": 3,
+  "at": "2026-12-20T03:33:27Z"
+ },
+ "dethrottled.drive_click": {
+  "http": 200,
+  "ok": true,
+  "final_url": "https://quotes.toscrape.com/page/2/",
+  "screenshot": true,
+  "at": "2026-12-20T03:33:29Z"
+ },
+ "dethrottled.change_detection": {
+  "http": 200,
+  "unchanged": true,
+  "at": "2026-12-20T03:33:29Z"
+ }
+}

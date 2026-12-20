@@ -20,6 +20,7 @@ assets and public adapters may differ.
 | Call from application code | [HTTP API](API.md) | [Request reference](HTTP-REFERENCE.md), [Python API](PYTHON.md) |
 | Manage ad/tracker filtering | [Native adblock](ADBLOCK.md) | [Measurements](../evaluations/adblock/README.md) |
 | Assess capabilities and quality | [Feature inventory](FEATURES.md) | [Evidence and limits](EVIDENCE.md) |
+| Compare with other tools | [How dethrottled compares](COMPARISON.md) | [Read benchmark](../evaluations/benchmarks-2026-12/README.md), [capabilities](../evaluations/benchmarks-2026-12/CAPABILITIES.md) |
 | See what changed between releases | [Changelog](CHANGELOG.md) (also `GET /v2/changelog`) | [Operations](OPERATIONS.md) |
 | Print supplied HTML as PDF | [HTML-to-PDF worker](PDF_WORKER.md) | [Configuration](CONFIGURATION.md) |
 | Reuse shared public evidence | [Corpus v2](CORPUS.md) | [Measured comparison](../evaluations/corpus-v2/results/2026-11-05/REPORT.md), [client playbook](AGENT-PLAYBOOK.md) |
@@ -42,10 +43,11 @@ support for its answer.
 
 The raw API is local and unauthenticated. REST/MCP adapters add public identity,
 policy and shared admission; they are optional services, not built-in API
-routes. Base Compose includes the API, DNB, SearXNG and the format reader. Speech and
-PDF layout use automatically connected profiles; public adapters use an overlay.
+routes. Base Compose includes the API, DNB, SearXNG, the format reader and Tor
+(the last search fallback, left out by the Light setup). Speech uses an
+automatically connected profile; public adapters use an overlay.
 
-The [current two-device evaluation](BENCHMARKS.md) records installation and workload measurements.
+[Benchmarks](BENCHMARKS.md) collects the comparison, speed and two-device measurements.
 The [1.0 release gates](ONE-ZERO.md) record what 1.0 measured and shipped; they are
 history, not a description of the current stack.
 

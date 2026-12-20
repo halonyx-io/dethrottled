@@ -1,0 +1,42 @@
+Site readers, 20 Dec 2026. One fresh read per URL (fresh: true, max_chars 3000),
+one at a time. "before" is the live 1.11.4 stack (full ladder, no reader for
+these sites); "after" is a 1.12.0 API container on the same stack and workers,
+read minutes later. Time is the sum of the attempts' elapsed_ms.
+
+URL                                                   before                        after
+bsky.app/profile/bsky.app/post/3l6oveex3ii2l          render  8464 ms  32,597 ch    api:bluesky       330 ms  4,546 ch
+mastodon.social/@Gargron/117741784036639584           render  4655 ms  10,745 ch    api:mastodon     1070 ms  8,456 ch
+crates.io/crates/serde                                render  4332 ms   3,052 ch    api:crates        983 ms  1,909 ch
+github.com/python/cpython/issues/100000               render  3784 ms   3,942 ch    api:github        951 ms    345 ch
+github.com/psf/requests/pull/6700                     render  3849 ms   5,605 ch    api:github        522 ms    679 ch
+gitlab.com/gitlab-org/gitlab-runner                   render  4532 ms  10,093 ch    api:gitlab        850 ms  4,112 ch
+bitbucket.org/atlassian/atlassian-connect-express     render  5314 ms  35,856 ch    api:bitbucket     813 ms 36,356 ch
+rubygems.org/gems/rails                               render  4607 ms   2,039 ch    api:rubygems       32 ms    812 ch
+archive.org/details/alice_in_wonderland_librivox      direct 22129 ms   1,198 thin  api:archive      4087 ms  2,356 ch
+www.biorxiv.org/content/10.1101/2020.03.22.002386v4   render  7950 ms   3,943 ch    api:biorxiv       756 ms  2,219 ch
+www.semanticscholar.org/paper/204e3073...             render  9721 ms  13,619 ch    api:semanticscholar 612 ms 1,977 ch
+truthsocial.com/@realDonaldTrump/posts/117576...      render (Lumina's cookie page) api:mastodon refused 403, render 4326 ms 1,245 ch
+openlibrary.org/works/OL45804W                        direct 22292 ms   611 thin    every tier refused, failed in 1239 ms
+www.reddit.com/r/Python/comments/1hzk7cb/whatever/    render (pinned)               api:reddit refused 403, render 4803 ms
+gist.github.com/gaearon/c385a3db...                   tls failed 8484 ms (another gist id)  api:gist 355 ms
+
+Character counts fall where the page read was mostly menus, sign-in prompts and
+footer (GitHub, crates.io, GitLab: their first lines were navigation). The
+GitHub issue's 345 characters are its whole conversation: a one-line body and
+one comment. Archive books arrive whole through the item's text file:
+alicesadventures00carr 397,302 ch in 9.5 s, motorboatboysmis21980gut 302,733 ch
+in 22.7 s (the Archive's download servers are slow), against a thin 1.2 KB page.
+
+The same endpoints were asked from Anthropic's web fetcher, an unrelated
+network, the same hour: Reddit blocked, Truth Social 403, Open Library refused
+the connection, Semantic Scholar 429 (it answered here later), and X's oEmbed
+endpoint redirected to publish.x.com, which answered 402 Payment Required. X
+therefore has no reader: a paid endpoint is not keyless.
+
+Measured and left to the ladder (plain HTTP already fast and complete on live
+1.11.4): arxiv.org/abs 32 ms, pypi.org 31 ms, en.wikipedia.org 74 ms,
+wikidata.org 90 ms, hub.docker.com 340 ms, huggingface.co 393 ms,
+news.ycombinator.com 1112 ms, dev.to 260 ms, docs.rs 236 ms, pkg.go.dev 311 ms,
+packagist.org 430 ms, nuget.org 1167 ms, codeberg.org 1727 ms, lobste.rs 974 ms,
+pmc.ncbi.nlm.nih.gov 458 ms. No keyless API: Threads (rendered the wrong feed),
+Instagram, TikTok, Product Hunt, IMDb.

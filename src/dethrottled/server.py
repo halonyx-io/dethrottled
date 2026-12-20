@@ -120,6 +120,7 @@ from .workflow import (
     RESEARCH_CANDIDATE_LIMIT,
     RESEARCH_SOURCE_LIMIT,
     SEARCH_MENU_LIMIT,
+    follow_up,
     guidance,
 )
 
@@ -572,6 +573,14 @@ def _extract_once(url: str, max_chars: int, allow_ocr: bool = True,
     elif not row.get("published") and (row.get("page_metadata") or {}).get("date_rejected"):
         row["date_hint_rejected"] = row["page_metadata"]["date_rejected"]
     row["date_source"] = "page" if row.get("published") else "none"
+    # declared: the page (or the site's API) states it, in meta tags, JSON-LD,
+    # microdata or a <time> element; inferred: the extractor read it from the
+    # page's text, which can mistake a cited or version-like date for the
+    # page's own (1.12.0; both were date_source "page" before).
+    declared = (row.get("page_metadata") or {}).get("published")
+    row["date_basis"] = ("none" if not row.get("published")
+                         else "declared" if declared and declared == row["published"]
+                         else "inferred")
     row["published_age_days"] = signals.age_days(row.get("published", ""))
     # Only stateless, public-only acquisitions are automatically shareable.
     # Interactive/cookie-backed reads keep their caller namespace and are not
@@ -955,7 +964,7 @@ def v2_capabilities():
         return importlib.util.find_spec(name) is not None
 
     readable = ["html", "csv", "tsv", "text", "markdown", "json", "jsonl", "xml", "vtt", "srt",
-                "svg-text", "eml", "zip", "tar", "gzip"]
+                "svg-text", "eml", "zip", "tar", "gzip", "epub"]
     if workers.endpoint("formats"):
         readable.extend(["msg", "xlsb"])
     if installed("PIL") and shutil.which("tesseract"):
@@ -965,13 +974,12 @@ def v2_capabilities():
     if shutil.which("catppt"):
         readable.append("ppt")
     for module, formats in (
-        ("pymupdf", ("pdf",)),
+        ("pypdfium2", ("pdf",)),
         ("openpyxl", ("xlsx",)),
         ("xlrd", ("xls",)),
         ("docx", ("docx",)),
         ("pptx", ("pptx",)),
         ("odf", ("odt", "ods", "odp")),
-        ("ebooklib", ("epub",)),
         ("striprtf", ("rtf",)),
     ):
         if installed(module):
@@ -1090,15 +1098,14 @@ def v2_capabilities():
                                    "quality_values": ["ok", "thin", "suspect", "failed"],
                                    "answer_verification": False},
             "formats": readable,
-            "pdf_ocr_installed": installed("pymupdf") and shutil.which("tesseract") is not None,
+            "pdf_ocr_installed": installed("pypdfium2") and shutil.which("tesseract") is not None,
             # Installed is not the same as reachable: YouTube may refuse this
             # host, so this does not promise that a given transcript succeeds.
             "youtube_captions_configured": (
                 installed("youtube_transcript_api")
                 and _transcripts_enabled()),
-            "layout_worker_configured": bool(workers.endpoint("layout")),
             "format_worker_configured": bool(workers.endpoint("formats")),
-            "document_modes": ["auto", "native", "layout"],
+            "document_modes": ["auto", "native"],
             "speech_worker_configured": bool(workers.endpoint("speech")),
             "timed_caption_evidence": True,
             "pdf_page_selection": True,
@@ -1757,7 +1764,7 @@ def crawl_site(body: SiteBody):
         allow_render=body.render != "never", render_first=body.render == "always"),
         max_pages=body.max_pages, max_depth=body.max_depth, path_prefix=body.path_prefix)
     result["workflow"] = {"next_actions": [
-        {"tool": "read_document", "endpoint": "/documents/read",
+        {**follow_up("read_document"), "endpoint": "/documents/read",
          "arguments": {"document_id": row["document_id"]},
          "reason": "Inspect retained evidence before synthesizing site findings."}
         for row in result["sources"] if row.get("document_id")][:6]}
@@ -1847,6 +1854,11 @@ def read_document(body: DocumentReadBody):
             from .content import assess_content
             metadata["content_assessment"] = assess_content(text, structured=True)
             record.update(documents().put(body.evidence_namespace, record["url"], text, metadata))
+        except ImportError as exc:
+            # A base install without the documents extra has no reader for
+            # this format: say which one is missing rather than fail with 500.
+            raise HTTPException(status_code=422, detail="document_reader_unavailable:"
+                                + (exc.name or str(exc))) from exc
         except (ValueError, OSError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     row = {**metadata, **record, "document_chars": len(text)}
@@ -1897,15 +1909,9 @@ def document_image(body: DocumentImageBody):
     kind = formats.kind_of(artifact["data"], artifact["filename"])
     try:
         if kind == "pdf":
-            import pymupdf
-            with pymupdf.open(stream=artifact["data"], filetype="pdf") as pdf:
-                if body.page > len(pdf):
-                    raise ValueError("page_out_of_range")
-                page = pdf[body.page - 1]
-                if page.rect.width * page.rect.height * (200 / 72) ** 2 > 40_000_000:
-                    raise ValueError("image_pixel_limit")
-                pix = page.get_pixmap(dpi=200)
-                image = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
+            from . import pdf
+            png = pdf.render_png(artifact["data"], body.page, 200, max_pixels=40_000_000)
+            image = Image.open(io.BytesIO(png)).convert("RGB")
         elif kind == "image":
             image = Image.open(io.BytesIO(artifact["data"]))
             if body.page > getattr(image, "n_frames", 1):
@@ -2134,8 +2140,6 @@ def research(body: ResearchBody, background: BackgroundTasks):
     try:
         if any(not query.strip() or len(query) > 500 for query in body.queries):
             raise HTTPException(status_code=422, detail="invalid research query")
-        if body.categories not in {"", "news", "academic"}:
-            raise HTTPException(status_code=422, detail="invalid research category")
         queries = research_engine.queries_for(body.question, body.queries or None)
         def search_one(query):
             try:

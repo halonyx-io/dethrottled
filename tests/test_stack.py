@@ -325,3 +325,82 @@ def test_stack_up_without_a_plan_applies_only_what_is_true_of_the_machine(monkey
     machine.update(native=False, timezone=None, lang=None)
     monkeypatch.delenv("DETHROTTLED_GPU")
     assert guided.automatic({}, None) == {}
+
+
+def _up_with(monkeypatch, tmp_path, argv, images='', engine=None):
+    """Run `stack up` with Docker stubbed; return every command it ran."""
+    monkeypatch.setenv('DETHROTTLED_STACK_HOME', str(tmp_path))
+    monkeypatch.setattr(stack, 'prerequisites', lambda: engine)
+    monkeypatch.setattr(stack, 'containers', lambda *a, **k: [])
+    monkeypatch.setattr(stack, 'check_port', lambda port: None)
+    context = tmp_path / 'test' / stack.__version__
+    context.mkdir(parents=True)
+    monkeypatch.setattr(stack, 'prepare_context', lambda root: context)
+    monkeypatch.setattr(stack, 'inspect_status', lambda *a: {
+        'selected_services': ['dnb'], 'services': {'dnb': {'state': 'ready'}}})
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(list(args))
+        if args[:3] == ['docker', 'image', 'ls']:
+            return images
+        if args[:3] == ['docker', 'image', 'rm'] and 'in-use' in args[3]:
+            raise stack.StackError('image is being used by a running container')
+        return ''
+
+    monkeypatch.setattr(stack, 'run', run)
+    assert stack.main(['up', '--project', 'test', *argv]) == 0
+    return calls, context
+
+
+def test_stack_up_downloads_the_prebuilt_images_then_builds_only_what_is_missing(
+        monkeypatch, tmp_path):
+    """1.12.0: the release's images come from GHCR; a failed download is not fatal."""
+    calls, context = _up_with(monkeypatch, tmp_path, [])
+    compose = [c for c in calls if c[:2] == ['docker', 'compose']]
+    assert compose[0][-2:] == ['pull', '--ignore-pull-failures']
+    assert compose[1][-2:] == ['up', '-d'] and '--build' not in compose[1]
+    managed = json.loads((context / 'managed.json').read_text())
+    # The bundled Compose file's ghcr.io names are kept, not replaced.
+    assert all('image' not in s for s in managed['services'].values())
+
+
+def test_stack_up_build_builds_every_image_from_the_bundled_sources(monkeypatch, tmp_path):
+    calls, _ = _up_with(monkeypatch, tmp_path, ['--build'])
+    compose = [c for c in calls if c[:2] == ['docker', 'compose']]
+    assert len(compose) == 1 and compose[0][-3:] == ['up', '-d', '--build']
+
+
+def test_build_is_refused_outside_stack_up(monkeypatch, capsys):
+    monkeypatch.setattr(stack, 'prerequisites', lambda: None)
+    assert stack.main(['status', '--build']) == 1
+    assert '--build is supported by stack up' in capsys.readouterr().err
+
+
+def test_superseded_managed_images_are_removed_only_when_unused(monkeypatch, tmp_path, capsys):
+    images = '\n'.join(['dethrottled-managed-dnb:1.11.4', 'dethrottled-managed-tor:in-use',
+                        'dethrottled-managed-unknown:1.11.4', 'dethrottled-api:1.11.4',
+                        'ghcr.io/halonyx-io/dethrottled-api:1.12.0'])
+    calls, _ = _up_with(monkeypatch, tmp_path, [], images=images)
+    removed = [c[3] for c in calls if c[:3] == ['docker', 'image', 'rm']]
+    assert removed == ['dethrottled-managed-dnb:1.11.4', 'dethrottled-managed-tor:in-use']
+    report = json.loads(capsys.readouterr().out)
+    assert report['removed_images'] == ['dethrottled-managed-dnb:1.11.4']
+
+
+def test_the_image_registry_choice_reaches_a_managed_stack(monkeypatch):
+    monkeypatch.setenv('DETHROTTLED_IMAGE_REGISTRY', '')
+    monkeypatch.setenv('DETHROTTLED_SECRET', 'x')
+    env = stack.clean_environment(8787)
+    assert env['DETHROTTLED_IMAGE_REGISTRY'] == '' and 'DETHROTTLED_SECRET' not in env
+
+
+def test_amd64_is_told_the_browser_image_is_built_locally(monkeypatch, tmp_path, capsys):
+    """1.12.0: dnb is published for ARM64 only, since on AMD64 it contains Chrome."""
+    from dethrottled import guided
+    monkeypatch.setattr(guided, 'automatic', lambda *a: {})
+    engine = {'Architecture': 'x86_64', 'NCPU': 4, 'MemTotal': 8 * 1024**3}
+    _up_with(monkeypatch, tmp_path, [], engine=engine)
+    assert 'browser image is built here' in capsys.readouterr().err
+    _up_with(monkeypatch, tmp_path / 'arm', [], engine={**engine, 'Architecture': 'aarch64'})
+    assert 'browser image is built here' not in capsys.readouterr().err

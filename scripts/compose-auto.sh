@@ -8,10 +8,9 @@ task_gpu=()
 # The stack ships to more than one machine, so worker thread counts are derived
 # from the host, never pinned to the box they were tuned on.
 #
-# Measured on a 16-thread host (2026-11-11), both workers:
-#   docling, 6-page PDF : 1->21.9s 2->16.4s 4->13.8s 6->12.8s 8->12.9s 16->13.1s
+# Measured on a 16-thread host (2026-11-11), the speech worker:
 #   whisper, 16s audio  : 1->16.2s 2-> 9.6s 4-> 6.7s 6-> 6.1s 8-> 7.3s 16->11.2s
-# Both knee at 6 of 16 threads = 37.5%. Past that docling is flat and whisper is
+# It knees at 6 of 16 threads = 37.5%. Past that whisper gets
 # ~1.8x SLOWER (thread contention on an integrated-memory APU). 40% is the
 # operating point: at the knee, leaving 60% of the host for everything else.
 # Override with DETHROTTLED_WORKER_THREAD_RATIO, or set

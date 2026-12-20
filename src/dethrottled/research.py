@@ -280,6 +280,34 @@ def select_sources(searches: list[list[dict]], limit: int,
     return selected
 
 
+_SENTENCE_START = re.compile(r"(?:[.!?\u2026][\"')\]\u201d]?\s+|\n+)(?=\S)")
+_SENTENCE_END = re.compile(r"[.!?\u2026][\"')\]\u201d]?(?=\s)")
+
+
+def word_window(text: str, start: int, end: int, *, reach: int = 40) -> tuple[int, int]:
+    """Move a window's edges off the middle of a word: to a sentence start or end
+    within its first or last quarter, else to the nearest space within `reach`.
+    Text without spaces near an edge (Chinese, Japanese) keeps that edge."""
+    end = min(end, len(text))
+    quarter = max(1, (end - start) // 4)
+    if 0 < start < end and not text[start - 1].isspace():
+        sentence = _SENTENCE_START.search(text, start, start + quarter)
+        space = re.compile(r"\s+").search(text, start, min(end, start + reach))
+        if sentence:
+            start = sentence.end()
+        elif space:
+            start = space.end()
+    if start < end < len(text) and not text[end].isspace():
+        stops = [m.end() for m in _SENTENCE_END.finditer(text, max(start, end - quarter), end)]
+        if stops:
+            end = stops[-1]
+        else:
+            cut = max(text.rfind(c, max(start, end - reach), end) for c in " \n\t")
+            if cut > start:
+                end = cut
+    return start, end
+
+
 def evidence_windows(text: str, question: str, *, count: int = 2,
                      width: int = 700) -> list[dict]:
     """Return non-overlapping source excerpts most aligned with query terms."""
@@ -289,10 +317,13 @@ def evidence_windows(text: str, question: str, *, count: int = 2,
         return []
     candidates = []
     step = max(width - 150, 200)
-    for offset in range(0, len(text), step):
-        excerpt = text[offset:offset + width].strip()
+    for at in range(0, len(text), step):
+        start, end = word_window(text, at, at + width)
+        raw = text[start:end]
+        excerpt = raw.strip()
         if not excerpt:
             continue
+        offset = start + len(raw) - len(raw.lstrip())
         matched = sorted(terms & {word.casefold() for word in _WORDS.findall(excerpt)})
         if matched:
             candidates.append((len(matched), offset, excerpt, matched))
