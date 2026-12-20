@@ -14,7 +14,7 @@ It works over MCP (the tool names below) or plain HTTP (the routes beside them).
 The connected schemas, MCP `tools/list` or HTTP `/openapi.json`, describe the
 version that is actually running. Trust them over this file when they differ.
 
-Reviewed for: 1.13.1
+Reviewed for: 1.13.2
 
 ## Pick the tool
 
@@ -104,7 +104,9 @@ and `server_info`. On the client's own machine,
   public-only read, or link-local/metadata, which is never read).
 - A `gate_page:…` warning (login, paywall, access denied, maintenance) means you
   read a wall, not the content, even if the text is long. A paywall teaser (the
-  opening of a subscriber article) counts: say you read only the opening.
+  opening of a subscriber article) counts: say you read only the opening. Such a
+  row has `quality: thin`, `content_status: gated` and `workflow.state:
+  access_gate`; do not retry it with rendering.
 - A `renderer_unavailable:…` warning means the server's renderer was busy, so
   the page may be incomplete. It is not cached: fetch again shortly.
 - `wait_for`, or a `render_delay` other than the default 0.5 s, asks for a

@@ -239,7 +239,9 @@ not a request to fill every budget. See [limits](LIMITS.md).
   A `gate_page:login|paywall|access_denied|maintenance` warning means the page is
   a wall rather than the requested content, even when it contains long prose.
   `paywall` includes a teaser: the publisher marks the article not free and only
-  its opening was served. Report it as unread past that opening.
+  its opening was served. Report it as unread past that opening. A gated row has
+  `quality: thin`, `content_status: gated` and `workflow.state: access_gate` with no
+  follow-ups; a rendered or headed retry shows the same wall.
   A `renderer_unavailable:…` warning means the page needed the JavaScript
   renderer and this server could not provide it at that moment (busy, low on
   memory or resting). The result is not cached; fetch again shortly rather

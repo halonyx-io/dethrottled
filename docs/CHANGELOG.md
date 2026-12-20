@@ -4,6 +4,13 @@
 
 What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
 
+## 1.13.2 (2026-12-21)
+
+- **Fixed** `content_status`: A gated page (login, paywall, access denied, maintenance) kept the page-structure verdict `content_status: complete` beside `quality: thin` and `gate_page:*`, telling an agent two things. It is now `content_status: gated`. Every version since gates were added reported `complete`.
+- **Fixed** `workflow`: A gated read's `workflow.next_actions` said "Reading failed; try explicit rendered acquisition" (`render: always`, `headed_fallback`), pointing an agent at the wall that 1.13.1 stopped the server itself from retrying. A gated read now has `workflow.state: access_gate`, no follow-ups, and an instruction to report the content as unread or choose another source; signing in with `drive` is mentioned only for an account the caller may use.
+- **Fixed** `concise responses`: 1.13.1's concise trim dropped `workflow.instruction` whenever there were no follow-ups, which removed the explanation from walls and refusals. Only a plain success (`state: evidence_available`) collapses now.
+- **Fixed** `research`: A gated page skipped by research is listed with reason `gated`, not `empty_content`.
+
 ## 1.13.1 (2026-12-20)
 
 - **Fixed** `gate_page:paywall`: A teaser of a subscriber article was returned as `quality: ok`, `content_status: complete` (the Orlando Sentinel and Denver Post serve one sentence of the article and mark the page `isAccessibleForFree: false`). A page whose schema.org data says it is not free, read in under 200 words or under half its declared `wordCount`, is now a paywall gate (`quality: thin`, `gate_page:paywall`), and so is rendered text saying an article is available only to subscribers. A metered page that served its whole text is unchanged.

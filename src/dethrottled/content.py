@@ -262,6 +262,9 @@ def annotate_content(row: dict, html: str = "", *, structured: bool = False) -> 
         assessment["gate"] = gate
         if row.get("quality") not in {"suspect", "failed"}:
             row["quality"] = "thin"
+        # The page's structure can look whole while it is a wall; "complete"
+        # beside gate_page:paywall told an agent two things.
+        row["content_status"] = "gated"
         row["warnings"] = list(dict.fromkeys([*row.get("warnings", []),
             f"gate_page:{gate}; content_limited; inspect_source"]))
     row["content_assessment"] = assessment
@@ -491,7 +494,10 @@ def _lean(row: dict) -> None:
     if isinstance(plan, dict) and not plan.get("decisions") and not plan.get("browser_session"):
         row["read_plan"] = {k: plan[k] for k in ("stop_reason", "final_gap") if plan.get(k)}
     workflow = row.get("workflow")
-    if isinstance(workflow, dict) and not workflow.get("next_actions"):
+    # Only a plain success collapses: a wall or refusal explains itself in
+    # `instruction`, often with no follow-up to offer.
+    if (isinstance(workflow, dict) and not workflow.get("next_actions")
+            and workflow.get("state") == "evidence_available"):
         row["workflow"] = {k: workflow[k] for k in ("state", "source_complete")
                            if workflow.get(k) is not None}
     assessment = row.get("content_assessment")

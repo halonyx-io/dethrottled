@@ -2279,7 +2279,7 @@ def research(body: ResearchBody, background: BackgroundTasks):
                                 "reason": ("suspected_pollution" if suspect else
                                            item.get("failure_reason"))
                                 or (item.get("content_status") if item.get("content_status")
-                                    in {"image_content", "navigation_only"}
+                                    in {"image_content", "navigation_only", "gated"}
                                     else "empty_content")})
 
         # Reads are refilled as soon as one fails, not once a whole batch has
