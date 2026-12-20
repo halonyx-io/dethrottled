@@ -236,7 +236,7 @@ def test_epub_refuses_an_oversized_member(monkeypatch):
 
 
 def _png(width, height):
-    from PIL import Image
+    Image = pytest.importorskip("PIL.Image")
     buffer = io.BytesIO()
     Image.new("L", (width, height), 255).save(buffer, "PNG")
     return buffer.getvalue()

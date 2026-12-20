@@ -186,6 +186,10 @@ RELEASES = [
            "`<time class=\"published\">` counts as declared (RFC 9110 was dated "
            "1998-04-01, taken from an RFC it cites); and month-precision dates such as "
            "`2022-06` parse for age and freshness."),
+        _c("fixed", "document re-reads",
+           "On an install without the `documents` extra, re-reading a stored PDF "
+           "(`reparse`, a row range) failed with HTTP 500. It is now a 422 naming the "
+           "missing reader (`document_reader_unavailable:pypdfium2`)."),
     ]},
     {"version": "1.11.4", "date": "2026-12-19", "changes": [
         _c("fixed", "fetch",

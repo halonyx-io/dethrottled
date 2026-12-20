@@ -7,6 +7,11 @@ default page is A4.
 """
 from __future__ import annotations
 
+# The writer is PDFium: importing this module fails without it, so that
+# pytest.importorskip("tests.pdfkit") skips on an install without the
+# documents extra instead of failing later inside the test.
+import pypdfium2  # noqa: F401
+
 A4 = (595, 842)
 
 

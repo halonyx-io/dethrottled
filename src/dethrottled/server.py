@@ -1854,6 +1854,11 @@ def read_document(body: DocumentReadBody):
             from .content import assess_content
             metadata["content_assessment"] = assess_content(text, structured=True)
             record.update(documents().put(body.evidence_namespace, record["url"], text, metadata))
+        except ImportError as exc:
+            # A base install without the documents extra has no reader for
+            # this format: say which one is missing rather than fail with 500.
+            raise HTTPException(status_code=422, detail="document_reader_unavailable:"
+                                + (exc.name or str(exc))) from exc
         except (ValueError, OSError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     row = {**metadata, **record, "document_chars": len(text)}
