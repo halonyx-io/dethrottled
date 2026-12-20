@@ -218,6 +218,10 @@ Raw records: `agent-runs.jsonl` (every answer, with tokens, turns, cost and
 time), `agent-judgements.jsonl` (both judge passes and every citation check),
 `agent-verdicts.jsonl` and `agent-summary.json`, with hashes in
 `AGENT-SHA256SUMS`. One edit was made before publication: in one built-in-tools
-answer, the local path where WebFetch had saved a download began with the
-runner's home directory, which `agent-runs.jsonl` shortens to `~/`. Nothing
-else in the records is changed, and the judge never saw that path.
+answer (`office-hmpo-d1`), the local path where WebFetch had saved a download
+began with the runner's home directory, which `agent-runs.jsonl` shortens to
+`~/`. Nothing else in the records is changed. The judge saw that answer as the
+agent wrote it, path included, with the tool name masked; the path's shape
+could have hinted which arm wrote it, a leak in the blinding for this one
+answer. Both judge passes agreed on `partial` for it, and the other arm's
+answer was `correct`.
