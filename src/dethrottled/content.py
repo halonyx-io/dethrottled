@@ -262,6 +262,9 @@ def annotate_content(row: dict, html: str = "", *, structured: bool = False) -> 
         assessment["gate"] = gate
         if row.get("quality") not in {"suspect", "failed"}:
             row["quality"] = "thin"
+        # The page's structure can look whole while it is a wall; "complete"
+        # beside gate_page:paywall told an agent two things.
+        row["content_status"] = "gated"
         row["warnings"] = list(dict.fromkeys([*row.get("warnings", []),
             f"gate_page:{gate}; content_limited; inspect_source"]))
     row["content_assessment"] = assessment

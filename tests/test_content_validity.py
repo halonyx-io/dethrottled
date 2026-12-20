@@ -459,3 +459,18 @@ def test_concise_pdf_pages_state_the_layout_once():
     assert out["extraction"]["pages"][1]["cid_garbage"] is True
     detailed = present_row({"content": "text", "extraction": {"pages": pages}}, "detailed")
     assert detailed["extraction"]["pages"] == pages
+
+
+def test_a_gate_is_not_reported_as_complete_content():
+    from dethrottled.content import annotate_content
+    teaser = ("<html><head><script type='application/ld+json'>{\"@type\": \"NewsArticle\", "
+              "\"isAccessibleForFree\": \"False\", \"wordCount\": 900}</script></head>"
+              "<body><article><p>The opening sentence of a subscriber story.</p></article>"
+              "</body></html>")
+    row = annotate_content({"text": "The opening sentence of a subscriber story.",
+                            "quality": "ok", "content_status": "complete"}, teaser)
+    assert row["content_assessment"]["gate"] == "paywall"
+    assert (row["quality"], row["content_status"]) == ("thin", "gated")
+    whole = annotate_content({"text": "word " * 400, "quality": "ok",
+                              "content_status": "complete"}, "<html><body></body></html>")
+    assert whole["content_status"] == "complete"

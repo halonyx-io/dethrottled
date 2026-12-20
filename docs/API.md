@@ -259,7 +259,7 @@ not verify an answer. Retain `acquisition_url` and publisher-alternative provena
 | `date_source`, `date_basis`, `published_age_days` | `page` when the page gives a readable date, otherwise `none`; `date_basis` says how: `declared` (meta tags, JSON-LD, microdata, a `<time>` element or the site's API), `inferred` (the extractor read it from the page's text, which can mistake a cited date for the page's own) or `none`; and its age. A future date, date text that names no day (`unparseable`), or an extractor's guess whose year appears nowhere in the page, is reported under `date_hint_rejected` |
 | `page_metadata.published`, `page_metadata.modified` | Publisher-declared publication and modification dates, as written |
 | `tokens_estimated` | Character-based approximate LLM token cost, not a tokenizer count |
-| `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long. `paywall` also covers a teaser: a page whose schema.org data says `isAccessibleForFree: false`, read in under 200 words or under half its declared `wordCount` |
+| `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long. `paywall` also covers a teaser: a page whose schema.org data says `isAccessibleForFree: false`, read in under 200 words or under half its declared `wordCount`. The row's `quality` is `thin` and its `content_status` is `gated` |
 
 Batch reads keep input URL order and at most four active reads per request;
 completed slots are refilled while slower reads continue. Link-format output
