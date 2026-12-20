@@ -14,6 +14,7 @@ What changed in each release. The same data is served at `GET /v2/changelog` (`?
 - **Fixed** `document structure`: A line longer than 2,000 characters (a caption transcript is one line) is split at sentence ends into blocks with exact offsets; 1.13.0 returned a 64,352-character block for `limit: 8`.
 - **Changed** `MCP research, fetch, fetch_job`: Sized so a default response stays under about 40,000 characters (`evaluations/mcp-output-size`): research reads eight sources of 2,000 characters over MCP (REST keeps ten of 12,000); `fetch` without `max_chars` gives two or more URLs a shared 20,000 characters; `fetch_job` reads return three sources a call unless `limit` (new) asks for up to ten, and jobs start `concise` like the other reads.
 - **Changed** `MCP document`: `read` and `structure` take the `url` you fetched and use its newest retained copy; `structure` honours `max_chars` and, concise by default, no longer repeats each block's text in its citation; `status` accepts `response_format`. A `fetch_job` read refusal says that read options belong at `action=start`.
+- **Fixed** `image builds`: The image builds' downloads (Apache Tika, the embedding models, the MCP registry publisher) retry a refused or failed download for up to ten minutes, honouring Retry-After; a single 429 from Maven Central failed a build.
 - **Fixed** `Retry-After`: A busy job queue (`read_jobs_busy`) and a full browser queue (`drive_queue_full`) now send `Retry-After`, which the MCP adapter passes on as `retry_after`; 1.13.0 sent none.
 
 ## 1.13.0 (2026-12-20)

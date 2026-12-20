@@ -75,6 +75,11 @@ RELEASES = [
            "no longer repeats each block's text in its citation; `status` accepts "
            "`response_format`. A `fetch_job` read refusal says that read options belong "
            "at `action=start`."),
+        _c("fixed", "image builds",
+           "The image builds' downloads (Apache Tika, the embedding models, the MCP "
+           "registry publisher) retry a refused or failed download for up to ten "
+           "minutes, honouring Retry-After; a single 429 from Maven Central failed a "
+           "build."),
         _c("fixed", "Retry-After",
            "A busy job queue (`read_jobs_busy`) and a full browser queue "
            "(`drive_queue_full`) now send `Retry-After`, which the MCP adapter passes "
