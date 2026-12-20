@@ -29,7 +29,7 @@ applied plan on subsequent starts.
   also runs important workloads. Remote clients use the [authenticated adapters](PUBLIC-ACCESS.md).
 - **Capabilities.** Every profile includes web search, browser interaction, and
   standard document reading, PDF tables included. Add speech transcription when
-  required. The wizard explains model downloads and estimated build space.
+  required. The wizard explains model downloads and estimated disk space.
 - **Resource limits.** Recommendations consider Docker CPU and memory limits
   and current host headroom when observable. Choose one or two simultaneous
   browser renders and separate budgets for embeddings and optional workers,
@@ -78,7 +78,7 @@ profile printed by the wizard. For example, for a default-profile project:
 
 ```sh
 DETHROTTLED_BIND=127.0.0.1 DETHROTTLED_PORT=8787 docker compose -p my-web-tools \
-  -f docker-compose.yml -f guided.json up -d --build
+  -f docker-compose.yml -f guided.json up -d
 ```
 
 Add `--profile full` before `up` if the plan selected both optional workers,

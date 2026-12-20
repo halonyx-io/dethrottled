@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -495,17 +496,36 @@ def record_adapters(mcp: str, rest: str, token: str) -> dict:
     return responses
 
 
+def candidate_image(name: str, version: str) -> str:
+    """The name Compose gives image `name` (api, adapters, ...) at `version`.
+
+    Asked of Compose itself, so it resolves exactly as the candidate's build did,
+    including a checkout `.env` that sets DETHROTTLED_IMAGE_REGISTRY.
+    """
+    result = subprocess.run(
+        ["docker", "compose", "-f", str(ROOT / "docker-compose.yml"),
+         "-f", str(ROOT / "docker-compose.agents.yml"), "--profile", "public",
+         "config", "--images"],
+        capture_output=True, text=True, cwd=ROOT,
+        env={**os.environ, "DETHROTTLED_VERSION": version})
+    for image in result.stdout.split():
+        if image.rsplit("/", 1)[-1] == f"dethrottled-{name}:{version}":
+            return image
+    raise SystemExit(f"docker compose names no dethrottled-{name}:{version} image: "
+                     f"{(result.stderr or result.stdout).strip()[-300:]}")
+
+
 def check_images(version: str) -> list[str]:
     """Run, offline, the same self-checks CI runs on the built images: the API
     image's own verifier (pins, `pip check`, models, readers), its packaged
     documentation checks, and `pip check` in the adapters image. A candidate
     that passes everything else can still ship an image that fails these."""
     problems = []
-    api = f"dethrottled-api:{version}"
+    api, adapters = candidate_image("api", version), candidate_image("adapters", version)
     for image, command in ((api, ["python", "/app/verify_image.py"]),
                            (api, ["python", "/app/scripts/docs_reference.py", "--check"]),
                            (api, ["python", "/app/scripts/check_docs.py"]),
-                           (f"dethrottled-adapters:{version}", ["python", "-m", "pip", "check"])):
+                           (adapters, ["python", "-m", "pip", "check"])):
         result = subprocess.run(["docker", "run", "--rm", "--network", "none",
                                  "--entrypoint", command[0], image, *command[1:]],
                                 capture_output=True, text=True)
@@ -549,7 +569,7 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
         run("volume", "create", volume)
         # The browser worker trusts the stack's signing key: the candidate signs with it.
         run("run", "--rm", "-u", "0", "-v", f"{project}_dethrottled-data:/src:ro",
-            "-v", f"{volume}:/dst", "--entrypoint", "sh", f"dethrottled-api:{version}", "-c",
+            "-v", f"{volume}:/dst", "--entrypoint", "sh", candidate_image("api", version), "-c",
             "mkdir -p /dst/dnb && cp -a /src/dnb/. /dst/dnb/"
             " && chown -R $(stat -c %u:%g /src) /dst")
         read_only = [f"{project}_adblock-state:/filters:ro", f"{project}_dnb-trust:/trust:ro",
@@ -558,7 +578,7 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
         run("run", "-d", "--name", names[0], "--network", network, "-p", "127.0.0.1:18799:8787",
             "--env-file", str(env_file), "--group-add", "10001",
             "-v", f"{volume}:/data", "-v", f"{registry}:/run/secrets/tokens.json:ro",
-            *[a for mount in read_only for a in ("-v", mount)], f"dethrottled-api:{version}")
+            *[a for mount in read_only for a in ("-v", mount)], candidate_image("api", version))
         adapter_env = ["-e", f"MCP_BACKEND_URL=http://{names[0]}:8787",
                        "-e", "MCP_ALLOWED_HOSTS=localhost:*,127.0.0.1:*",
                        "-e", "DETHROTTLED_TOKEN_REGISTRY=/run/secrets/tokens.json",
@@ -566,9 +586,9 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
                        "-e", "DETHROTTLED_REQUESTS_PER_MINUTE=3",
                        "-v", f"{registry}:/run/secrets/tokens.json:ro"]
         run("run", "-d", "--name", names[1], "--network", network,
-            "-p", "127.0.0.1:18798:18184", *adapter_env, f"dethrottled-adapters:{version}")
+            "-p", "127.0.0.1:18798:18184", *adapter_env, candidate_image("adapters", version))
         run("run", "-d", "--name", names[2], "--network", network,
-            "-p", "127.0.0.1:18797:18186", *adapter_env, f"dethrottled-adapters:{version}",
+            "-p", "127.0.0.1:18797:18186", *adapter_env, candidate_image("adapters", version),
             "uvicorn", "public_gateway:app", "--host", "0.0.0.0", "--port", "18186")
         import time
         api = "http://127.0.0.1:18799"

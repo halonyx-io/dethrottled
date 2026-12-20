@@ -38,9 +38,9 @@ jobs:
             extras: dev
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -91,8 +91,8 @@ jobs:
           DETHROTTLED_RENDER_URL: ""
         run: |
           python -m dethrottled.server --port 8787 &
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8787/health && break || sleep 1
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/health; then break; fi; sleep 1
           done
           curl -fsS http://127.0.0.1:8787/health
           curl -fsS http://127.0.0.1:8787/v2/capabilities
@@ -100,8 +100,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install ruff
@@ -112,7 +112,7 @@ jobs:
     # Published history requires a separate audit; this job cannot unpublish it.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: No private infrastructure in the tree
         run: |
           if grep -rniE '192\.168\.|10\.[0-9]+\.[0-9]+\.[0-9]+|\.workers\.dev|/home/[a-z]+/\.openclaw' \
@@ -130,7 +130,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compose file is valid
         run: |
           docker compose config --quiet
@@ -143,6 +143,9 @@ jobs:
           docker build -t dethrottled:ci .
           docker build -f browser-search/Dockerfile -t dethrottled-browser-search:ci .
           docker build -f docker/tor/Dockerfile -t dethrottled-tor:ci .
+          # Every image the release publishes must build on both architectures
+          # here first, or a release could fail halfway, after PyPI.
+          docker build -f media-worker/Dockerfile -t dethrottled-media:ci .
           case "$(uname -m)" in
             x86_64) expected=amd64 ;;
             aarch64) expected=arm64 ;;
@@ -151,6 +154,7 @@ jobs:
           test "$(docker image inspect -f '{{.Architecture}}' dethrottled:ci)" = "$expected"
           test "$(docker image inspect -f '{{.Architecture}}' dethrottled-browser-search:ci)" = "$expected"
           test "$(docker image inspect -f '{{.Architecture}}' dethrottled-tor:ci)" = "$expected"
+          test "$(docker image inspect -f '{{.Architecture}}' dethrottled-media:ci)" = "$expected"
       - name: Tor image is onion-only, and idle when switched off
         run: |
           docker run --rm --network none --entrypoint tor dethrottled-tor:ci \
@@ -159,7 +163,11 @@ jobs:
           docker run -d --name tor-off --network none -e DETHROTTLED_TOR=0 dethrottled-tor:ci
           sleep 2
           docker logs tor-off | grep -q 'switched off'
-          ! docker exec tor-off pgrep -x tor
+          # `! cmd` does not stop a bash -e script, so test it explicitly.
+          if docker exec tor-off pgrep -x tor; then
+            echo "tor is running although DETHROTTLED_TOR=0" >&2
+            exit 1
+          fi
           docker rm -f tor-off
       - name: Build and verify public adapters offline
         run: |
@@ -187,8 +195,8 @@ jobs:
       - name: API image runs and answers
         run: |
           docker run -d --name dethrottled-ci -p 8787:8787 dethrottled:ci
-          for i in $(seq 1 60); do
-            curl -fsS http://127.0.0.1:8787/health && break || sleep 2
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/health; then break; fi; sleep 2
           done
           curl -fsS http://127.0.0.1:8787/health
           docker rm -f dethrottled-ci
@@ -197,7 +205,7 @@ jobs:
           # NET_ADMIN as in the Compose file: the worker loads its egress firewall
           # at start and refuses to start without it (fail closed).
           docker run -d --shm-size=1g --cap-add NET_ADMIN --name dethrottled-browser-ci dethrottled-browser-search:ci
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if [ "$(docker inspect -f '{{.State.Health.Status}}' dethrottled-browser-ci)" = healthy ]; then
               break
             fi
@@ -229,7 +237,8 @@ jobs:
           cli=/tmp/dethrottled-wheel/bin/dethrottled
           export DETHROTTLED_STACK_HOME=/tmp/dethrottled-wheel-state
           trap '"$cli" stack down --project dethrottled-wheel-ci' EXIT
-          "$cli" stack up --project dethrottled-wheel-ci --port 19088 --timeout 180
+          # --build: test this commit's code, never a published image of the same version.
+          "$cli" stack up --build --project dethrottled-wheel-ci --port 19088 --timeout 180
           "$cli" stack status --project dethrottled-wheel-ci > /tmp/release-gates/wheel-stack.json
           python3 -c 'import json; r=json.load(open("/tmp/release-gates/wheel-stack.json")); assert r["ready"] and r["services"]["dnb"]["state"] == "ready"'
           # The installed wheel's `dethrottled mcp`, driven by a real MCP client.
@@ -237,7 +246,7 @@ jobs:
             "$GITHUB_WORKSPACE/scripts/verify_mcp_stdio.py" http://127.0.0.1:19088
       - name: Preserve release gate observations and negative results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-gates-${{ matrix.os }}
           path: /tmp/release-gates

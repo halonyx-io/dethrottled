@@ -335,7 +335,7 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                        args.profile or previous.get("profile", "default"))
     disk = machine["disk_free"]
     estimate = DISK_GIB[profile]
-    print(f"Allow roughly {estimate} GiB free for a fresh {profile} build. "
+    print(f"Allow roughly {estimate} GiB free for a fresh {profile} stack. "
           "This is a planning estimate; cache and retained data vary.")
     if disk is not None and disk < estimate * GIB:
         print("The selected build may run out of disk. Free space or choose a smaller profile.")
@@ -430,7 +430,7 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
     print("From a GitHub checkout, using a POSIX shell:")
     profiles = f" --profile {profile}" if profile != "default" else ""
     print(f"DETHROTTLED_BIND=127.0.0.1 DETHROTTLED_PORT={port} docker compose -p {args.project}"
-          f" -f docker-compose.yml -f {shlex.quote(str(output.resolve()))}{profiles} up -d --build")
+          f" -f docker-compose.yml -f {shlex.quote(str(output.resolve()))}{profiles} up -d")
     if usage == "remote":
         print("Set up authenticated REST/MCP separately using docs/PUBLIC-ACCESS.md.")
     return 0

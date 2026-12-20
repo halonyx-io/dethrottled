@@ -1,6 +1,6 @@
 # Operations
 
-Use the package-managed stack or build all enabled services from one checkout.
+Use the package-managed stack or run all enabled services from one checkout.
 Preserve mutable state during updates. Runtime version, image source and agent contract are separate checks;
 healthy processes alone do not establish useful web access.
 
@@ -15,18 +15,23 @@ dethrottled stack status
 ```
 
 Repeat the original `--project`, `--port` and `--profile` options when using a
-custom installation. `stack up` explicitly rebuilds/recreates the managed
-services using the installed package's matching context; upgrading the package
-alone does not change running services. `stack down` preserves volumes. Use
+custom installation. `stack up` downloads the installed release's prebuilt
+images, builds any it cannot download from the package's matching context, and
+recreates the managed services; `stack up --build` builds every image instead.
+Upgrading the package alone does not change running services. `stack down` preserves volumes. Use
 [the Python guide](PYTHON.md) for profiles, isolation and state locations.
 
 ## Build and verify
 
-For a Git checkout:
+For a Git checkout, get the images without starting anything (`create`
+downloads the release's images and builds any it cannot download; add
+`--build` to build them all from the checkout), check the API image offline,
+and start:
 
 ```sh
-docker compose build dethrottled dnb
-docker run --rm --network none dethrottled:local python /app/verify_image.py
+docker compose create
+api=$(docker compose config --images | grep dethrottled-api)
+docker run --rm --network none --entrypoint python "$api" /app/verify_image.py
 docker compose up -d
 docker compose ps
 curl -fsS http://127.0.0.1:8787/health
@@ -37,8 +42,9 @@ curl -fsS http://127.0.0.1:8787/v2/capabilities
 The Docker image installs the tested Linux/Python 3.12 package versions from
 `requirements/docker-py312.txt`; source installs retain their compatibility ranges.
 Dependency/model layers precede application source so code-only rebuilds reuse them.
-Changing the pins requires the release gates on both native architectures. All six Python Dockerfiles also pin the same multi-architecture base-image
-digest. This freezes the base image and declared Python package versions, not
+Changing the pins requires the release gates on both native architectures. All five Python Dockerfiles (API, browser, format, media and adapters) also pin
+the same multi-architecture base-image digest, and the Tor image pins its Alpine
+base by digest. This freezes the base image and declared Python package versions, not
 every later apt download, browser asset or build byte. Refresh base digests
 and dependency locks deliberately, then rerun native release gates.
 
@@ -56,7 +62,7 @@ in `/v2/status`; mapped devices alone do not establish hardware rendering. See
 the [read planner and GPU setup](READ-PLANNER.md).
 
 The speech profile lives in the base file and connects automatically. Use
-`docker compose --profile media up -d --build`, as described in
+`docker compose --profile media up -d`, as described in
 [configuration](CONFIGURATION.md). Public adapters
 are a separate profile or host-managed deployment.
 
@@ -91,6 +97,30 @@ Configure the existing PyPI project's GitHub publisher with owner `halonyx-io`,
 repository `dethrottled`, workflow `release.yml` and environment `pypi`. A publisher
 for an old repository does not authorize this repository. Remove obsolete
 publishers after verifying the new one. TestPyPI requires its own publisher.
+
+After PyPI, the same workflow publishes the six images (`api`, `dnb`, `tor`,
+`formats`, `media`, `adapters`) as `ghcr.io/halonyx-io/dethrottled-<image>:<version>`.
+Each is built natively on an AMD64 and an ARM64 runner, pushed by digest, and
+joined under the version tag with a signed build-provenance attestation. Only the
+exact version is tagged (no `latest`), and the job fails rather than replace a
+version that is already published. CI builds all six on both architectures for
+every pull request, so a release cannot be the first build. New packages on
+GHCR start private: after the first release that publishes an image, set each
+package's visibility to public in the organization's package settings, once.
+Verify each image after the release:
+
+```sh
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+for image in api dnb tor formats media adapters; do
+  docker buildx imagetools inspect "ghcr.io/halonyx-io/dethrottled-$image:$version"
+  gh attestation verify "oci://ghcr.io/halonyx-io/dethrottled-$image:$version" --owner halonyx-io
+done
+```
+
+Each image must list `linux/amd64` and `linux/arm64`, and each attestation must
+verify. Then
+start a fresh managed stack from the published wheel in an empty directory and
+confirm that `stack up` downloads every image and builds none.
 
 Verify the release workflow and PyPI version/download hashes after upload; a
 GitHub release alone does not prove PyPI publication. Attach the tested wheel,
@@ -230,7 +260,12 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
-For 1.12.0, rebuild the API and adapter images. The docling layout worker is
+For 1.12.0, update the API, DNB, format, media and adapter images (Tor is
+unchanged). With the default image names `docker compose up -d` downloads them
+from GHCR; a deployment that builds its own under local names
+(`DETHROTTLED_IMAGE_REGISTRY=` in `.env`) rebuilds them with `docker compose
+build`. A managed stack (`dethrottled stack up`) downloads them and removes the
+images it built before 1.12.0. The docling layout worker is
 gone: stop and remove its container (`docker compose --profile layout down`
 before pulling, or `docker rm -f <project>-docling-worker-1` after), drop
 `layout` from `COMPOSE_PROFILES`, remove `DETHROTTLED_LAYOUT_WORKER_URL`,

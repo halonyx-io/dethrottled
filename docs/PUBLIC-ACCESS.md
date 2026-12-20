@@ -47,7 +47,7 @@ Then start the engine and adapters:
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.agents.yml \
-  --profile public up -d --build
+  --profile public up -d
 ```
 
 | Service | Default host binding | Purpose |

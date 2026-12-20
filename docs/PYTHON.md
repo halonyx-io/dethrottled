@@ -28,8 +28,8 @@ Install a local Linux Docker Engine and its Compose plugin (v2+) first.
 Managed workers support native AMD64/ARM64 Docker hosts; Docker Desktop must use
 Linux containers. See [tested costs and requirements](REQUIREMENTS.md). The command checks these
 prerequisites and never installs system packages, elevates privileges or changes
-firewall configuration itself. First startup builds/downloads API and worker images,
-including corpus weights. The optional speech model initializes on first use.
+firewall configuration itself. First startup downloads the API and worker images, which
+include the corpus weights, and builds any it cannot download. The optional speech model initializes on first use.
 
 The default stack includes the API, DNB browser, SearXNG and format reader.
 DNB serves browser discovery, rendering and drive.
@@ -37,8 +37,12 @@ Use `--profile media` with `stack up` for the optional speech worker. Status dis
 services. A first-use model download is reported separately from a failed worker.
 
 `--project NAME` and `--port PORT` allow isolated installations. The default project
-is `dethrottled-managed`; API publication stays on loopback. Managed image tags are
-separate from Git-checkout production images. Project ownership is checked before
+is `dethrottled-managed`; API publication stays on loopback. `stack up` downloads
+the release's prebuilt images (`ghcr.io/halonyx-io/dethrottled-*:<version>`, AMD64
+and ARM64) and builds any it cannot download from the bundled sources;
+`stack up --build` builds every image from those sources. Set
+`DETHROTTLED_IMAGE_REGISTRY` to download from a mirror instead, or to an empty
+value for local image names that are never downloaded. Project ownership is checked before
 changing existing containers. The extracted context and project settings live under
 `~/.local/share/dethrottled/stacks` (LOCALAPPDATA on Windows); override with
 `DETHROTTLED_STACK_HOME`. Commands ignore unrelated parent Compose/application secrets. The documented
@@ -49,7 +53,7 @@ their selected setting across ordinary restarts.
 `stack down` keeps data volumes and downloaded models. Profile changes add/update
 services; use down then up with a smaller profile to remove previously enabled
 optional services while retaining their caches. A package upgrade supplies a
-new matched context; run `stack up` explicitly to rebuild/update its managed services.
+new matched context; run `stack up` explicitly to update its managed services to that release's images.
 
 ## Standalone Python server
 

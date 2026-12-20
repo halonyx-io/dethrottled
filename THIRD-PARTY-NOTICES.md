@@ -121,7 +121,7 @@ Licences change between releases. To list the Python packages in your own
 images and flag anything that is not plainly permissive:
 
 ```sh
-python3 scripts/license_inventory.py dethrottled-api:1.9.0 dethrottled-dnb:1.9.0
+python3 scripts/license_inventory.py $(docker compose config --images | grep dethrottled-)
 ```
 
 It does not cover system packages, browsers or model weights; those are

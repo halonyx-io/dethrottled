@@ -6,8 +6,8 @@ supply Docker workers, the browser, Tesseract or legacy system converters.
 
 | Route | Prerequisites | Capabilities |
 |---|---|---|
-| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Four default services, matching sources bundled in the distribution |
-| GitHub clone then `docker compose up -d --build` | Git, Linux Docker Engine and Compose | Same four default services; checkout supplies deployment sources |
+| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Four default services from the release's prebuilt images; sources bundled in the distribution build any image that cannot be downloaded |
+| GitHub clone then `docker compose up -d` | Git, Linux Docker Engine and Compose | Same four default services from the prebuilt images; `--build` builds them from the checkout |
 | Standalone `dethrottled` or direct library calls | Python 3.10+; optional libraries/system tools/workers as needed | Available features depend on what is installed and configured |
 
 Docker Desktop must use Linux containers. Native Linux AMD64/ARM64 stacks were
@@ -16,8 +16,8 @@ evaluation. A GPU is optional. Default measurements use software rendering on
 both devices. [GPU setup](READ-PLANNER.md) and dated GPU evidence remain separate.
 
 Package installation starts no services and downloads no model weights. Explicit
-startup downloads/builds images and acquires corpus weights during the API image
-build. First use of speech downloads its model into a separate volume.
+startup downloads the release's prebuilt images (the API image includes the corpus
+weights) and builds any it cannot download. First use of speech downloads its model into a separate volume.
 Network access and free disk space are required for these steps. The CLI checks
 Docker, Compose, platform and the requested port, reports host CPU/RAM, and never
 installs system packages, elevates privileges or changes firewall settings.

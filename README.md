@@ -99,12 +99,14 @@ You need Docker Engine with Compose.
 ```sh
 git clone https://github.com/halonyx-io/dethrottled.git
 cd dethrottled
-docker compose up -d --build --wait
+docker compose up -d --wait
 curl -fsS http://127.0.0.1:8787/health
 ```
 
-The first build downloads Chrome, OCR data and local models, so it takes a
-while. Then search:
+The first start downloads the release's prebuilt images for AMD64 or ARM64
+(about 5 GB on disk) and builds any it cannot download, which takes longer.
+To run your own changes, add `--build` to build every image from your
+checkout. Then search:
 
 ```sh
 curl -sS http://127.0.0.1:8787/v2/search \

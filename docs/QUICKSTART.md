@@ -34,8 +34,9 @@ py -m venv .venv
 ```
 
 The package includes matching deployment sources; no Git clone is required.
-Installation alone starts nothing and downloads no models. Explicit startup can
-build/download images and acquire corpus weights. The default starts the API, DNB browser, SearXNG and the format reader. First-time builds need network/disk/time;
+Installation alone starts nothing and downloads no models. Explicit startup
+downloads the release's prebuilt images (about 5 GB on disk; any that cannot be
+downloaded are built, which takes longer). The default starts the API, DNB browser, SearXNG and the format reader. The first start needs network/disk/time;
 read the reported failure or initialization state rather than assuming a hang.
 
 Use [Guided Setup](GUIDED-SETUP.md) if you want a machine-specific recommendation
@@ -184,7 +185,10 @@ dethrottled stack down
 Down preserves data volumes and downloaded models. For a named installation use
 `--project my-web-tools` consistently. To update the managed engine, upgrade the
 Python package and run `stack up` explicitly; upgrading a package alone does not
-replace running containers. Back up data before operational upgrades.
+replace running containers. `stack up` downloads the new release's prebuilt
+images and removes images the managed stack built before 1.12.0 once nothing
+uses them; `stack up --build` builds every image from the bundled sources
+instead. Back up data before operational upgrades.
 
 Profile changes add/update services. To remove previously enabled optional workers,
 use down then up with the desired smaller profile, retaining the data volumes.

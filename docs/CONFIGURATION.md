@@ -39,8 +39,12 @@ locations and lifecycle commands.
 ## GitHub base installation
 
 ```sh
-docker compose up -d --build
+docker compose up -d
 ```
+
+This downloads the release's prebuilt images and builds any it cannot
+download. Add `--build` to build every image from the checkout, for example
+after changing the code.
 
 No `.env` file is required. Copy `.env.example` only to override defaults.
 `.env` is Compose interpolation, not an automatic container environment export.
@@ -149,7 +153,7 @@ it with the `media` profile (`full` is the same since 1.12.0, when the docling
 layout worker was removed):
 
 ```sh
-docker compose --profile media up -d --build
+docker compose --profile media up -d
 ```
 
 The API discovers those fixed service names through Docker DNS; no extra URLs or core restart are needed.
@@ -273,6 +277,7 @@ change that adds a setting without a row here.
 | Name | Default | Meaning |
 |---|---|---|
 | `DETHROTTLED_VERSION` | the package version | Image tag for every dethrottled image in Compose; raise it when you deploy a new build |
+| `DETHROTTLED_IMAGE_REGISTRY` | `ghcr.io/halonyx-io/` | Prefix of every dethrottled image name in Compose and the managed stack. `up` downloads the images it lacks from there and builds any it cannot download. Set another registry (ending in `/`) for a mirror, or set it empty (`DETHROTTLED_IMAGE_REGISTRY=`) for local names such as `dethrottled-api:<version>`, which are only ever built |
 | `DETHROTTLED_GPU_RENDER_GID`, `DETHROTTLED_GPU_VIDEO_GID` | required by `docker-compose.gpu.yml` | Host groups of the GPU render and card nodes; `scripts/compose-auto.sh` sets them |
 | `DETHROTTLED_GPU` | `auto` | Guided Setup: `off` never plans the GPU overlay |
 | `DETHROTTLED_WORKER_THREADS` | `4` | Speech worker: math library threads |

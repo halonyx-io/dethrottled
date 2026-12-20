@@ -22,6 +22,19 @@ def _c(kind, area, text, breaking=False):
 
 RELEASES = [
     {"version": "1.12.0", "date": "2026-12-19", "changes": [
+        _c("added", "prebuilt images",
+           "Each release publishes its six images (`api`, `dnb`, `tor`, `formats`, `media`, "
+           "`adapters`) for AMD64 and ARM64 as `ghcr.io/halonyx-io/dethrottled-<image>:<version>`, "
+           "built natively on each architecture, with build-provenance attestations. "
+           "`dethrottled stack up` and `docker compose up -d` download them instead of "
+           "building, and build from source only an image they cannot download. "
+           "`stack up --build` (or `docker compose up -d --build`) builds every image from "
+           "source. `DETHROTTLED_IMAGE_REGISTRY` names a mirror, or, set empty, keeps local "
+           "image names that are only ever built."),
+        _c("changed", "managed stack images",
+           "A managed stack now uses the published image names instead of "
+           "`dethrottled-managed-*`, and `stack up` removes those older images once no "
+           "container uses them; its report lists them under `removed_images`."),
         _c("fixed", "wall pages",
            "Two kinds of wall were returned as `quality: ok`: a read that the site "
            "redirected to its sign-in form (LinkedIn's feed lands on "

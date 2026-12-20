@@ -114,7 +114,7 @@ verified answers. [Agent integration](AGENT-UPGRADES.md) explains continuation a
 The base Compose setup remains usable without a GPU. On Linux Mesa hosts, use:
 
 ```sh
-scripts/compose-auto.sh up -d --build
+scripts/compose-auto.sh up -d
 ```
 
 The host helper detects DRM nodes and exports their numeric render/card GIDs before
