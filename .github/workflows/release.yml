@@ -149,6 +149,11 @@ jobs:
   # then joined under one multi-architecture tag: ghcr.io/halonyx-io/
   # dethrottled-<image>:<version>. Only the exact version is tagged, never
   # `latest`, and a version that is already published is refused, not replaced.
+  #
+  # dnb is published for ARM64 only. On AMD64 it runs Google Chrome, whose terms
+  # govern redistribution (THIRD-PARTY-NOTICES.md), so AMD64 hosts find no
+  # matching image and build dnb themselves, Chrome downloaded from Google as
+  # before. The ARM64 image runs Chromium (BSD-3-Clause).
   images:
     needs: publish
     if: github.event_name == 'release'
@@ -171,6 +176,8 @@ jobs:
           - {image: adapters, dockerfile: adapters/Dockerfile, target: ""}
           - {arch: amd64, runner: ubuntu-latest}
           - {arch: arm64, runner: ubuntu-24.04-arm}
+        exclude:
+          - {image: dnb, arch: amd64}
     env:
       NAME: ghcr.io/${{ github.repository_owner }}/dethrottled-${{ matrix.image }}
     steps:
@@ -235,8 +242,16 @@ jobs:
     strategy:
       matrix:
         image: [api, dnb, tor, formats, media, adapters]
+        include:
+          - {image: api, platforms: "amd64 arm64"}
+          - {image: dnb, platforms: "arm64"}
+          - {image: tor, platforms: "amd64 arm64"}
+          - {image: formats, platforms: "amd64 arm64"}
+          - {image: media, platforms: "amd64 arm64"}
+          - {image: adapters, platforms: "amd64 arm64"}
     env:
       NAME: ghcr.io/${{ github.repository_owner }}/dethrottled-${{ matrix.image }}
+      PLATFORMS: ${{ matrix.platforms }}
     steps:
       - uses: actions/checkout@v7
 
@@ -254,13 +269,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tag both architectures as the release version
+      - name: Tag the architectures as the release version
         id: tag
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
           digests=()
           for d in /tmp/digests/*; do digests+=("$NAME@sha256:$(basename "$d")"); done
-          test "${#digests[@]}" -eq 2
+          read -ra expected <<< "$PLATFORMS"
+          test "${#digests[@]}" -eq "${#expected[@]}"
           if docker buildx imagetools inspect "$NAME:$version" > /dev/null 2>&1; then
             echo "$NAME:$version is already published; a published version is never replaced" >&2
             exit 1
@@ -273,11 +289,11 @@ jobs:
             "${digests[@]}"
           docker buildx imagetools inspect "$NAME:$version" --format '{{json .Manifest}}' > /tmp/index.json
           python3 - <<'PY'
-          import json
+          import json, os
           index = json.load(open("/tmp/index.json"))
           found = {m["platform"]["architecture"] for m in index["manifests"]
                    if m.get("platform", {}).get("os") == "linux"}
-          assert found == {"amd64", "arm64"}, found
+          assert found == set(os.environ["PLATFORMS"].split()), found
           print("platforms:", sorted(found), "digest:", index["digest"])
           PY
           echo "digest=$(python3 -c 'import json; print(json.load(open("/tmp/index.json"))["digest"])')" >> "$GITHUB_OUTPUT"

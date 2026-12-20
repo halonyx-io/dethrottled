@@ -36,7 +36,10 @@ py -m venv .venv
 The package includes matching deployment sources; no Git clone is required.
 Installation alone starts nothing and downloads no models. Explicit startup
 downloads the release's prebuilt images (about 5 GB on disk; any that cannot be
-downloaded are built, which takes longer). The default starts the API, DNB browser, SearXNG and the format reader. The first start needs network/disk/time;
+downloaded are built, which takes longer, and on AMD64 the browser image, which
+contains Google Chrome, is always built locally). The default starts the API, DNB
+browser, SearXNG, the format reader and Tor (the last search fallback; the Light
+setup leaves it out). The first start needs network/disk/time;
 read the reported failure or initialization state rather than assuming a hang.
 
 Use [Guided Setup](GUIDED-SETUP.md) if you want a machine-specific recommendation
@@ -204,7 +207,7 @@ dethrottled --host 127.0.0.1 --port 8791
 ```
 
 The standalone command starts the Python server. Use `dethrottled stack up`
-to launch DNB with Chrome, SearXNG and the format worker.
+to launch the DNB browser, SearXNG, the format worker and Tor.
 Optional Python extras add libraries, not those services or system converters.
 Use the complete managed stack for the broad default engine. Direct library calls
 are also available; their return shape differs from HTTP (`text`/`ok` versus HTTP

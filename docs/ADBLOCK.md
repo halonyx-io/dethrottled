@@ -10,8 +10,9 @@ DETHROTTLED_ADBLOCK=0  # no filtering and no list-update activity
 ```
 
 For managed installations, set the variable before `dethrottled stack up`, or in
-the checkout's `.env` before recreating the stack. Rebuild and recreate the API,
-DNB and SearXNG to update all three services. Named volumes retain the filter
+the checkout's `.env` before recreating the stack. Recreate the API, DNB and
+SearXNG (`docker compose up -d`; no rebuild is needed) to update all three
+services. Named volumes retain the filter
 snapshot across `stack down`.
 Standalone Python uses the same switch and its normal data directory.
 

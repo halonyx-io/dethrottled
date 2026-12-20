@@ -327,10 +327,10 @@ def test_stack_up_without_a_plan_applies_only_what_is_true_of_the_machine(monkey
     assert guided.automatic({}, None) == {}
 
 
-def _up_with(monkeypatch, tmp_path, argv, images=''):
+def _up_with(monkeypatch, tmp_path, argv, images='', engine=None):
     """Run `stack up` with Docker stubbed; return every command it ran."""
     monkeypatch.setenv('DETHROTTLED_STACK_HOME', str(tmp_path))
-    monkeypatch.setattr(stack, 'prerequisites', lambda: None)
+    monkeypatch.setattr(stack, 'prerequisites', lambda: engine)
     monkeypatch.setattr(stack, 'containers', lambda *a, **k: [])
     monkeypatch.setattr(stack, 'check_port', lambda port: None)
     context = tmp_path / 'test' / stack.__version__
@@ -393,3 +393,14 @@ def test_the_image_registry_choice_reaches_a_managed_stack(monkeypatch):
     monkeypatch.setenv('DETHROTTLED_SECRET', 'x')
     env = stack.clean_environment(8787)
     assert env['DETHROTTLED_IMAGE_REGISTRY'] == '' and 'DETHROTTLED_SECRET' not in env
+
+
+def test_amd64_is_told_the_browser_image_is_built_locally(monkeypatch, tmp_path, capsys):
+    """1.12.0: dnb is published for ARM64 only, since on AMD64 it contains Chrome."""
+    from dethrottled import guided
+    monkeypatch.setattr(guided, 'automatic', lambda *a: {})
+    engine = {'Architecture': 'x86_64', 'NCPU': 4, 'MemTotal': 8 * 1024**3}
+    _up_with(monkeypatch, tmp_path, [], engine=engine)
+    assert 'browser image is built here' in capsys.readouterr().err
+    _up_with(monkeypatch, tmp_path / 'arm', [], engine={**engine, 'Architecture': 'aarch64'})
+    assert 'browser image is built here' not in capsys.readouterr().err

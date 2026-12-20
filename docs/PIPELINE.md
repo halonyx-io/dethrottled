@@ -38,8 +38,8 @@ three choices each, six total, and the complete unique menu defaults to and is c
 Normal web/balanced/thorough profiles run the web chain (DDG Lite first; if it refuses or answers thinly, Yahoo's and then Bing's own result pages are read directly (each paced and rested on its own, a decoy page rested like a refusal), then the browser's DDG race, then the same search over Tor (DuckDuckGo's onion, then Brave's, which has its own index) when every door from this server's address has refused, and Google in the real browser only as the last resort) and separate
 Yahoo's page (beside DDG, lending dates to DDG's rows; Bing's while Yahoo rests) and Yandex/Mwmbl supplements
 concurrently, waiting at most 1 s for supplements (2.5 s for Mwmbl); one novel supplement row follows
-every three primary rows. Fast is the web chain plus Yahoo if it answers within 0.3 s, with no
-neural rerank; thorough adds Bing and waits for every supplement; academic adds specialist sources. News uses RSS and the
+every three primary rows. Fast is the web chain plus Yahoo if it answers within 0.3 s, and never
+the opt-in neural rerank; thorough adds Bing and waits for every supplement; academic adds specialist sources. News uses RSS and the
 configured SearXNG news engines; academic can add Crossref, OpenAlex and arXiv.
 Explicit engines can select optional metered providers only when configured.
 URL deduplication merges provenance; identical titles alone do not remove

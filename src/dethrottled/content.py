@@ -353,19 +353,22 @@ def passage_excerpt(text: str, question: str, budget: int) -> tuple[str, list[di
     import math
     from collections import Counter
 
-    from .research import _STOP, _WORDS, evidence_windows
+    from .research import _STOP, _WORDS, evidence_windows, word_window
     if len(text) <= budget:
         return text, evidence_windows(text, question)
     terms = {w.casefold() for w in _WORDS.findall(question)
              if len(w) > 2 and w.casefold() not in _STOP}
-    width = min(1000, budget)
+    # Room for the marks that say text was left out before and after.
+    edges = len(LEAD) + len(TRAIL) if budget > 4 * (len(LEAD) + len(TRAIL)) else 0
+    width = min(1000, budget - edges)
     candidates = []
     for at in range(0, len(text), max(100, width // 2)):
-        raw = text[at:at + width]
+        start, end = word_window(text, at, at + width)
+        raw = text[start:end]
         excerpt = raw.strip()
         matched = terms & {w.casefold() for w in _WORDS.findall(excerpt)}
         if matched:
-            offset = at + len(raw) - len(raw.lstrip())
+            offset = start + len(raw) - len(raw.lstrip())
             counts = Counter(w.casefold() for w in _WORDS.findall(excerpt))
             candidates.append((offset, excerpt, matched, counts))
     if not candidates:
@@ -387,7 +390,7 @@ def passage_excerpt(text: str, question: str, budget: int) -> tuple[str, list[di
     for offset, excerpt, matched, _ in candidates:
         if any(abs(offset - e["offset"]) < width for e in evidence):
             continue
-        if used + len(excerpt) + (len(GAP) if evidence else 0) > budget:
+        if used + len(excerpt) + (len(GAP) if evidence else 0) + edges > budget:
             continue
         used += len(excerpt) + (len(GAP) if evidence else 0)
         evidence.append({"offset": offset, "excerpt": excerpt, "rank": len(evidence) + 1,
@@ -402,11 +405,21 @@ def passage_excerpt(text: str, question: str, budget: int) -> tuple[str, list[di
             between = text[previous["offset"] + len(previous["excerpt"]):item["offset"]]
             parts.append("\n\n" if not between.strip() else GAP)
         parts.append(item["excerpt"])
+    if edges and evidence:
+        # Say so when text was left out before the first window or after the last.
+        if text[:evidence[0]["offset"]].strip():
+            parts.insert(0, LEAD)
+        last = evidence[-1]
+        if text[last["offset"] + len(last["excerpt"]):].strip():
+            parts.append(TRAIL)
     return "".join(parts), evidence
 
 
-# Marks text left out between two focus windows.
+# Marks text left out between two focus windows, and before the first or after
+# the last.
 GAP = "\n\n[…]\n\n"
+LEAD = "[…]\n\n"
+TRAIL = "\n\n[…]"
 
 
 def compact_row(row: dict) -> dict:

@@ -194,7 +194,7 @@ path. Explicit rendering/OCR restrictions still apply during automatic recovery.
 | Controls | When to use them |
 |---|---|
 | `urls` | One to ten known URLs; choose sources for the task rather than fetching every candidate |
-| `focus`, `max_chars` | Question-oriented text and an appropriate response budget; text ceilings do not guarantee complete acquisition. The matching passages come back in document order with `[…]` at each gap; `evidence` carries each one's `offset` and relevance `rank` |
+| `focus`, `max_chars` | Question-oriented text and an appropriate response budget; text ceilings do not guarantee complete acquisition. The matching passages come back whole, in document order, with `[…]` wherever text was left out (before, between or after them); `evidence` carries each one's `offset` and relevance `rank` |
 | `if_changed_from` | A `document_sha256` from an earlier read: the page is read live, and an unchanged one returns `unchanged: true` with no text (a changed one returns in full with `unchanged: false`) |
 | `format="text"`, `"links"`, `"html"` | Prose, outbound-link discovery, or source inspection; `focus` requires text |
 | `render="auto"`, `"always"`, `"never"` | Default escalation, renderer-first, or no rendering; `never` is the fast path for checking whether links are dead |

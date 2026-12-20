@@ -317,3 +317,45 @@ def test_link_density_is_judged_on_the_main_content_when_there_is_one():
     bare = "<html><body>" + "".join(f"<a href='/p/{n}'>Topic page number {n}</a> "
                                     for n in range(60)) + "<p>Short note.</p></body></html>"
     assert page_details(bare, "https://docs.example/")["content_status"] == "navigation_only"
+
+
+def test_focus_windows_start_and_end_on_whole_words_with_the_edges_marked():
+    """1.12.0: a focused read of sqlite.org/wal.html began "lowing bullets ..." (cut from
+    "following") and said nothing about the text left out before it."""
+    from dethrottled.content import LEAD, TRAIL
+    words = ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel")
+    filler = " ".join(words[i % 8] + "x" * (i % 5) for i in range(1500))
+    text = filler + " The checkpoint copies frames back to the database. " + filler
+    for budget in (300, 600, 1200):
+        selected, evidence = passage_excerpt(text, "checkpoint", budget)
+        assert len(selected) <= budget and "checkpoint" in selected
+        assert selected.startswith(LEAD) and selected.endswith(TRAIL)
+        for item in evidence:
+            start, end = item["offset"], item["offset"] + len(item["excerpt"])
+            assert text[start:end] == item["excerpt"]
+            assert start == 0 or text[start - 1].isspace()
+            assert end == len(text) or text[end].isspace() or text[end - 1] in ".!?"
+
+
+def test_focus_marks_no_edge_when_nothing_was_left_out_there():
+    from dethrottled.content import LEAD, TRAIL
+    text = "The checkpoint runs first. " + "Unrelated words follow here. " * 200
+    selected, _ = passage_excerpt(text, "checkpoint", 400)
+    assert not selected.startswith(LEAD) and selected.endswith(TRAIL)
+    assert selected.startswith("The checkpoint runs first.")
+
+
+def test_focus_keeps_text_without_spaces_whole():
+    """Chinese has no spaces to snap to: the window keeps its edges and is not emptied."""
+    text = "无关的内容。" * 400 + "检查点会把帧复制回数据库。" + "无关的内容。" * 400
+    selected, evidence = passage_excerpt(text, "检查点会把帧复制回数据库", 300)
+    assert evidence and len(selected) <= 300
+
+
+def test_research_evidence_windows_start_on_whole_words():
+    from dethrottled.research import evidence_windows
+    text = " ".join(f"word{i} filler" for i in range(400)) + " The answer mentions sqlite here."
+    for item in evidence_windows(text, "sqlite answer"):
+        start = item["offset"]
+        assert start == 0 or text[start - 1].isspace()
+        assert text[start:start + len(item["excerpt"])] == item["excerpt"]

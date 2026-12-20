@@ -16,7 +16,8 @@
 # Add --profile media for local speech-to-text (--profile full is the same).
 #
 # dethrottled's own images (api, dnb, tor, formats, media) are published for
-# AMD64 and ARM64 at each release as ghcr.io/halonyx-io/dethrottled-*:<version>.
+# AMD64 and ARM64 at each release as ghcr.io/halonyx-io/dethrottled-*:<version>,
+# except dnb on AMD64, which runs Google Chrome and is always built locally.
 # `up` downloads the ones it does not have and builds any it cannot download, so
 # an unreleased checkout still starts. `up --build` builds every one from this
 # checkout instead. DETHROTTLED_IMAGE_REGISTRY changes the prefix: set it empty

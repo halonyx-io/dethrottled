@@ -343,6 +343,10 @@ def main(argv=None):
                 print(f'Downloading the prebuilt {__version__} images (once, about 5 GB on disk); '
                       'any that cannot be downloaded are built from the bundled sources. '
                       'The optional speech model initializes on first use.', file=sys.stderr)
+                if (engine or {}).get('Architecture') in {'x86_64', 'amd64'}:
+                    print('On AMD64 the browser image is built here, because it contains '
+                          'Google Chrome, which is not redistributed; that takes a few '
+                          'minutes.', file=sys.stderr)
             started = time.monotonic()
             cmd = command(context, args.project)
             for selected in PROFILES[profile]:

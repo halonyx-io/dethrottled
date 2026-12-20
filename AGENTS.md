@@ -14,6 +14,7 @@ for sets the task; this file sets the house rules.
 | `src/dethrottled/sites.py` | The one place for per-site choices: measured starting steps and official keyless API readers (Stack Exchange, GitHub, GitLab, Bluesky, Mastodon, the Internet Archive and others), each falling back to the full ladder |
 | `src/dethrottled/waymarks.py` | Learned per-site skips and known walls (public hosts only, keyed hashes) |
 | `src/dethrottled/extract.py` | HTML extraction: extractor choice, completeness checks, page metadata and dates |
+| `src/dethrottled/pdf.py`, `documents.py`, `formats.py`, `ocr.py` | Document reading: PDFs on PDFium (text in reading order, ruled tables), Office, OpenDocument and EPUB, archives, mixed formats and Tesseract OCR |
 | `src/dethrottled/readplan.py` | Automatic browser recovery for incomplete reads |
 | `src/dethrottled/search.py`, `discovery.py`, `tor.py`, `rank.py`, `rerank.py` | Discovery: the web chain and its direct doors (`discovery.py`), the onion doors over Tor (`tor.py`), supplements, merging, ranking and the local reranker |
 | `src/dethrottled/engine_policy.py` | Per-profile engine order with evidence-based demotion (news) |
@@ -82,10 +83,13 @@ for sets the task; this file sets the house rules.
   use an official or public endpoint. Nothing that defeats a site's bot
   protection (challenges, CAPTCHAs, paywalls) belongs in this repository.
 - **Check a dependency's licence before adding it.** The package's required
-  dependencies stay permissive. Anything copyleft, or anything with an
+  dependencies stay permissive, and nothing under the AGPL is imported into
+  dethrottled's process. Anything copyleft, or anything with an
   attribution clause, goes into [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
   in the same change; `scripts/license_inventory.py` lists what the built
-  images actually contain.
+  images actually contain. A published image must not contain software we may
+  not redistribute: the AMD64 browser image holds Google Chrome, so it is never
+  published (the `images` job in `release.yml` excludes it).
 - **No private infrastructure in the tree.** No credentials, browser storage,
   private hostnames or private addresses in code, tests, fixtures or docs. CI
   rejects private IPv4 addresses anywhere in the tree, tests included (see the

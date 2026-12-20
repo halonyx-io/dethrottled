@@ -187,7 +187,9 @@ headers, so a client can detect the removal from headers alone.)
 `format` is `text`, `links` or `html`; `/extract-with-links` retains links. REST
 accepts legacy `raw`/`links` booleans; MCP uses canonical `format`. `focus`
 requires text format. With `focus`, up to four matching passages are chosen by
-relevance and returned in document order, with `[…]` at each gap; `evidence` gives
+relevance and returned whole (each starts and ends at a sentence or word
+boundary) in document order, with `[…]` wherever text was left out, before,
+between or after them; `evidence` gives
 each passage's `offset` in the full extraction and its relevance `rank`.
 
 `if_changed_from` takes the `document_sha256` of an earlier read of the same URL.

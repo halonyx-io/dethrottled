@@ -101,7 +101,10 @@ publishers after verifying the new one. TestPyPI requires its own publisher.
 After PyPI, the same workflow publishes the six images (`api`, `dnb`, `tor`,
 `formats`, `media`, `adapters`) as `ghcr.io/halonyx-io/dethrottled-<image>:<version>`.
 Each is built natively on an AMD64 and an ARM64 runner, pushed by digest, and
-joined under the version tag with a signed build-provenance attestation. Only the
+joined under the version tag with a signed build-provenance attestation. The
+browser image (`dnb`) is published for ARM64 only: on AMD64 it contains Google
+Chrome, which is not ours to redistribute (THIRD-PARTY-NOTICES.md), so AMD64
+hosts build it themselves. Only the
 exact version is tagged (no `latest`), and the job fails rather than replace a
 version that is already published. CI builds all six on both architectures for
 every pull request, so a release cannot be the first build. New packages on
@@ -117,10 +120,11 @@ for image in api dnb tor formats media adapters; do
 done
 ```
 
-Each image must list `linux/amd64` and `linux/arm64`, and each attestation must
-verify. Then
+Each image must list `linux/amd64` and `linux/arm64` (`dnb`: `linux/arm64`
+only), and each attestation must verify. Then
 start a fresh managed stack from the published wheel in an empty directory and
-confirm that `stack up` downloads every image and builds none.
+confirm that `stack up` downloads every image and builds none (on AMD64,
+all but `dnb`).
 
 Verify the release workflow and PyPI version/download hashes after upload; a
 GitHub release alone does not prove PyPI publication. Attach the tested wheel,
@@ -260,14 +264,16 @@ Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
 
-For 1.12.0, update the API, DNB, format, media and adapter images (Tor is
-unchanged). With the default image names `docker compose up -d` downloads them
-from GHCR; a deployment that builds its own under local names
+For 1.12.0, update the API, DNB, format, media and adapter images (Tor's
+contents are unchanged). With the default image names `docker compose up -d`
+downloads them from GHCR, except DNB on AMD64, which it builds (the image holds
+Google Chrome, so it is not published for AMD64); a deployment that builds its own under local names
 (`DETHROTTLED_IMAGE_REGISTRY=` in `.env`) rebuilds them with `docker compose
 build`. A managed stack (`dethrottled stack up`) downloads them and removes the
 images it built before 1.12.0. The docling layout worker is
 gone: stop and remove its container (`docker compose --profile layout down`
-before pulling, or `docker rm -f <project>-docling-worker-1` after), drop
+before updating the checkout, whose new Compose file no longer knows that
+profile, or `docker rm -f <project>-docling-worker-1` after), drop
 `layout` from `COMPOSE_PROFILES`, remove `DETHROTTLED_LAYOUT_WORKER_URL`,
 `DETHROTTLED_LAYOUT_PAGE_BUDGET` and `DETHROTTLED_LAYOUT_WARM_SECONDS` from
 `.env`, and delete the `layout-models` volume once you no longer want it

@@ -26,16 +26,17 @@ services; a supported format does not guarantee a correct or complete extraction
 | HTML-to-PDF output | Separate worker `POST :8788/pdf` | Optional overlay; offline printing of supplied HTML |
 
 The base API image includes HTML and document parsers, Tesseract language data
-and MiniLM/E5 corpus weights. The base Compose stack adds DNB, SearXNG and the format reader. DNB handles
+and MiniLM/E5 corpus weights. The base Compose stack adds DNB, SearXNG, the format reader and
+Tor (the last search fallback, over DuckDuckGo's and Brave's onions). DNB handles
 browser discovery, rendering and interaction. The speech model may download on first use;
 format parsing uses its own worker. See the [format matrix](DEPENDABLE-WORKFLOWS.md)
 and [setup](CONFIGURATION.md).
 
 Search profiles and explicit engines select sources. Lexical BM25 and fusion
-ranking are available per request. Compose enables the local Ettin reranker by
-default. Its availability is reported in `ranking.rerank` on the capabilities
-endpoint, and scored search rows include `neural_score`. Configure neural
-reranking on the server. The legacy request flag `rerank=true` is rejected.
+ranking are available per request. The local Ettin reranker is off by default
+since 1.11.4 (a blind test showed no measurable gain); `DETHROTTLED_RERANK=1`
+turns it on for the server. Its availability is reported in `ranking.rerank` on
+the capabilities endpoint, and reranked search rows include `neural_score`. The legacy request flag `rerank=true` is rejected.
 Corpus models separately retrieve stored passages. Exa, Tavily and Parallel
 require explicit selection and can be metered.
 

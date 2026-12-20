@@ -6,8 +6,8 @@ supply Docker workers, the browser, Tesseract or legacy system converters.
 
 | Route | Prerequisites | Capabilities |
 |---|---|---|
-| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Four default services from the release's prebuilt images; sources bundled in the distribution build any image that cannot be downloaded |
-| GitHub clone then `docker compose up -d` | Git, Linux Docker Engine and Compose | Same four default services from the prebuilt images; `--build` builds them from the checkout |
+| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Five default services from the release's prebuilt images (four with the Light setup, which leaves out Tor); sources bundled in the distribution build any image that cannot be downloaded, and on AMD64 always build the browser image |
+| GitHub clone then `docker compose up -d` | Git, Linux Docker Engine and Compose | The same five default services from the prebuilt images; `--build` builds them from the checkout |
 | Standalone `dethrottled` or direct library calls | Python 3.10+; optional libraries/system tools/workers as needed | Available features depend on what is installed and configured |
 
 Docker Desktop must use Linux containers. Native Linux AMD64/ARM64 stacks were
@@ -53,8 +53,8 @@ search, rendering and browser interaction: Google Chrome on amd64, Chromium on
 arm64. It runs two headed instances of it: the drive browser, and a
 render browser with default graphics that starts on demand and closes when idle.
 Rendered pages are extracted by the API; the worker carries no extraction
-library. The 1.9.0 worker image is 1.87 GB logical (amd64, Chrome; 1.8.11's
-Chromium-and-Crawl4AI image was 2.23 GB). Compose limits it to 4 GB of memory,
+library. The 1.12.0 worker image is 1.89 GB logical (amd64, Chrome). Compose
+limits it to 4 GB of memory,
 4 CPUs and 2,048 tasks (threads count: a full benchmark load peaked at 1,124)
 and grants `NET_ADMIN` for its egress firewall at start.
 
@@ -66,7 +66,7 @@ and grants `NET_ADMIN` for its egress firewall at start.
 
 | Profile | Adds | Resource policy |
 |---|---|---|
-| Default | API, DNB, SearXNG, format worker | DNB capped at 4 GiB and four CPUs; format worker capped at 2 GiB |
+| Default | API, DNB, SearXNG, format worker, Tor | DNB capped at 4 GiB and four CPUs; format worker 2 GiB; Tor 256 MiB and one CPU |
 | `media` | CPU speech recognition | Faster-Whisper `small`, int8; 3 GiB container cap; persistent model cache |
 | `full` | The same as `media` since 1.12.0 (the docling layout worker was removed) | As `media` |
 

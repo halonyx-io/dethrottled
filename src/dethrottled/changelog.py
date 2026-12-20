@@ -21,28 +21,7 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
-    {"version": "1.12.0", "date": "2026-12-19", "changes": [
-        _c("added", "prebuilt images",
-           "Each release publishes its six images (`api`, `dnb`, `tor`, `formats`, `media`, "
-           "`adapters`) for AMD64 and ARM64 as `ghcr.io/halonyx-io/dethrottled-<image>:<version>`, "
-           "built natively on each architecture, with build-provenance attestations. "
-           "`dethrottled stack up` and `docker compose up -d` download them instead of "
-           "building, and build from source only an image they cannot download. "
-           "`stack up --build` (or `docker compose up -d --build`) builds every image from "
-           "source. `DETHROTTLED_IMAGE_REGISTRY` names a mirror, or, set empty, keeps local "
-           "image names that are only ever built."),
-        _c("changed", "managed stack images",
-           "A managed stack now uses the published image names instead of "
-           "`dethrottled-managed-*`, and `stack up` removes those older images once no "
-           "container uses them; its report lists them under `removed_images`."),
-        _c("fixed", "wall pages",
-           "Two kinds of wall were returned as `quality: ok`: a read that the site "
-           "redirected to its sign-in form (LinkedIn's feed lands on "
-           "`/uas/login?session_redirect=...`) and a paywall that offers to \"subscribe to "
-           "unlock this article\" (the FT). Both are now `thin` with a "
-           "`gate_page:login` or `gate_page:paywall` warning. Found by the December "
-           "benchmark; on its 50 pages the change turned four false successes into honest "
-           "failures and changed no other verdict."),
+    {"version": "1.12.0", "date": "2026-12-20", "changes": [
         _c("changed", "MCP tools",
            "Ten tools instead of 21. `document` takes an `action` (read, structure, image, "
            "status) and replaces `read_document`, `inspect_document`, "
@@ -62,13 +41,59 @@ RELEASES = [
            "`endpoint`. The MCP adapter folds the action into `arguments` (or restores the "
            "1.11 name under `legacy`), so each entry can be called as it stands.",
            breaking=True),
-        _c("fixed", "/drive canaries",
-           "A canary in the page title counted as execution, so a search page that puts "
-           "the query in its server-sent `<title>` looked like it ran a probe. The title "
-           "now counts as execution only when script changed it from the one the server "
-           "sent (`title_origin`: `server`, `script` or `unknown`). Each match also "
-           "lists `reflection_channels` and `execution_channels`; `execution_signal` is "
-           "true when the latter is not empty."),
+        _c("removed", "layout worker",
+           "The optional docling layout worker (`--profile layout`, the `docling-worker` "
+           "service and its `layout-models` volume) is gone, with "
+           "`DETHROTTLED_LAYOUT_WORKER_URL`, `DETHROTTLED_LAYOUT_PAGE_BUDGET`, "
+           "`DETHROTTLED_LAYOUT_WARM_SECONDS`, `workers.layout` in /v2/status and "
+           "`read.layout_worker_configured` in capabilities and "
+           "`acquisition.layout_worker_configured` and `acquisition.scan_layout_revision` "
+           "in fetch rows. On text PDFs the native "
+           "reader now matches its tables cell for cell in about a tenth of a second, "
+           "where a docling conversion took 14 s for one page and 30 s for five; it was "
+           "the heaviest image in the stack (about 3 GB, up to 8 GiB of memory). What is "
+           "given up: model-inferred structure for tables without ruling lines and for "
+           "tables inside scanned pages, which are now plain text (OCR for scans). "
+           "`--profile full` now means the same as `--profile media`.", breaking=True),
+        _c("removed", "document_mode",
+           "`document_mode` accepts `auto` and `native`; `layout` is refused as an "
+           "invalid value (it used to fall back to the native reader with a warning when "
+           "no worker ran). Documents retained from a docling read keep their "
+           "`layout_tables` in `document` structure until they expire.", breaking=True),
+        _c("added", "prebuilt images",
+           "Each release publishes its six images (`api`, `dnb`, `tor`, `formats`, `media`, "
+           "`adapters`) for AMD64 and ARM64 as `ghcr.io/halonyx-io/dethrottled-<image>:<version>`, "
+           "built natively on each architecture, with build-provenance attestations. The "
+           "browser image is published for ARM64 only: on AMD64 it contains Google Chrome, "
+           "which is not ours to redistribute, so AMD64 hosts build it themselves. "
+           "`dethrottled stack up` and `docker compose up -d` download them instead of "
+           "building, and build from source only an image they cannot download. "
+           "`stack up --build` (or `docker compose up -d --build`) builds every image from "
+           "source. `DETHROTTLED_IMAGE_REGISTRY` names a mirror, or, set empty, keeps local "
+           "image names that are only ever built."),
+        _c("added", "site readers",
+           "Official keyless APIs now read Bluesky posts (8.5 s through the browser before, "
+           "1.3 s now), Mastodon posts on any server, crates.io (4.3 s to 1.2 s), GitHub "
+           "issues, pull requests and gists, GitLab and Bitbucket projects, RubyGems, "
+           "bioRxiv and medRxiv, and Internet Archive items, whose books now arrive as "
+           "full text instead of a thin page. Reddit, Truth Social, Open Library and "
+           "Semantic Scholar have readers too; they refused or rate-limited two unrelated "
+           "networks when measured. Every reader falls back to the normal read."),
+        _c("added", "page dates",
+           "Fetch rows carry date_basis: declared when the page states its date (meta tags, "
+           "JSON-LD, microdata, a <time> element or the site's API), inferred when the "
+           "extractor read it from the text, none without a date. Both were date_source "
+           "page before."),
+        _c("added", "comparison",
+           "docs/COMPARISON.md compares dethrottled with Firecrawl (self-hosted), Jina Reader "
+           "(keyless), Crawl4AI and Playwright MCP: what each can do, a blind benchmark of 50 "
+           "fixed pages read twice by each, speed, the context cost of each MCP server's "
+           "tools, and Claude Code on 20 tasks with its own web tools or with dethrottled, "
+           "with the method, raw records and losses (evaluations/benchmarks-2026-12)."),
+        _c("changed", "managed stack images",
+           "A managed stack now uses the published image names instead of "
+           "`dethrottled-managed-*`, and `stack up` removes those older images once no "
+           "container uses them; its report lists them under `removed_images`."),
         _c("changed", "MCP context cost",
            "What an MCP session loads before its first call (initialize instructions and "
            "tools/list) fell from about 10,100 to 5,400 tokens for the default profile and "
@@ -87,62 +112,25 @@ RELEASES = [
            "and an eighth of the rows. Text extraction is several times faster, and table "
            "detection about forty times (evaluations/speed-2026-12). Tables drawn without "
            "ruling lines are not detected as tables; their text is still read. A PDF "
-           "cached by the old reader is read again on its next request."),
+           "cached by the old reader is read again on its next request; a PDF read's "
+           "`acquisition.pdf_reader` (`pdfium-1`) names the reader that produced it."),
         _c("changed", "EPUB reading",
            "EPUB is read with the Python standard library (zip and XML, following the "
            "spine) instead of EbookLib (AGPL-3.0-or-later). Members over 32 MiB are "
            "refused rather than read into memory."),
-        _c("removed", "layout worker",
-           "The optional docling layout worker (`--profile layout`, the `docling-worker` "
-           "service and its `layout-models` volume) is gone, with "
-           "`DETHROTTLED_LAYOUT_WORKER_URL`, `DETHROTTLED_LAYOUT_PAGE_BUDGET`, "
-           "`DETHROTTLED_LAYOUT_WARM_SECONDS`, `workers.layout` in /v2/status and "
-           "`read.layout_worker_configured` in capabilities. On text PDFs the native "
-           "reader now matches its tables cell for cell in about a tenth of a second, "
-           "where a docling conversion took 14 s for one page and 30 s for five; it was "
-           "the heaviest image in the stack (about 3 GB, up to 8 GiB of memory). What is "
-           "given up: model-inferred structure for tables without ruling lines and for "
-           "tables inside scanned pages, which are now plain text (OCR for scans). "
-           "`--profile full` now means the same as `--profile media`.", breaking=True),
-        _c("removed", "document_mode",
-           "`document_mode` accepts `auto` and `native`; `layout` is refused as an "
-           "invalid value (it used to fall back to the native reader with a warning when "
-           "no worker ran). Documents retained from a docling read keep their "
-           "`layout_tables` in `document` structure until they expire.", breaking=True),
         _c("changed", "licences",
            "Nothing under the AGPL is imported into dethrottled's process any more: "
            "`pip install dethrottled[documents]` and the API image are MIT code on "
            "permissive dependencies (THIRD-PARTY-NOTICES.md)."),
-        _c("fixed", "fetch",
-           "A short article in heavy markup is no longer sent to the browser. The shell "
-           "check now asks whether the page's own `<main>` or `<article>` arrived with "
-           "its text, and `navigation_only` is judged on the links inside the main "
-           "content, not the sidebar. MDN's status pages were rendered for 2.8 s to get "
-           "the same article back; they are now read directly in under 0.1 s. Every "
-           "real script shell measured still renders (evaluations/speed-2026-12)."),
         _c("changed", "extraction",
            "Pages of 1 MB or more try the fast extractors first, keeping trafilatura's "
            "titles, authors and dates. Output was identical on all 40 saved pages; "
            "extraction time on them fell 28% (French Wikipedia's Paris article 1.25 s "
            "to 0.62 s)."),
-        _c("fixed", "page dates",
-           "JSON-LD past the first 2 MB of a page is read, so long Wikipedia articles "
-           "report the date Wikipedia declares instead of a guess; a document's own "
-           "`<time class=\"published\">` counts as declared (RFC 9110 was dated "
-           "1998-04-01, taken from an RFC it cites); and month-precision dates such as "
-           "`2022-06` parse for age and freshness."),
         _c("changed", "OCR",
            "An English image is read by Tesseract once, not twice: the language probe's "
            "output is reused. Same text and confidences on every image compared, "
            "25-47% faster, including images embedded in DOCX, PPTX and EPUB files."),
-        _c("added", "site readers",
-           "Official keyless APIs now read Bluesky posts (8.5 s through the browser before, "
-           "1.3 s now), Mastodon posts on any server, crates.io (4.3 s to 1.2 s), GitHub "
-           "issues, pull requests and gists, GitLab and Bitbucket projects, RubyGems, "
-           "bioRxiv and medRxiv, and Internet Archive items, whose books now arrive as "
-           "full text instead of a thin page. Reddit, Truth Social, Open Library and "
-           "Semantic Scholar have readers too; they refused or rate-limited two unrelated "
-           "networks when measured. Every reader falls back to the normal read."),
         _c("changed", "site readers",
            "An official API that refuses (401, 403, 429) or cannot be reached rests on that "
            "host for 15 minutes, so a blocked endpoint costs one call, not one per read. A "
@@ -156,11 +144,48 @@ RELEASES = [
            "budget, past which the read says how many were left. Alice 1.7 to 0.36 s; "
            "Einstein's Relativity complete in 2.3 s instead of partial; Euclid complete "
            "with its equations' alt text."),
-        _c("added", "page dates",
-           "Fetch rows carry date_basis: declared when the page states its date (meta tags, "
-           "JSON-LD, microdata, a <time> element or the site's API), inferred when the "
-           "extractor read it from the text, none without a date. Both were date_source "
-           "page before."),
+        _c("changed", "agent skill",
+           "SKILL-dethrottled.md is rewritten for the ten tools and for what changed since "
+           "1.11.0: capped results, render tuning and the cache, screenshot modes, the "
+           "corrected canaries, stdio MCP and the site readers. It states the release it was"
+           " reviewed for, and the release audit fails when that is not the release being "
+           "made, or when the skill leaves out a tool it serves or names a removed one. "
+           "Copies held by agents refresh from `GET /skill`."),
+        _c("fixed", "focused excerpts",
+           "A `focus` read and research's evidence excerpts were cut at fixed character "
+           "offsets, so a passage could begin or end mid-word (sqlite.org/wal.html began "
+           "\"lowing bullets\", cut from \"following\"). Windows now start at a sentence or "
+           "word boundary and end at one, and a focused read marks text left out before "
+           "its first passage and after its last with `[…]`, as it already did between "
+           "passages. Text without spaces, such as Chinese, keeps its edges."),
+        _c("fixed", "wall pages",
+           "Two kinds of wall were returned as `quality: ok`: a read that the site "
+           "redirected to its sign-in form (LinkedIn's feed lands on "
+           "`/uas/login?session_redirect=...`) and a paywall that offers to \"subscribe to "
+           "unlock this article\" (the FT). Both are now `thin` with a "
+           "`gate_page:login` or `gate_page:paywall` warning. Found by the December "
+           "benchmark; on its 50 pages the change turned four false successes into honest "
+           "failures and changed no other verdict."),
+        _c("fixed", "/drive canaries",
+           "A canary in the page title counted as execution, so a search page that puts "
+           "the query in its server-sent `<title>` looked like it ran a probe. The title "
+           "now counts as execution only when script changed it from the one the server "
+           "sent (`title_origin`: `server`, `script` or `unknown`). Each match also "
+           "lists `reflection_channels` and `execution_channels`; `execution_signal` is "
+           "true when the latter is not empty."),
+        _c("fixed", "fetch",
+           "A short article in heavy markup is no longer sent to the browser. The shell "
+           "check now asks whether the page's own `<main>` or `<article>` arrived with "
+           "its text, and `navigation_only` is judged on the links inside the main "
+           "content, not the sidebar. MDN's status pages were rendered for 2.8 s to get "
+           "the same article back; they are now read directly in under 0.1 s. Every "
+           "real script shell measured still renders (evaluations/speed-2026-12)."),
+        _c("fixed", "page dates",
+           "JSON-LD past the first 2 MB of a page is read, so long Wikipedia articles "
+           "report the date Wikipedia declares instead of a guess; a document's own "
+           "`<time class=\"published\">` counts as declared (RFC 9110 was dated "
+           "1998-04-01, taken from an RFC it cites); and month-precision dates such as "
+           "`2022-06` parse for age and freshness."),
     ]},
     {"version": "1.11.4", "date": "2026-12-19", "changes": [
         _c("fixed", "fetch",

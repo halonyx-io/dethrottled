@@ -79,18 +79,19 @@ s += box(
     True,
 )
 s += arrow(295, 193, 345, 193)
-s += f'<path d="M750 258 V290 H220 M750 290 H980" stroke="{CYAN}" stroke-width="2" fill="none"/>'
+# The default services, one box each: since 1.11 Tor is one of them.
+s += f'<path d="M750 258 V290 H176 M750 290 H1022" stroke="{CYAN}" stroke-width="2" fill="none"/>'
 for i, (name, lines) in enumerate(
     [
-        ("DNB browser", ["Headed Chrome, firewalled", "Search, rendering, drive",
-                         "Sessions + checkpoints"]),
-        ("SearXNG", ["Yandex and news engines", "Private engine gateway"]),
+        ("DNB browser", ["Chrome or Chromium", "Firewalled; renders,", "searches and drives"]),
+        ("SearXNG", ["Yandex and news", "Private engine gateway"]),
         ("Format reader", ["MSG and XLSB", "Private Apache Tika"]),
+        ("Tor", ["Last search fallback", "Search onions only", "Can be switched off"]),
     ]
 ):
-    x = 45 + i * 380
-    s += arrow(x + 175, 290, x + 175, 307)
-    s += box(x, 317, 350, 144, name, lines)
+    x = 45 + i * 282
+    s += arrow(x + 131, 290, x + 131, 307)
+    s += box(x, 317, 262, 144, name, lines)
 s += box(
     45,
     510,
@@ -116,7 +117,7 @@ s = text(45, 55, "CHOOSE CAPABILITY, KEEP THE SAME WORKFLOW", 28, WHITE, 600)
 s += text(
     45,
     90,
-    "Installing the Python package starts nothing. Explicit stack up builds and starts services.",
+    "Installing the Python package starts nothing; stack up downloads and starts the services.",
     18,
     MUTED,
 )
@@ -125,27 +126,31 @@ s += box(
     135,
     545,
     215,
-    "DEFAULT · FOUR SERVICES",
+    "DEFAULT · FIVE SERVICES",
     [
         "API + PDF text and tables + OCR + corpus models",
         "DNB browser (search, rendering, drive) + SearXNG",
-        "Format reader for MSG / XLSB",
+        "Format reader for MSG / XLSB + Tor search fallback",
         "No GPU, worker URL or API key required",
+        "Light setup: the same, without Tor",
     ],
     True,
 )
 s += box(
-    620, 135, 535, 100, "MEDIA PROFILE", ["Adds CPU speech recognition; first-use model download"]
+    620,
+    135,
+    535,
+    112,
+    "MEDIA PROFILE",
+    ["Adds CPU speech recognition; first-use model download",
+     "(the older name full means the same)"],
 )
 s += box(
-    620, 255, 535, 100, "FULL PROFILE", ["The same as media since 1.12.0"]
-)
-s += box(
-    45,
-    390,
-    545,
-    110,
+    620,
+    265,
+    535,
+    85,
     "STANDALONE PYTHON",
     ["HTTP/library server; external worker capabilities vary"],
 )
-save("profiles.svg", 540, "Default stack and optional worker profiles", s)
+save("profiles.svg", 390, "Default stack and optional worker profiles", s)

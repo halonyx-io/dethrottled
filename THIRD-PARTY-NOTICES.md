@@ -31,6 +31,11 @@ redistributes Chrome, which those terms govern; build the image where it runs
 instead, or build it with Chromium (`--build-arg DNB_BROWSER=chromium`). The
 arm64 image uses Chromium.
 
+For that reason the images published on GHCR (since 1.12.0) include the browser
+worker for ARM64 only, where it runs Chromium. On AMD64, `stack up` and `docker
+compose up` find no published browser image and build it on the machine that
+runs it, downloading Chrome from Google there.
+
 Chrome's Debian package brings its own system dependencies into that image (GTK,
 systemd and D-Bus libraries, Perl and others), each under its Debian licence and
 installed unmodified.

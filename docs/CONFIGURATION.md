@@ -43,7 +43,9 @@ docker compose up -d
 ```
 
 This downloads the release's prebuilt images and builds any it cannot
-download. Add `--build` to build every image from the checkout, for example
+download. On AMD64 the browser image (`dnb`) is always built here: it contains
+Google Chrome, which is not redistributed, so no AMD64 browser image is
+published. Add `--build` to build every image from the checkout, for example
 after changing the code.
 
 No `.env` file is required. Copy `.env.example` only to override defaults.
@@ -105,7 +107,7 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_RENDER_TABS_PER_CONTEXT` | `3` | DNB: concurrent renders of one site for one caller share a browser context as tabs (up to this many) instead of being refused |
 | `DETHROTTLED_RENDER_BUSY_RETRY_MAX`, `DETHROTTLED_RENDER_BUSY_REST` | `2`, `15` | When the renderer refuses a read for capacity (memory, queue, slots) and asks to retry within this many seconds, retry once; if still refused, pause rendering this many seconds without the escalating cooldown. Unnamed 429/503 and connection failures keep `DETHROTTLED_TIER_COOLDOWN` |
 | `DETHROTTLED_BROWSER_GRAPHICS` | `auto` in Compose | Drive browser: verify exposed hardware through GL EGL, fall back to software; `mesa` retains GL, `default` retains original args. The render browser always uses default graphics (half the CPU per page) |
-| `DETHROTTLED_BROWSER_CHANNEL` | `auto` | DNB: `auto` uses Google Chrome when the image has it (amd64) and Patchright's Chromium otherwise (arm64). The image holds one browser, chosen at build time with `--build-arg DNB_BROWSER=chromium`; `chromium` here is for such an image. Always headed |
+| `DETHROTTLED_BROWSER_CHANNEL` | `auto` | DNB: `auto` uses Google Chrome when the image has it (amd64) and Patchright's Chromium otherwise (arm64). The image holds one browser, chosen at build time with `--build-arg DNB_BROWSER=chromium`; `chromium` here is for such an image. The published (ARM64) image holds Chromium; on AMD64 the image is built locally with Chrome. Always headed |
 | `DETHROTTLED_BROWSER_NETWORK` | `native` in Compose | DNB: `native` lets public pages connect directly (HTTP/3 included). Their Chrome runs as its own UID, which an nftables egress firewall (loaded and verified at start; needs `cap_add: NET_ADMIN`) confines to public addresses and the worker's DNS filter; the filter applies the HaGeZi list and never returns a private address. Private-network reads and host allowlists run in a second Chrome whose UID can reach only the CONNECT gate. If the firewall cannot be loaded or verified, the worker refuses to start. `gate` is the 1.8 arrangement, chosen explicitly: every context through the gate, no firewall. `/health` reports `network_lane` |
 | `DETHROTTLED_BROWSER_TIMEZONE`, `DETHROTTLED_BROWSER_LANG` | empty (UTC); `scripts/compose-auto.sh` and Guided Setup fill them from the host | DNB: the browser's timezone (IANA name, e.g. `Asia/Kuala_Lumpur`) and language (e.g. `en_GB.UTF-8`), so it reports the machine's own settings instead of UTC. The language is also set as each browser context's locale, so the `Accept-Language` header and `navigator.language(s)` agree (`en-GB`) |
 | `DETHROTTLED_BROWSER_DISABLE_FEATURES` | `JXLImageFormat` | DNB: Chrome features turned off, comma separated, merged into Patchright's own `--disable-features` list (Chrome keeps only one such switch). JPEG XL is off because DataDome on forbes.com refuses Chrome 157 advertising it with an en-US language. Empty turns nothing off |

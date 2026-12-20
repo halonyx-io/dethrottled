@@ -6,13 +6,12 @@ dates: each step ships when its measurements and checks pass. The
 
 ## Near term
 
-1. **Prebuilt images.** Publish the stack's images, including the authenticated
-   REST and MCP adapters, so that starting it needs no local build.
-2. **A larger comparison.** More pages, more rounds and more tools (Firecrawl's
-   self-hosted core among them) than the five-page snapshot in
-   [evaluations/comparison-2026-12](evaluations/comparison-2026-12/README.md),
-   with raw results and failures published as before.
-3. **Light measured on ARM64.** The Light memory figure was measured on AMD64.
+1. **Light measured on ARM64.** The Light memory figure was measured on AMD64.
+2. **The 1.11 MCP tool names go.** The `legacy` tool profile, which serves the
+   21 tool names of 1.11 beside the ten of 1.12, is removed in 1.13.
+3. **The comparison repeated.** The [1.12.0 scorecard](docs/COMPARISON.md) is
+   one host, one network and one window; a second host and a repeat of the
+   agent comparison with more runs per task would show how much of it holds.
 
 ## Not planned
 
