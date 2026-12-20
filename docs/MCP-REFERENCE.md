@@ -35,8 +35,8 @@ domains/exclude_domains restrict hosts; prefer_domains only reorders.
 | `limit` | integer | 5 | >= 1, <= 15 |
 | `fresh` | boolean | false |  |
 | `rank` | boolean | false |  |
-| `corpus` | integer | 0 |  |
-| `recency` | number | 0.0 |  |
+| `corpus` | integer | 0 | >= 0, <= 20 |
+| `recency` | number | 0.0 | >= 0, <= 1 |
 | `categories` | "" \| "news" \| "academic" | "" |  |
 | `language` | string | "" |  |
 | `profile` | "fast" \| "web" \| "balanced" \| "thorough" \| "news" \| "academic" | "web" |  |
@@ -47,7 +47,7 @@ domains/exclude_domains restrict hosts; prefer_domains only reorders.
 | `exclude_domains` | list of string | optional |  |
 | `diagnostics` | boolean | false |  |
 | `cache_mode` | "use" \| "refresh" \| "bypass" | "use" |  |
-| `max_age` | number | optional |  |
+| `max_age` | number | optional | >= 0, <= 1814400 |
 
 ## fetch
 
@@ -61,6 +61,7 @@ workflow.next_actions for continuation, page and row calls. quality=ok means
 text was extracted, not that the answer is there; keep partial-read warnings.
 format   text (default) | links (anchors kept as markdown) | html (the source)
 render   auto (browser only if needed) | always | never (fast tiers only)
+max_chars  per page: 12000 for one url; more share 20000 (ten get 2000)
 page_start/end, row_start/end, sheet  PDF pages and table rows
 selectors  {field: {selector, attribute, all, required, max_matches, max_chars}}
          reads the HTML; check structured_status separately from quality
@@ -73,12 +74,12 @@ links=true  the page's resolved outbound links as well (only urls, max_chars,
 | Argument | Type/choices | Required/default | Bounds |
 |---|---|---|---|
 | `urls` | list of string | optional |  |
-| `max_chars` | integer | 12000 | >= 1, <= 1000000 |
+| `max_chars` | integer | optional | >= 1, <= 1000000 |
 | `format` | "text" \| "links" \| "html" | "text" |  |
 | `render` | "auto" \| "always" \| "never" | "auto" |  |
 | `fresh` | boolean | false |  |
 | `cache_mode` | "use" \| "refresh" \| "bypass" | "use" |  |
-| `max_age` | number | optional |  |
+| `max_age` | number | optional | >= 0, <= 1814400 |
 | `wait_for` | string | "" |  |
 | `render_delay` | number | 0.5 | >= 0, <= 5 |
 | `headed_fallback` | boolean | false |  |
@@ -88,10 +89,10 @@ links=true  the page's resolved outbound links as well (only urls, max_chars,
 | `ocr_language` | string | "" |  |
 | `document_mode` | "auto" \| "native" | "auto" |  |
 | `ocr_mode` | "auto" \| "always" \| "never" | "auto" |  |
-| `page_start` | integer | 1 | >= 1 |
-| `page_end` | integer | optional | >= 1 |
-| `row_start` | integer | 1 | >= 1 |
-| `row_end` | integer | optional | >= 1 |
+| `page_start` | integer | 1 | >= 1, <= 100000 |
+| `page_end` | integer | optional | >= 1, <= 100000 |
+| `row_start` | integer | 1 | >= 1, <= 1048576 |
+| `row_end` | integer | optional | >= 1, <= 1048576 |
 | `sheet` | string | "" |  |
 | `max_cell_chars` | integer | optional | >= 1, <= 1000000 |
 | `selectors` | object | optional |  |
@@ -105,16 +106,18 @@ links=true  the page's resolved outbound links as well (only urls, max_chars,
 Gather cited sources and excerpts for a question across several searches: an
 evidence bundle for you to assess, not a written report.
 
-queries adds facets (up to ten). max_ms bounds the call (server default 20 s;
-0 = no limit); what was read comes back and the rest is listed as unread.
+queries adds facets (up to ten). 8 sources of 2000 characters by default, so the
+bundle fits a client's tool-output limit (REST: 10 of 12000). max_ms bounds the
+call (server default 20 s; 0 = no limit); what was read comes back and the rest
+is listed as unread.
 ```
 
 | Argument | Type/choices | Required/default | Bounds |
 |---|---|---|---|
 | `question` | string | required |  |
 | `queries` | list of string | optional |  |
-| `max_sources` | integer | 10 | >= 1, <= 20 |
-| `max_chars` | integer | 12000 | >= 500, <= 120000 |
+| `max_sources` | integer | 8 | >= 1, <= 20 |
+| `max_chars` | integer | 2000 | >= 500, <= 120000 |
 | `fresh` | boolean | false |  |
 | `engines` | string | "" |  |
 | `profile` | "web" \| "balanced" \| "thorough" \| "academic" \| "news" | "web" |  |
@@ -150,7 +153,7 @@ render, document and OCR options).
 | `domains` | list of string | optional |  |
 | `exclude_domains` | list of string | optional |  |
 | `cache_mode` | "use" \| "refresh" \| "bypass" | "use" |  |
-| `max_age` | number | optional |  |
+| `max_age` | number | optional | >= 0, <= 1814400 |
 | `response_format` | "detailed" \| "concise" | "detailed" |  |
 
 ## crawl_site
@@ -227,12 +230,12 @@ screenshot never | failure (default) | canary | always (returned as an image)
 ## document
 
 ```text
-Work with evidence you already retained (a document_id from fetch, crawl or drive),
-without another request to the site.
+Work with evidence you already retained (a document_id from fetch, crawl or drive,
+or for read and structure the url you fetched), without another request to the site.
 
 action=read     more text: offset/next_offset, a new focus, page_start/end or
                 row_start/end (reparse=true re-reads source bytes)
-action=structure  blocks, tables and exact quote selectors (focus, offset, limit)
+action=structure  blocks, tables and quote selectors (focus, offset, limit, max_chars)
 action=image    source pixels of a PDF page or image (page, crop, max_dimension),
                 to check OCR, charts and numbers; needs a vision-capable client
 action=status   your retained evidence by url or document_id, optionally compare_to
@@ -253,10 +256,10 @@ The document hash names the retained version, not current web freshness.
 | `page` | integer | optional | >= 1 |
 | `crop` | [integer, integer, integer, integer] | optional |  |
 | `max_dimension` | integer | optional | >= 512, <= 4000 |
-| `page_start` | integer | optional | >= 1 |
-| `page_end` | integer | optional | >= 1 |
-| `row_start` | integer | optional | >= 1 |
-| `row_end` | integer | optional | >= 1 |
+| `page_start` | integer | optional | >= 1, <= 100000 |
+| `page_end` | integer | optional | >= 1, <= 100000 |
+| `row_start` | integer | optional | >= 1, <= 1048576 |
+| `row_end` | integer | optional | >= 1, <= 1048576 |
 | `sheet` | string | optional |  |
 | `max_cell_chars` | integer | optional | >= 1, <= 1000000 |
 | `reparse` | boolean | optional |  |
@@ -272,8 +275,8 @@ Durable background reads for many or slow URLs.
 
 action=start   urls plus fetch's read options; returns job_id. Reuse an
                operation_id only to retry the identical request.
-action=read    job_id and cursor: new finished sources, next_cursor and
-               poll_after_ms. Keep polling until every source is read.
+action=read    job_id and cursor: up to limit (3) finished sources, next_cursor
+               and poll_after_ms. Keep reading until every source is read.
 action=cancel  stop scheduling new reads (in-flight reads may finish)
 action=resume  continue an interrupted or cancelled job; completed rows stay
 Results persist 24 hours across disconnects and restarts.
@@ -284,6 +287,7 @@ Results persist 24 hours across disconnects and restarts.
 | `action` | "start" \| "read" \| "cancel" \| "resume" | required |  |
 | `job_id` | string | optional |  |
 | `cursor` | integer | optional | >= 0 |
+| `limit` | integer | optional | >= 1, <= 10 |
 | `urls` | list of string | optional |  |
 | `operation_id` | string | optional |  |
 | `focus` | string | optional |  |
@@ -292,10 +296,10 @@ Results persist 24 hours across disconnects and restarts.
 | `wait_for` | string | optional |  |
 | `fresh` | boolean | optional |  |
 | `headed_fallback` | boolean | optional |  |
-| `page_start` | integer | optional | >= 1 |
-| `page_end` | integer | optional | >= 1 |
-| `row_start` | integer | optional | >= 1 |
-| `row_end` | integer | optional | >= 1 |
+| `page_start` | integer | optional | >= 1, <= 100000 |
+| `page_end` | integer | optional | >= 1, <= 100000 |
+| `row_start` | integer | optional | >= 1, <= 1048576 |
+| `row_end` | integer | optional | >= 1, <= 1048576 |
 | `sheet` | string | optional |  |
 | `max_cell_chars` | integer | optional | >= 1, <= 1000000 |
 | `selectors` | object | optional |  |

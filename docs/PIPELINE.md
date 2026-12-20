@@ -46,7 +46,8 @@ URL deduplication merges provenance; identical titles alone do not remove
 independent URLs. Lexical ranking/fusion and optional stored-corpus candidates
 operate before selected sources are fetched. Research can remove near-duplicate
 source content after acquisition. Research admits at most 24 unique candidates
-across facets, reads ten sources by default, and allows twenty when requested.
+across facets, reads ten sources by default (eight of 2,000 characters over MCP), and
+allows twenty when requested.
 
 ## Acquisition and parsing
 

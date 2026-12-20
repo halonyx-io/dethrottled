@@ -101,6 +101,11 @@ class Backend(BaseHTTPRequestHandler):
                           'workflow': {'next_actions': [dict(FOLLOW_UP)]}}])
         elif self.path == '/documents/read':
             self.answer({'echo': payload})
+        elif self.path == '/documents/status':
+            self.answer({'document': {'document_id': 'doc_by_url'}}
+                        if payload.get('url') == 'https://93.184.216.34/kept' else {})
+        elif self.path == '/jobs/read':
+            self.answer({'echo': payload})
         elif self.path == '/site/crawl':
             self.answer({'mode': payload.get('mode'), 'echo_urls': payload.get('urls'),
                          'max_discovery_requests': payload.get('max_discovery_requests')})
@@ -232,6 +237,31 @@ async def verify(url, rest_url, token, registry):
                 wrong = await client.call_tool('document', {
                     'action': 'structure', 'document_id': 'doc_fixture', 'page_start': 2})
                 assert wrong.isError  # an argument for another action is refused, not dropped
+                # A retained document is found by its URL too (1.13.1).
+                by_url = await client.call_tool('document', {
+                    'action': 'read', 'url': 'https://93.184.216.34/kept'})
+                assert not by_url.isError, by_url
+                assert by_url.structuredContent['echo']['document_id'] == 'doc_by_url'
+                unknown = await client.call_tool('document', {
+                    'action': 'read', 'url': 'https://93.184.216.34/never'})
+                assert unknown.isError and 'fetch it first' in unknown.content[0].text
+                # Job reads page three sources at a time; read options are refused
+                # with the reason (1.13.1).
+                paged = await client.call_tool('fetch_job', {'action': 'read',
+                                                             'job_id': 'job_fixture'})
+                assert not paged.isError, paged
+                echo = paged.structuredContent['echo']
+                assert echo == {'job_id': 'job_fixture', 'cursor': 0, 'limit': 3,
+                                'evidence_namespace': echo['evidence_namespace']}
+                misplaced = await client.call_tool('fetch_job', {
+                    'action': 'read', 'job_id': 'job_fixture', 'max_chars': 500})
+                assert misplaced.isError and 'action=start' in misplaced.content[0].text
+                # Every numeric bound the API enforces is in the schema (1.13.1).
+                stale = await client.call_tool('fetch', {'url': 'https://93.184.216.34/',
+                                                         'max_age': 99999999})
+                assert stale.isError
+                sized = await client.call_tool('research', {'question': 'fixture evidence'})
+                assert not sized.isError and len(sized.structuredContent['sources']) == 8
                 queued = await client.call_tool('fetch_job', {
                     'action': 'start', 'urls': ['https://93.184.216.34/'],
                     'selectors': {'title': {'selector': 'h1'}}, 'response_format': 'concise'})

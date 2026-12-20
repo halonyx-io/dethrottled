@@ -78,8 +78,8 @@ reporting a block.
 
 | | Tools | Definitions per session | Price |
 |---|---|---|---|
-| dethrottled `full` | 10 | about 5,400 tokens | free, self-hosted |
-| dethrottled `core` | 6 | about 4,100 tokens | free, self-hosted |
+| dethrottled `full` | 10 | about 5,600 tokens | free, self-hosted |
+| dethrottled `core` | 6 | about 4,300 tokens | free, self-hosted |
 | dethrottled 1.11.4, before the merge | 21 | about 10,100 tokens | |
 | Firecrawl MCP | 30 | about 18,700 tokens | free self-hosted; hosted from $0.83 per 1,000 pages |
 | Playwright MCP | 25 | about 5,000 tokens | free, self-hosted |
@@ -88,7 +88,9 @@ reporting a block.
 
 Counted the same way for every server: the tool names, descriptions and input
 schemas, plus the server's instructions, at about four characters a token
-([tool_cost.py](../evaluations/benchmarks-2026-12/tool_cost.py)).
+([tool_cost.py](../evaluations/benchmarks-2026-12/tool_cost.py)). dethrottled's rows
+are 1.13.1's, which states every argument bound in its schemas
+([mcp-tool-cost](../evaluations/mcp-tool-cost/README.md)).
 
 Install size: dethrottled's default stack is about 4.9 GB in five images;
 Firecrawl's about 4.6 GB in five; Crawl4AI one 8.3 GB image; Playwright MCP one

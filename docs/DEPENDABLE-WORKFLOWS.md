@@ -37,7 +37,8 @@ and `max_chars`; continue with `next_offset`. Positions are Unicode character
 offsets in the retained version, not byte offsets in live HTML.
 
 `document` with `action="structure"` returns blocks, exact text selectors and supported table/page
-structure. A returned table-row ordinal is not necessarily a physical spreadsheet
+structure. A block is one line of the retained text, split at a sentence end when it
+is longer than 2,000 characters (a caption transcript is one long line). A returned table-row ordinal is not necessarily a physical spreadsheet
 row. Retained text defaults to seven-day retention and a 200 MB storage budget;
 earlier eviction is possible. Re-fetch deliberately when current information is
 needed. A document hash does not assert that a website is unchanged.

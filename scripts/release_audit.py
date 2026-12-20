@@ -337,6 +337,9 @@ CALLS = [
                                        "render_delay": 2}),
     ("fetch_pdf", "POST", "/fetch", {"url": "https://arxiv.org/pdf/1706.03762v7",
                                      "max_chars": 2000}),
+    # Timed captions, concise: the trimmed cue list and its omitted count.
+    ("fetch_captions", "POST", "/fetch", {"url": "https://www.youtube.com/watch?v=zjkBMFhNj_g",
+                                          "max_chars": 500, "response_format": "concise"}),
     ("fetch_missing", "POST", "/fetch", {"url": "https://example.com/no-such-page-zz9",
                                          "max_chars": 200}),
     ("fetch_unreachable", "POST", "/fetch", {"url": "https://no-such-host.invalid/",

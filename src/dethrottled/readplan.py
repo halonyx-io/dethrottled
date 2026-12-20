@@ -93,6 +93,19 @@ def run(url, initial, *, read, drive, options, browser_available, allow_assets=T
             elapsed_ms=round((time.monotonic() - started) * 1000, 2), budget_seconds=budget)
         return initial
 
+    # A paywall is the publisher's decision, not a loading gap. No strategy runs:
+    # a browser reaches the same wall (measured 2026-12-20, 3.1 s to render
+    # "available only to subscribers"), and a declared JSON alternate can carry
+    # the subscriber text itself (the Orlando Sentinel's wp-json post did), which
+    # would defeat the paywall. dethrottled never works around one.
+    if (initial.get("content_assessment") or {}).get("gate") == "paywall":
+        initial["read_plan"] = dict(
+            revision=1, decisions=[], initial_gap=gap(initial), final_gap=gap(initial),
+            answer_verified=False, stop_reason="access_gate",
+            render_allowed=options.get("allow_render", True), browser_configured=browser_available,
+            elapsed_ms=round((time.monotonic() - started) * 1000, 2), budget_seconds=budget)
+        return initial
+
     def available():
         return time.monotonic() < deadline and len(decisions) < 6
 
@@ -201,6 +214,9 @@ def run(url, initial, *, read, drive, options, browser_available, allow_assets=T
     hard_wall = any(a.get("tier") == "headed" and (a.get("outcome") in {"challenge", "failed"}
                                                    or a.get("waymark"))
                     for a in initial.get("acquisition_attempts", []))
+    # A recovered representation can itself turn out to be a paywall.
+    paywalled = (best.get("content_assessment") or {}).get("gate") == "paywall"
+    hard_wall = hard_wall or paywalled
     if (gap(best) and gap(best) != "image_content" and available() and browser_available
             and options.get("allow_render", True) and not hard_wall):
         from .research import browser_public
@@ -357,7 +373,8 @@ def run(url, initial, *, read, drive, options, browser_available, allow_assets=T
             *best.get("acquisition_attempts", [])]
     best["read_plan"] = dict(revision=1, decisions=decisions, initial_gap=gap(initial),
         final_gap=gap(best), answer_verified=False,
-        stop_reason=("budget_exhausted" if time.monotonic() >= deadline else
+        stop_reason=("access_gate" if paywalled and gap(best) else
+                     "budget_exhausted" if time.monotonic() >= deadline else
                      "action_limit" if len(decisions) >= 6 else
                      "unresolved_gap" if gap(best) else "evidence_available"),
         render_allowed=options.get("allow_render", True), browser_configured=browser_available,

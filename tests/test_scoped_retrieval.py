@@ -532,3 +532,25 @@ def test_old_job_retries_keep_their_request_fingerprint(client, monkeypatch):
         == 200
     )
     assert fingerprint(captured[-1]) != fingerprint(legacy)
+
+
+def test_a_busy_job_queue_says_when_to_come_back(monkeypatch):
+    from dethrottled import server
+    from dethrottled.jobs import JobError
+
+    class Busy:
+        def submit(self, *args, **kwargs):
+            raise JobError("read_jobs_busy", 429)
+
+        def resume(self, *args, **kwargs):
+            raise JobError("read_jobs_busy", 429)
+
+    monkeypatch.setattr(server, "jobs", lambda: Busy())
+    from fastapi.testclient import TestClient
+    client = TestClient(server.app)
+    for path, body in (("/jobs/fetch", {"urls": ["https://example.org/"]}),
+                       ("/jobs/resume", {"job_id": "job_1"})):
+        response = client.post(path, json=body)
+        assert response.status_code == 429, path
+        assert response.headers["Retry-After"] == "5", path
+        assert response.json()["detail"] == "read_jobs_busy"

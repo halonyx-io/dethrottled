@@ -14,7 +14,7 @@ It works over MCP (the tool names below) or plain HTTP (the routes beside them).
 The connected schemas, MCP `tools/list` or HTTP `/openapi.json`, describe the
 version that is actually running. Trust them over this file when they differ.
 
-Reviewed for: 1.13.0
+Reviewed for: 1.13.1
 
 ## Pick the tool
 
@@ -30,13 +30,13 @@ Names are the MCP tools; the HTTP route does the same job on the raw API
 | Search and read in one step | `search_and_fetch` | `POST /search-and-fetch` | A quick look; `research` is better for real questions |
 | A page's text plus its outbound links | `fetch` with `links: true` | `POST /extract-with-links` | Takes only `urls`, `max_chars`, `render` and `fresh` |
 | Exact values from HTML | `fetch` with `selectors` | `POST /fetch` | CSS `selector`, optional `attribute` and `all` |
-| More of a long document | `document`, `action: "read"` | `POST /documents/read` | `offset`, `page_start`/`page_end` or `row_start`/`row_end`; no new download |
+| More of a long document | `document`, `action: "read"` | `POST /documents/read` | `document_id` (over MCP, or the `url` you fetched); `offset`, `page_start`/`page_end` or `row_start`/`row_end`; no new download |
 | Document structure, exact quotes | `document`, `action: "structure"` | `POST /documents/structure` | Blocks, tables and citation positions |
 | To check OCR, a chart or a table | `document`, `action: "image"` | `POST /documents/image` | Source pixels for a retained PDF or image |
 | Whether you already have something | `document`, `action: "status"` | `POST /documents/status` | Your retained evidence by `url` or `document_id`; no network read |
 | Something you read before | `corpus_search` | `GET /corpus/search?q=...` | Searches past public reads, kept for `corpus.retention_days` (90 by default) |
 | URLs within one site | `crawl_site` with `mode` `map` | `POST /site/crawl` | `url` or `urls`; lists candidates, fetch the ones you need |
-| Many slow reads in the background | `fetch_job`, `action: "start"`, then `"read"` | `POST /jobs/fetch`, `POST /jobs/read` | Poll with the returned cursor; `"cancel"` and `"resume"` (`/jobs/cancel`, `/jobs/resume`) manage it |
+| Many slow reads in the background | `fetch_job`, `action: "start"`, then `"read"` | `POST /jobs/fetch`, `POST /jobs/read` | Read options go on `start`; `read` with the returned cursor until done (MCP: three sources a call, `limit` up to ten); `"cancel"` and `"resume"` (`/jobs/cancel`, `/jobs/resume`) manage it. A 429 carries `retry_after` |
 | To click, type, scroll or log in | `drive` | `POST /drive` | See "Drive a browser" below |
 | What this installation can do | `server_info`, `section`: `capabilities` (default), `status`, `ready`, `stats`, `corpus` | `GET /v2/capabilities`, `/v2/status`, `/ready`, `/stats`, `/corpus/stats` | For configuring or diagnosing, not every task. `status` shows whether the date sources (Yahoo, Bing) are resting |
 | This skill, as the running build ships it | MCP resource `dethrottled://skill` | `GET /skill` | Compare its sha256 (`X-Dethrottled-Skill-Sha256`, or `skill_sha256` in capabilities) with your copy at start-up |
@@ -50,6 +50,10 @@ and `server_info`. On the client's own machine,
 
 - MCP `fetch` returns `concise` responses by default; HTTP `/fetch` returns
   `detailed` unless you send `"response_format": "concise"`. Send it.
+- MCP sizes reads to fit a tool-output limit: `research` reads eight sources of
+  2,000 characters (HTTP ten of 12,000), and `fetch` without `max_chars` shares
+  20,000 among its URLs. Concise rows keep only the outcome of routine metadata;
+  ask for `detailed` when you need all of it.
 - HTTP `/fetch` takes a list, `{"urls": ["https://..."]}`, or one page as
   `{"url": "https://..."}`, on the raw API and the authenticated REST adapter alike.
   It returns one row per URL in order.
@@ -99,7 +103,8 @@ and `server_info`. On the client's own machine,
   tried means the address was refused before any request (not public on a
   public-only read, or link-local/metadata, which is never read).
 - A `gate_page:…` warning (login, paywall, access denied, maintenance) means you
-  read a wall, not the content, even if the text is long.
+  read a wall, not the content, even if the text is long. A paywall teaser (the
+  opening of a subscriber article) counts: say you read only the opening.
 - A `renderer_unavailable:…` warning means the server's renderer was busy, so
   the page may be incomplete. It is not cached: fetch again shortly.
 - `wait_for`, or a `render_delay` other than the default 0.5 s, asks for a

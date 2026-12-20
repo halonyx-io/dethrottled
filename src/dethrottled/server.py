@@ -1537,6 +1537,13 @@ def _job_read(body, url):
     return present_row(row, body.response_format)
 
 
+def _job_refusal(exc: JobError) -> HTTPException:
+    """A busy job queue says when to come back, like every other 429 here: 1.13.0
+    sent read_jobs_busy with no Retry-After, and an agent gave up on jobs."""
+    return HTTPException(status_code=exc.status, detail=str(exc),
+                         headers={"Retry-After": "5"} if exc.status == 429 else None)
+
+
 @app.post("/jobs/fetch")
 def start_fetch_job(body: FetchJobBody):
     payload = body.model_dump(exclude={"operation_id"})
@@ -1549,7 +1556,7 @@ def start_fetch_job(body: FetchJobBody):
                                    lambda url: _job_read(body, url), _FETCH_POOL)
         return jobs().get(body.evidence_namespace, identifier)
     except JobError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+        raise _job_refusal(exc) from exc
 
 
 @app.post("/jobs/read")
@@ -1577,7 +1584,7 @@ def resume_fetch_job(body: JobReadBody):
     try:
         return jobs().resume(body.evidence_namespace, body.job_id, reader, _FETCH_POOL)
     except JobError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+        raise _job_refusal(exc) from exc
 
 
 def _dpr_read(body, url):
@@ -2058,7 +2065,12 @@ def drive(body: DriveBody):
         # 502. Flattening "your step was malformed" into "bad gateway" is how a
         # caller ends up debugging the wrong machine.
         code = exc.status if 400 <= (exc.status or 0) < 500 else 502
-        raise HTTPException(status_code=code, detail=exc.detail) from exc
+        # The worker's retry hint travels in its body; pass it on as Retry-After
+        # too, which is what clients and the MCP adapter read (1.13.0 dropped it).
+        wait = exc.detail.get("retry_after_seconds") if isinstance(exc.detail, dict) else None
+        headers = ({"Retry-After": str(int(wait))}
+                   if code == 429 and isinstance(wait, (int, float)) and wait > 0 else None)
+        raise HTTPException(status_code=code, detail=exc.detail, headers=headers) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)[:300]) from exc
 
@@ -2331,6 +2343,16 @@ def research(body: ResearchBody, background: BackgroundTasks):
                                         "per_query": 15, "total": 24, "max_sources": 20}
         sources = [present_row(row, body.response_format) for row in sources]
         partial_sources = [present_row(row, body.response_format) for row in partial_sources]
+        if body.response_format == "concise":
+            # Each facet's outcome without its per-engine attempt diagnostics
+            # (8.5 KB of a ten-source bundle); detailed keeps them.
+            telemetry = [{k: v for k, v in t.items() if k != "attempts"} for t in telemetry]
+            # Facet evidence names its source by id; the address and handle are
+            # on the source itself.
+            for facet in coverage.get("facets", []):
+                facet["evidence"] = [{k: v for k, v in item.items()
+                                      if k not in {"url", "document_id"}}
+                                     for item in facet.get("evidence", [])]
         return {"coverage": coverage, "question": body.question, "queries": telemetry,
                 "version": VERSION,
                 "sources": sources, "partial_sources": partial_sources, "skipped": skipped,

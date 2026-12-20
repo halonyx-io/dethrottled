@@ -57,12 +57,25 @@ more per session in every profile (the table shows the re-recorded figures).
 `legacy` keeps the 21 names of 1.11 for one release; it costs less than 1.11.4
 did because it shares the shorter instructions and the cleaned schemas.
 
+## 2026-12-20: 1.13.1
+
+`legacy` was removed in 1.13.0. 1.13.1 adds arguments agents asked for or were
+refused (`fetch_job` `limit`, `document` `url` and `max_chars`, `response_format`
+on more actions) and states every numeric bound the API enforces, so a client sees
+the limits before it calls. That costs about 200 tokens per session:
+
+| Profile | Tools | 1.12.0 tokens per session | 1.13.1 tokens per session | Change |
+|---|---|---|---|---|
+| full (default) | 10 | 5,375 | 5,575 | +4% |
+| core | 6 | 4,098 | 4,253 | +4% |
+
 ## Check
 
 ```sh
-python3 evaluations/mcp-tool-cost/verify.py evaluations/mcp-tool-cost/results/2026-12-19 --current 1.12.0
+python3 evaluations/mcp-tool-cost/verify.py evaluations/mcp-tool-cost/results/2026-12-20 --current 1.13.1
 ```
 
 It checks the hashes, recomputes every total from the per-tool rows, and with
-`--current` measures this checkout and fails if it no longer matches the 1.12.0
+`--current` measures this checkout and fails if it no longer matches the named
 file (re-record it with `python scripts/mcp_tool_cost.py --json`).
+`tests/test_mcp_tool_cost.py` runs this against the newest recording.
