@@ -16,6 +16,7 @@ CURRENT = {
     "README.md",
     "AGENTS.md",
     "SKILL-dethrottled.md",
+    "docs/COMPARISON.md",
     "THIRD-PARTY-NOTICES.md",
     "SECURITY.md",
     "ROADMAP.md",

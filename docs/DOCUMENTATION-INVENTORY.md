@@ -9,7 +9,7 @@ must be classified; unknown paths fail generation/checking.
 
 | Lifecycle | Files |
 |---|---:|
-| current-guide | 31 |
+| current-guide | 32 |
 | dependency-input | 4 |
 | generated | 5 |
 | harness-guide | 27 |
@@ -37,6 +37,7 @@ Change author: reconcile current behaviour, examples and navigation.
 | [docs/AGENT-UPGRADES.md](AGENT-UPGRADES.md) |
 | [docs/API.md](API.md) |
 | [docs/BENCHMARKS.md](BENCHMARKS.md) |
+| [docs/COMPARISON.md](COMPARISON.md) |
 | [docs/CONFIGURATION.md](CONFIGURATION.md) |
 | [docs/CORPUS.md](CORPUS.md) |
 | [docs/DEPENDABLE-WORKFLOWS.md](DEPENDABLE-WORKFLOWS.md) |

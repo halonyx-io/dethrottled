@@ -198,6 +198,11 @@
       "review": "Change author: regenerate from source; do not hand-edit generated tables."
     },
     {
+      "path": "docs/COMPARISON.md",
+      "lifecycle": "current-guide",
+      "review": "Change author: reconcile current behaviour, examples and navigation."
+    },
+    {
       "path": "docs/CONFIGURATION.md",
       "lifecycle": "current-guide",
       "review": "Change author: reconcile current behaviour, examples and navigation."

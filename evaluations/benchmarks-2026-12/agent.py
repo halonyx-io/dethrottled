@@ -86,6 +86,9 @@ def run(args):
         for line in path.read_text().splitlines():
             r = json.loads(line)
             done.add((r["task"], r["arm"]))
+    check = subprocess.run(["claude", "auth", "status"], capture_output=True, text=True)
+    if '"loggedIn": true' not in check.stdout:
+        raise SystemExit("claude is not signed in: run `claude auth login` first")
     pairs = [(t, a) for t in TASKS for a in ARMS]
     random.Random(SEED).shuffle(pairs)
     with path.open("a") as sink:
@@ -99,6 +102,10 @@ def run(args):
                                       capture_output=True, text=True, timeout=TIMEOUT)
                 payload = json.loads(proc.stdout) if proc.stdout.strip().startswith("{") else {}
                 error = None if payload else (proc.stderr or proc.stdout)[-400:]
+                if payload.get("is_error") or proc.returncode:
+                    # A failed run (sign-in, limits, crash) is not an answer.
+                    error = (payload.get("result") or proc.stderr or "failed")[-400:]
+                    payload = {**payload, "result": ""}
             except subprocess.TimeoutExpired:
                 payload, error = {}, "timeout"
             finally:
