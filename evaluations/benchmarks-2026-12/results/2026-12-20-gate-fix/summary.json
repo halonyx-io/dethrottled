@@ -1,0 +1,155 @@
+{
+ "tools": {
+  "dethrottled": {
+   "reads": 100,
+   "verdicts": {
+    "correct": 74,
+    "honest_fail": 24,
+    "false_ok": 2
+   },
+   "by_round": {
+    "1": {
+     "correct": 37,
+     "partial": 0,
+     "honest_fail": 12,
+     "false_ok": 1,
+     "unjudged": 0
+    },
+    "2": {
+     "correct": 37,
+     "partial": 0,
+     "honest_fail": 12,
+     "false_ok": 1,
+     "unjudged": 0
+    }
+   },
+   "by_category": {
+    "bot-challenge": {
+     "verdicts": {
+      "correct": 4,
+      "partial": 0,
+      "honest_fail": 6,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 3.71,
+     "p90_s": 5.43
+    },
+    "datacenter-blocked": {
+     "verdicts": {
+      "correct": 10,
+      "partial": 0,
+      "honest_fail": 0,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 4.42,
+     "p90_s": 8.5
+    },
+    "gone": {
+     "verdicts": {
+      "correct": 0,
+      "partial": 0,
+      "honest_fail": 10,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 0.82,
+     "p90_s": 2.53
+    },
+    "js-app": {
+     "verdicts": {
+      "correct": 10,
+      "partial": 0,
+      "honest_fail": 0,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 1.02,
+     "p90_s": 3.53
+    },
+    "long-docs": {
+     "verdicts": {
+      "correct": 10,
+      "partial": 0,
+      "honest_fail": 0,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 0.27,
+     "p90_s": 1.26
+    },
+    "non-english": {
+     "verdicts": {
+      "correct": 10,
+      "partial": 0,
+      "honest_fail": 0,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 0.64,
+     "p90_s": 1.5
+    },
+    "office": {
+     "verdicts": {
+      "correct": 10,
+      "partial": 0,
+      "honest_fail": 0,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 0.71,
+     "p90_s": 2.28
+    },
+    "pdf": {
+     "verdicts": {
+      "correct": 10,
+      "partial": 0,
+      "honest_fail": 0,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 0.61,
+     "p90_s": 2.22
+    },
+    "static-article": {
+     "verdicts": {
+      "correct": 10,
+      "partial": 0,
+      "honest_fail": 0,
+      "false_ok": 0,
+      "unjudged": 0
+     },
+     "median_s": 0.35,
+     "p90_s": 1.13
+    },
+    "wall": {
+     "verdicts": {
+      "correct": 0,
+      "partial": 0,
+      "honest_fail": 8,
+      "false_ok": 2,
+      "unjudged": 0
+     },
+     "median_s": 3.5,
+     "p90_s": 6.7
+    }
+   },
+   "median_s": 0.98,
+   "p90_s": 4.12,
+   "judge_splits": 0
+  }
+ },
+ "categories": [
+  "bot-challenge",
+  "datacenter-blocked",
+  "gone",
+  "js-app",
+  "long-docs",
+  "non-english",
+  "office",
+  "pdf",
+  "static-article",
+  "wall"
+ ]
+}

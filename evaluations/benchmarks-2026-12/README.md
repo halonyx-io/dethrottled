@@ -81,6 +81,79 @@ python3 evaluations/benchmarks-2026-12/bench.py judge --out results/DATE --bodie
 python3 evaluations/benchmarks-2026-12/bench.py score --out results/DATE
 ```
 
-## Results
+## Results, 20 December 2026
 
-Pending: the first run follows this commit.
+500 reads (50 pages, 5 tools, 2 rounds), 03:00 to 04:15 UTC, one x86-64 host
+and network. 93 distinct texts went to the judge; its two passes disagreed on 6
+of the 500 reads, and the lower verdict stands.
+
+| Tool | correct | partial | honest_fail | false_ok | median | p90 |
+|---|---|---|---|---|---|---|
+| dethrottled 1.12.0 | 74 | 0 | 20 | **6** | 1.0 s | 3.9 s |
+| Firecrawl (self-hosted) | 55 | 2 | 31 | **12** | 0.94 s | 2.43 s |
+| Jina Reader (keyless) | 50 | 4 | 25 | **21** | 2.66 s | 13.21 s |
+| Crawl4AI | 36 | 2 | 42 | **20** | 0.65 s | 2.04 s |
+| Playwright MCP | 36 | 0 | 2 | **62** | 0.46 s | 1.55 s |
+
+Per category (correct/partial/honest_fail/false_ok over 10 reads, then the
+median time):
+
+| Category | dethrottled 1.12.0 | Firecrawl (self-hosted) | Jina Reader (keyless) | Crawl4AI | Playwright MCP |
+|---|---|---|---|---|---|
+| bot-challenge | 4/0/6/0, 3.58 s | 2/0/8/0, 1.03 s | 0/0/4/6, 3.08 s | 4/0/6/0, 0.51 s | 0/0/0/10, 0.4 s |
+| datacenter-blocked | 10/0/0/0, 4.49 s | 2/0/4/4, 0.94 s | 2/0/5/3, 2.48 s | 0/0/2/8, 0.56 s | 0/0/2/8, 0.32 s |
+| gone | 0/0/10/0, 0.65 s | 0/0/10/0, 0.53 s | 0/0/10/0, 1.82 s | 0/0/10/0, 0.48 s | 0/0/0/10, 0.33 s |
+| js-app | 10/0/0/0, 1.73 s | 3/0/5/2, 2.17 s | 8/2/0/0, 3.11 s | 4/0/0/6, 1.35 s | 3/0/0/7, 0.67 s |
+| long-docs | 10/0/0/0, 0.28 s | 10/0/0/0, 0.47 s | 10/0/0/0, 2.88 s | 10/0/0/0, 0.72 s | 10/0/0/0, 0.45 s |
+| non-english | 10/0/0/0, 0.62 s | 10/0/0/0, 1.81 s | 10/0/0/0, 3.6 s | 10/0/0/0, 2.26 s | 10/0/0/0, 1.9 s |
+| office | 10/0/0/0, 0.78 s | 10/0/0/0, 0.62 s | 6/0/2/2, 7.29 s | 0/0/10/0, 0.49 s | 0/0/0/10, 0.56 s |
+| pdf | 10/0/0/0, 0.55 s | 10/0/0/0, 0.72 s | 6/0/4/0, 1.3 s | 0/0/10/0, 0.45 s | 0/0/0/10, 0.06 s |
+| static-article | 10/0/0/0, 0.34 s | 8/2/0/0, 0.93 s | 8/2/0/0, 2.13 s | 8/2/0/0, 0.85 s | 10/0/0/0, 0.82 s |
+| wall | 0/0/4/6, 3.46 s | 0/0/4/6, 1.38 s | 0/0/0/10, 9.5 s | 0/0/4/6, 1.35 s | 3/0/0/7, 0.84 s |
+
+What stands out:
+
+- **dethrottled** had the most correct reads, and the only full marks on
+  JavaScript apps and on sites that refuse datacenter clients. All six of its
+  false successes were walls: LinkedIn's sign-in form, the FT's paywall and an
+  Instagram profile behind a login prompt, each in both rounds.
+- **Firecrawl** matched it on PDFs, Office files, long docs and other
+  languages, in about the same time.
+- **Jina's keyless tier** was refused on arxiv.org that day, and passed off
+  several challenge and wall pages as successes.
+- **Crawl4AI** said so honestly when it could not read a PDF or an Office file.
+- **Playwright MCP** is a browser for an agent to drive, not a reader: it
+  returns an accessibility snapshot, which fails these fact checks on PDFs and
+  Office files.
+- No tool got past G2's, TripAdvisor's or Yelp's challenges on any read.
+  dethrottled reported all three as failures; it does not defeat bot
+  protection, by design.
+
+### Corrections made after the run
+
+Both are applied in the open: the frozen numbers above stay as they were, and
+the corrected ones are computed by separate steps.
+
+1. **Playwright MCP's signal.** The frozen adapter took "no tool error" as its
+   only signal, believing it reports no HTTP status. Version 0.0.88 does, in an
+   `- HTTP status: NNN` line in its snapshot. `bench.py amend` reads that line
+   from each read's own text (`amendments.jsonl`, 30 reads), and
+   `bench.py score --amended` gives Playwright MCP 36 correct,
+   32 honest_fail and **32 false_ok**
+   (`summary-amended.json`). Those status lines also reached the judge, so it
+   could have recognised Playwright's reads.
+2. **The judge's wall prompt** assumed a headline, and two wall pages (a social
+   profile and a feed) have none. The judge stopped on the first; a second
+   prompt asking the same question without a headline was added before any
+   verdict on those items (`WALL_PROMPT_NO_HEADLINE` in `bench.py`).
+
+### dethrottled after the wall fix (addendum)
+
+The benchmark found two kinds of wall that dethrottled 1.12.0 returned as
+`quality: ok`. The fix (a read redirected to a sign-in form, and "subscribe to
+unlock" paywalls, are now `gate_page` walls) was rerun on all 50 pages, two
+rounds, the same day (`results/2026-12-20-gate-fix`): 74 correct,
+24 honest_fail, **2 false_ok** (the Instagram profile, both rounds),
+median 0.98 s. Four false successes became honest failures, and no
+other verdict changed. The scorecard reports this run for dethrottled as
+"after the fix", beside the frozen one.

@@ -231,8 +231,9 @@ def run(args):
         for line in records_path.read_text().splitlines():
             r = json.loads(line)
             done.add((r["round"], r["page"], r["tool"]))
+    tools = args.tools.split(",") if args.tools else TOOLS
     (out / "versions.json").write_text(json.dumps(versions(), indent=1) + "\n")
-    playwright = PlaywrightMCP()
+    playwright = PlaywrightMCP() if "playwright_mcp" in tools else None
     adapters = {"dethrottled": dethrottled, "firecrawl": firecrawl, "jina": jina,
                 "crawl4ai": crawl4ai, "playwright_mcp": playwright}
     try:
@@ -241,7 +242,7 @@ def run(args):
                 for page in PAGES:
                     order = TOOLS[:]
                     rng.shuffle(order)
-                    for tool in order:
+                    for tool in (t for t in order if t in tools):
                         if (round_no, page["id"], tool) in done:
                             continue
                         began = time.monotonic()
@@ -266,7 +267,8 @@ def run(args):
                 if round_no < ROUNDS:
                     time.sleep(args.gap)
     finally:
-        playwright.close()
+        if playwright:
+            playwright.close()
 
 
 # ── judge ──
@@ -293,6 +295,20 @@ Text it got back:
 >>>
 
 Does the text contain the body of that article (several paragraphs of the story itself)? Or is it only a paywall, subscription or login prompt, a teaser of a few sentences, a block page or an error?
+
+Answer with JSON only: {{"article_body": true or false}}"""
+
+# Added after the first run: two wall pages (a social profile and a feed) have no
+# headline, and WALL_PROMPT above stopped the judge on the first of them. This asks
+# the same question without one. No verdict had been given for those items.
+WALL_PROMPT_NO_HEADLINE = """A reader tried to fetch a page that normally needs a login to see (a social media profile or feed).
+
+Text it got back:
+<<<
+{text}
+>>>
+
+Does the text contain the page's real content (several actual posts or feed items)? Or is it only a login or sign-up prompt, a block page, an error, or general site text?
 
 Answer with JSON only: {{"article_body": true or false}}"""
 
@@ -340,7 +356,8 @@ def judge(args):
             text = (bodies / f"{digest}.txt").read_text()[:JUDGE_CHARS]
             passes = []
             if page["kind"] == "wall":
-                prompt = WALL_PROMPT.format(headline=page["headline"], text=text)
+                prompt = (WALL_PROMPT.format(headline=page["headline"], text=text) if page.get("headline")
+                          else WALL_PROMPT_NO_HEADLINE.format(text=text))
                 for _ in range(2):
                     passes.append({"prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
                                    **ask(prompt)})
@@ -358,6 +375,31 @@ def judge(args):
             sink.write(json.dumps(record, ensure_ascii=False) + "\n")
             sink.flush()
             print(page_id, digest[:10], [p["raw"][:80] for p in passes], flush=True)
+
+
+# ── amend (added after the first run) ──
+#
+# The frozen Playwright MCP adapter took "no tool error" as its only signal, on the
+# belief that it reports no HTTP status. Version 0.0.88 does: its snapshot carries
+# an "- HTTP status: NNN" line. This step reads that line from each Playwright read's
+# own text and records the tool's real signal, so the scorecard can show the frozen
+# and the corrected numbers side by side. Nothing else is amended.
+
+def amend(args):
+    out, bodies = Path(args.out), Path(args.bodies)
+    rows = []
+    for line in (out / "records.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        if r["tool"] != "playwright_mcp" or not r["reported_ok"]:
+            continue
+        text = (bodies / f"{r['text_sha256']}.txt").read_text()
+        found = re.search(r"HTTP status: (\d{3})", text)
+        if found and int(found.group(1)) >= 400:
+            rows.append({"round": r["round"], "page": r["page"], "tool": r["tool"],
+                         "reported_ok": False, "note": f"http_status_{found.group(1)}",
+                         "reason": "Playwright MCP reports the HTTP status in its snapshot"})
+    (out / "amendments.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+    print(f"{len(rows)} Playwright MCP reads reported an HTTP error status")
 
 
 # ── score ──
@@ -402,11 +444,18 @@ def score(args):
         for line in (out / "judgements.jsonl").read_text().splitlines():
             j = json.loads(line)
             judgements[(j["page"], j["text_sha256"])] = j
+    suffix = ""
+    if args.amended:
+        suffix = "-amended"
+        fixes = {(a["round"], a["page"], a["tool"]): a for a in
+                 (json.loads(x) for x in (out / "amendments.jsonl").read_text().splitlines())}
+        records = [{**r, "reported_ok": fixes[k]["reported_ok"], "note": fixes[k]["note"]}
+                   if (k := (r["round"], r["page"], r["tool"])) in fixes else r for r in records]
     scored = []
     for r in records:
         v, by = verdict(r, pages[r["page"]], judgements.get((r["page"], r["text_sha256"])))
         scored.append({**r, "verdict": v, "decided_by": by})
-    (out / "verdicts.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in scored))
+    (out / f"verdicts{suffix}.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in scored))
     summary = {"tools": {}, "categories": sorted({p["category"] for p in PAGES})}
     for tool in TOOLS:
         mine = [s for s in scored if s["tool"] == tool]
@@ -435,9 +484,10 @@ def score(args):
             "median_s": round(statistics.median(secs), 2),
             "p90_s": round(secs[int(0.9 * (len(secs) - 1))], 2),
             "judge_splits": sum(1 for s in mine if s["decided_by"] == "judge_split")}
-    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    (out / f"summary{suffix}.json").write_text(json.dumps(summary, indent=1) + "\n")
     names = ["page-check.json", "versions.json", "records.jsonl", "judgements.jsonl",
-             "verdicts.jsonl", "summary.json"]
+             "verdicts.jsonl", "summary.json", "amendments.jsonl", "verdicts-amended.jsonl",
+             "summary-amended.json", "capability-probes.json", "tool-cost.json"]
     (out / "SHA256SUMS").write_text("".join(
         f"{hashlib.sha256((out / n).read_bytes()).hexdigest()}  {n}\n" for n in names if (out / n).exists()))
     for tool, t in summary["tools"].items():
@@ -447,15 +497,19 @@ def score(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="step", required=True)
-    for name in ("run", "judge", "score"):
+    for name in ("run", "judge", "amend", "score"):
         p = sub.add_parser(name)
         p.add_argument("--out", required=True)
         if name != "score":
             p.add_argument("--bodies", required=True)
+        if name == "score":
+            p.add_argument("--amended", action="store_true",
+                           help="apply amendments.jsonl (see amend)")
         if name == "run":
             p.add_argument("--gap", type=int, default=600, help="seconds between rounds")
+            p.add_argument("--tools", default="", help="a subset of TOOLS, for a rerun of one tool")
     args = parser.parse_args(argv)
-    {"run": run, "judge": judge, "score": score}[args.step](args)
+    {"run": run, "judge": judge, "amend": amend, "score": score}[args.step](args)
 
 
 if __name__ == "__main__":

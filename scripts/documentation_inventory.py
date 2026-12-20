@@ -63,6 +63,7 @@ HISTORICAL = {
     "docs/ONE-ZERO.md",
     "docs/RECOVERY-GAPS.md",
     "docs/REVIEWED-BOT-FINDINGS.md",
+    "evaluations/benchmarks-2026-12/CAPABILITIES.md",
     "evaluations/module-refactor/README.md",
     "evaluations/retrieval-reliability/REPORT.md",
 }

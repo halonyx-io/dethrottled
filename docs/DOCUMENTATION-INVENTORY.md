@@ -13,7 +13,7 @@ must be classified; unknown paths fail generation/checking.
 | dependency-input | 4 |
 | generated | 5 |
 | harness-guide | 27 |
-| historical-evidence | 226 |
+| historical-evidence | 227 |
 | planned-work | 3 |
 | source-contract | 184 |
 | third-party-notice | 4 |
@@ -133,6 +133,7 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/agent-workflow/results/2026-11-01/RESULTS.md](../evaluations/agent-workflow/results/2026-11-01/RESULTS.md) |
 | [evaluations/agent-workflow/results/2026-11-01/case-results.md](../evaluations/agent-workflow/results/2026-11-01/case-results.md) |
 | [evaluations/audit/results/2026-11-02/REPORT.md](../evaluations/audit/results/2026-11-02/REPORT.md) |
+| [evaluations/benchmarks-2026-12/CAPABILITIES.md](../evaluations/benchmarks-2026-12/CAPABILITIES.md) |
 | [evaluations/broad-search/results/2026-11-02/REPORT.md](../evaluations/broad-search/results/2026-11-02/REPORT.md) |
 | [evaluations/compact-discovery/results/2026-11-06/REPORT.md](../evaluations/compact-discovery/results/2026-11-06/REPORT.md) |
 | [evaluations/compact-search/results/2026-11-03/REPORT.md](../evaluations/compact-search/results/2026-11-03/REPORT.md) |

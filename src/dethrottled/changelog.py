@@ -22,6 +22,14 @@ def _c(kind, area, text, breaking=False):
 
 RELEASES = [
     {"version": "1.12.0", "date": "2026-12-19", "changes": [
+        _c("fixed", "wall pages",
+           "Two kinds of wall were returned as `quality: ok`: a read that the site "
+           "redirected to its sign-in form (LinkedIn's feed lands on "
+           "`/uas/login?session_redirect=...`) and a paywall that offers to \"subscribe to "
+           "unlock this article\" (the FT). Both are now `thin` with a "
+           "`gate_page:login` or `gate_page:paywall` warning. Found by the December "
+           "benchmark; on its 50 pages the change turned four false successes into honest "
+           "failures and changed no other verdict."),
         _c("changed", "MCP tools",
            "Ten tools instead of 21. `document` takes an `action` (read, structure, image, "
            "status) and replaces `read_document`, `inspect_document`, "
