@@ -7,9 +7,7 @@ dates: each step ships when its measurements and checks pass. The
 ## Near term
 
 1. **Light measured on ARM64.** The Light memory figure was measured on AMD64.
-2. **The 1.11 MCP tool names go.** The `legacy` tool profile, which serves the
-   21 tool names of 1.11 beside the ten of 1.12, is removed in 1.13.
-3. **The comparison repeated.** The [1.12.0 scorecard](docs/COMPARISON.md) is
+2. **The comparison repeated.** The [1.12.0 scorecard](docs/COMPARISON.md) is
    one host, one network and one window; a second host and a repeat of the
    agent comparison with more runs per task would show how much of it holds.
 

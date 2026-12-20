@@ -59,9 +59,6 @@ GET_PATHS = {
 }
 FETCH_PATHS = {'/jobs/fetch', '/fetch', '/extract-with-links'}
 SEARCH_PATHS = {'/search', '/v2/search', '/search-and-fetch'}
-# Removed in 1.10 (deprecated aliases since 1.9.5): answered here with 410 and
-# the route to use, as the API does.
-REMOVED_PATHS = {'/extract': '/fetch', '/search-and-extract': '/search-and-fetch'}
 
 
 _BACKEND_VERSION = {"value": None, "at": 0.0}
@@ -269,16 +266,6 @@ async def dispatch(path: str, request: Request):
             if not 0 < len(query.strip()) <= MAX_QUERY:
                 return JSONResponse({'error': 'invalid query'}, status_code=400)
         return await upstream('GET', route, params=list(request.query_params.multi_items()))
-    if route in REMOVED_PATHS:
-        # The same body and RFC 9745/8594 headers as the API (1.11).
-        return JSONResponse({'error': 'route_removed', 'deprecated_in': '1.9.5',
-                             'removed_in': '1.10.0', 'use': REMOVED_PATHS[route],
-                             'changelog': '/v2/changelog'}, status_code=410,
-                            headers={'Deprecation': '@1794960000',
-                                     'Sunset': 'Thu, 26 Nov 2026 00:00:00 GMT',
-                                     'Link': ('<%s>; rel="successor-version", '
-                                              '</v2/changelog>; rel="deprecation"'
-                                              % REMOVED_PATHS[route])})
     if route not in POST_PATHS:
         return JSONResponse({'error': 'not found'}, status_code=404)
     body = await request.body()

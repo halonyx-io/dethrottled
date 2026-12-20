@@ -21,11 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 FULL = {"search", "fetch", "research", "search_and_fetch", "crawl_site", "corpus_search",
         "drive", "document", "fetch_job", "server_info"}
 CORE = {"search", "fetch", "research", "document", "drive", "server_info"}
-LEGACY = {"search", "fetch", "extract_with_links", "search_and_fetch", "research", "drive",
-          "read_document", "document_status", "view_document_image", "start_fetch_job",
-          "read_fetch_job", "cancel_fetch_job", "resume_fetch_job", "inspect_document",
-          "crawl_site", "corpus_search", "corpus_stats", "ready", "capabilities", "status",
-          "stats"}
 
 
 class _Backend(BaseHTTPRequestHandler):
@@ -111,7 +106,7 @@ def test_stdio_serves_the_adapters_tools_and_reads_as_the_local_caller(backend):
     assert all(call["authorization"] is None for call in seen)
 
 
-@pytest.mark.parametrize("profile,expected", [("core", CORE), ("legacy", LEGACY)])
+@pytest.mark.parametrize("profile,expected", [("full", FULL), ("core", CORE)])
 def test_stdio_profiles(backend, profile, expected):
     url, _ = backend
 
@@ -181,8 +176,6 @@ def test_an_argument_for_another_action_is_refused_not_dropped(backend):
               "arguments": {"action": "read", "document_id": "doc_a", "offset": 10}}),
     ("core", {"tool": "document",
               "arguments": {"action": "read", "document_id": "doc_a", "offset": 10}}),
-    ("legacy", {"tool": "read_document",
-                "arguments": {"document_id": "doc_a", "offset": 10}}),
 ])
 def test_next_actions_are_callable_in_each_profile(backend, profile, first):
     url, _ = backend
@@ -247,3 +240,8 @@ def test_the_registry_entry_matches_the_package_and_the_readme():
     assert len(registry["description"]) <= 100
     readme = (ROOT / "README.md").read_text()
     assert f"<!-- mcp-name: {registry['name']} -->" in readme  # PyPI ownership marker
+
+
+def test_the_removed_legacy_profile_is_refused():
+    with pytest.raises(SystemExit):
+        mcp_stdio.main(["--tools", "legacy"])

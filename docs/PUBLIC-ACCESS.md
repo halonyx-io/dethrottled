@@ -111,9 +111,7 @@ resolve` with the `urls`, and MCP's error says `host does not resolve`. The REST
 adapter's own `/health` is a liveness response, not a backend-version check.
 `GET /skill` through the REST gateway (bearer required) and the MCP resource
 `dethrottled://skill` return the skill the running API ships, with its sha256.
-`/extract` and `/search-and-extract` were removed in 1.10; the gateway answers
-them with 410, the route to use and the same `Deprecation`, `Sunset` and `Link`
-headers as the API. `GET /v2/changelog` (bearer required) and the MCP resource
+`GET /v2/changelog` (bearer required) and the MCP resource
 `dethrottled://changelog` list what changed in each release.
 Every response from either adapter, its own ones included (MCP traffic, `/health`,
 refusals), carries `X-Dethrottled-Version` (the API build behind it, rechecked at

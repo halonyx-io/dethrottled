@@ -68,7 +68,6 @@ and grants `NET_ADMIN` for its egress firewall at start.
 |---|---|---|
 | Default | API, DNB, SearXNG, format worker, Tor | DNB capped at 4 GiB and four CPUs; format worker 2 GiB; Tor 256 MiB and one CPU |
 | `media` | CPU speech recognition | Faster-Whisper `small`, int8; 3 GiB container cap; persistent model cache |
-| `full` | The same as `media` since 1.12.0 (the docling layout worker was removed) | As `media` |
 
 Container caps are safety ceilings, not memory reservations or proven minima.
 More concurrent pages, large workbooks, longer audio and corpus indexing can cost

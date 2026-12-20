@@ -100,3 +100,23 @@ def test_status_carries_worker_metrics_but_not_the_child_pid(monkeypatch):
     metrics = result["formats"]["metrics"]
     assert (metrics["completed"], metrics["deadline_seconds"]) == (2, 60)
     assert "child_pid" not in metrics
+
+
+def test_the_published_check_reads_the_images_release_yml_publishes():
+    images = audit.published_images()
+    assert set(images) == {"api", "dnb", "tor", "formats", "media", "adapters"}
+    assert images["dnb"] == {"arm64"}  # AMD64 holds Google Chrome: never published
+    assert all(images[name] == {"amd64", "arm64"} for name in set(images) - {"dnb"})
+
+
+def test_an_unreachable_published_target_is_a_finding_not_a_pass(monkeypatch):
+    def offline(*args, **kwargs):
+        raise OSError("offline")
+    monkeypatch.setattr(audit, "_get", offline)
+    monkeypatch.setattr(audit, "_gh", offline)
+    problems = audit.check_published("0.0.0", None, ["http://adapter.invalid"], [],
+                                     audit.PRODUCT_PAGE)
+    labels = {problem.split(":")[0] for problem in problems}
+    assert {"GitHub release", "README on main", "GitHub link card", "PyPI", "MCP registry",
+            "product page", "adapter http"} <= labels
+    assert sum(label.startswith("ghcr.io image") for label in labels) == 6

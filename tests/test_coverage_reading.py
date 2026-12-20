@@ -755,9 +755,7 @@ def test_concise_pdf_omits_structured_table_metadata():
                                        for _ in range(10)] for r in range(30)]}
                 for n in range(2, 4)
             ],
-            "layout_tables": [{"page": n, "cells": [["big"] * 10] * 30} for n in range(1, 4)],
             "native_table_scan": {"page_start": 1, "page_end": 100, "partial": True},
-            "layout_tables_total": 3,
         },
     }
     before = deepcopy(row)
@@ -765,13 +763,10 @@ def test_concise_pdf_omits_structured_table_metadata():
     assert row == before
     extraction = compact["extraction"]
     assert "native_pdf_tables" not in extraction
-    assert "layout_tables" not in extraction
     assert extraction["native_pdf_table_count"] == 2
-    assert extraction["layout_table_count"] == 3
-    assert extraction["layout_tables_total"] == 3
     assert extraction["native_table_scan"] == before["extraction"]["native_table_scan"]
     assert extraction["presentation"]["omitted_table_metadata"] == {
-        "native_pdf_tables": 2, "layout_tables": 3}
+        "native_pdf_tables": 2}
     assert extraction["presentation"]["detail_available_with"] == {
         "response_format": "detailed"}
     assert compact["content"] == before["content"]
@@ -790,13 +785,11 @@ def test_compact_row_does_not_claim_omitted_tables_when_none_exist():
         "extraction": {
             "pages": [{"page": 1, "method": "text"}],
             "native_pdf_tables": [],
-            "layout_tables": [],
         },
     }
     compact = compact_row(row)
     extraction = compact["extraction"]
     assert extraction["native_pdf_table_count"] == 0
-    assert extraction["layout_table_count"] == 0
     assert "presentation" not in extraction
 
 

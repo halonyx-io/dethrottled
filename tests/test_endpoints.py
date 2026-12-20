@@ -1,13 +1,10 @@
-"""The endpoint surface: two verbs, one combination, and the aliases.
+"""The endpoint surface: two verbs and one combination.
 
 The shape is a deliberate decision and worth pinning. There is no `/crawl`,
 because rendering is a strategy for obtaining a page rather than something a
 caller wants for its own sake -- a caller who picked the renderer by hand would
 spend four seconds of Chromium on pages `direct` serves in two hundred
 milliseconds. Forcing the question is the `render` parameter instead.
-
-The old aliases (`/extract`, `/search-and-extract`) were deprecated in 1.9.5
-and removed in 1.10; they now answer 410 with the route to use.
 """
 import shutil
 
@@ -55,11 +52,9 @@ def test_there_is_no_crawl_endpoint():
     assert {"/search", "/fetch", "/search-and-fetch"} <= paths
 
 
-def test_removed_aliases_answer_410_with_the_route_to_use(client):
-    """Deprecated since 1.9.5, removed in 1.10: old callers learn where to go."""
-    for path, use in (("/extract", "/fetch"), ("/search-and-extract", "/search-and-fetch")):
-        reply = client.post(path, json={"urls": ["https://example.com/a"]})
-        assert reply.status_code == 410 and reply.json()["use"] == use
+def test_the_old_aliases_are_gone(client):
+    for path in ("/extract", "/search-and-extract"):
+        assert client.post(path, json={"urls": ["https://example.com/a"]}).status_code == 404
     paths = set(client.get("/openapi.json").json()["paths"])
     assert "/extract" not in paths and "/search-and-extract" not in paths
 

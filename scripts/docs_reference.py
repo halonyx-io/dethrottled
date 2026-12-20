@@ -143,9 +143,7 @@ def mcp_reference():
     sys.path.insert(0, str(ROOT / "scripts"))
     from mcp_tool_cost import registered_tools
 
-    from dethrottled.workflow import LEGACY_TOOLS
-
-    profiles = {name: registered_tools(name)["tools"] for name in ("full", "core", "legacy")}
+    profiles = {name: registered_tools(name)["tools"] for name in ("full", "core")}
     full = profiles["full"]
     lines = [
         "# MCP tool reference",
@@ -171,16 +169,6 @@ def mcp_reference():
     for name, tools in profiles.items():
         listed = ", ".join("`" + t["name"] + "`" for t in tools)
         lines.append(f"| `{name}` | {len(tools)}: {listed} |")
-    lines += [
-        "",
-        "`legacy` keeps the 1.11 tool names for one release and goes in 1.13. Their",
-        "1.12 equivalents:",
-        "",
-        "| 1.11 tool | 1.12 call |",
-        "|---|---|",
-    ]
-    for old, (tool, key, value) in LEGACY_TOOLS.items():
-        lines.append(f"| `{old}` | `{tool}` with `{key}={json.dumps(value)}` |")
     for tool in full:
         schema = tool["inputSchema"]
         # Descriptions use aligned option lists, so they keep their line breaks.

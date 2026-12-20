@@ -149,6 +149,11 @@ Things that catch people out:
   and adapter images, records every response shape (API, MCP, REST, rare
   states) and removes them again. A new package dependency also needs its
   closure pinned in `requirements/docker-py312.txt`, or the API image lacks it.
+- A release is not finished at the tag. `scripts/release_audit.py --published
+  <version>` checks every published artifact (GitHub, PyPI, the MCP registry, each
+  GHCR image, the README on `main`, the link card, the product page) and the
+  deployed service and skill copies; it must report 0 (see
+  [operations](docs/OPERATIONS.md#publishing-a-release)).
 - `check_docs.py` validates every `curl` body in the guides against the real
   request models, and requires the README's `This checkout is **X**` line to match
   the package version.

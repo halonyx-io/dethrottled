@@ -39,10 +39,9 @@ def main(argv=None) -> int:
     parser.add_argument("--url", default=os.getenv("DETHROTTLED_URL", "http://127.0.0.1:8787"),
                         help="the dethrottled API or REST gateway (default: DETHROTTLED_URL, "
                              "else http://127.0.0.1:8787)")
-    parser.add_argument("--tools", choices=("full", "core", "legacy"), default="full",
+    parser.add_argument("--tools", choices=("full", "core"), default="full",
                         help="full: the ten tools (default); core: search, fetch, research, "
-                             "document, drive and server_info; legacy: the 21 tool names "
-                             "of 1.11, until 1.13")
+                             "document, drive and server_info")
     args = parser.parse_args(argv)
     url = args.url.rstrip("/")
     if urlsplit(url).scheme not in ("http", "https") or not urlsplit(url).hostname:

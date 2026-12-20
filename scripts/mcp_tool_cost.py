@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILES = ("full", "core", "legacy")
+PROFILES = ("full", "core")
 
 
 def _rows(tools: list[dict], instructions: str) -> dict:

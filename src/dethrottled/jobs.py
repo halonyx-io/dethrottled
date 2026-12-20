@@ -280,7 +280,7 @@ class Jobs:
             "cancellation": "cooperative; already running reads may finish",
             "resume_available": bool(row[3]) and row[0] in {"interrupted", "failed", "cancelled"},
             "workflow": {"next_actions": [
-                {**follow_up("resume_fetch_job"), "endpoint": "/jobs/resume",
+                {**follow_up("fetch_job.resume"),
                  "arguments": {"job_id": identifier},
                  "reason": "Resume unfinished sources; completed rows stay available."}
             ] if row[3] and row[0] in {"interrupted", "failed", "cancelled"} else []},

@@ -59,7 +59,6 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Response
-from fastapi.responses import JSONResponse
 
 # Read from the package, never restated here.
 #
@@ -1394,33 +1393,6 @@ def _queue_corpus(rows, background=None, *, namespace="local"):
             row["corpus_indexing"] = reports[row["url"]]
 
 
-# Removed in 1.10 after being deprecated aliases since 1.9.5. An old caller
-# gets 410 naming the route to use, not a bare 404.
-_REMOVED_ROUTES = {"/extract": "/fetch", "/search-and-extract": "/search-and-fetch"}
-
-
-# RFC 9745 Deprecation (deprecated in 1.9.5, 18 Nov 2026) and RFC 8594 Sunset
-# (removed in 1.10.0, 26 Nov 2026), so a client can detect the change from the
-# headers alone (1.11, Nyx's 1.10.1 review).
-REMOVED_ROUTE_HEADERS = {"Deprecation": "@1794960000",
-                         "Sunset": "Thu, 26 Nov 2026 00:00:00 GMT"}
-
-
-def _removed(path: str):
-    def gone():
-        return JSONResponse({"error": "route_removed", "deprecated_in": "1.9.5",
-                             "removed_in": "1.10.0", "use": _REMOVED_ROUTES[path],
-                             "changelog": "/v2/changelog"}, status_code=410,
-                            headers={**REMOVED_ROUTE_HEADERS, "Link": (
-                                '<%s>; rel="successor-version", '
-                                '</v2/changelog>; rel="deprecation"' % _REMOVED_ROUTES[path])})
-    app.add_api_route(path, gone, methods=["POST"], include_in_schema=False)
-
-
-for _path in _REMOVED_ROUTES:
-    _removed(_path)
-
-
 @app.post("/fetch")
 def fetch_urls(body: FetchBody, background: BackgroundTasks):
     # Named URLs: try hard, OCR included.
@@ -1764,7 +1736,7 @@ def crawl_site(body: SiteBody):
         allow_render=body.render != "never", render_first=body.render == "always"),
         max_pages=body.max_pages, max_depth=body.max_depth, path_prefix=body.path_prefix)
     result["workflow"] = {"next_actions": [
-        {**follow_up("read_document"), "endpoint": "/documents/read",
+        {**follow_up("document.read"),
          "arguments": {"document_id": row["document_id"]},
          "reason": "Inspect retained evidence before synthesizing site findings."}
         for row in result["sources"] if row.get("document_id")][:6]}

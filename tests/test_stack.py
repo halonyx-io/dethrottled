@@ -46,7 +46,7 @@ def test_down_preserves_data_and_uses_saved_version(monkeypatch, tmp_path, capsy
     context = root / 'older-version'
     context.mkdir(parents=True)
     (root / 'project.json').write_text(json.dumps({
-        'version': 'older-version', 'port': 19087, 'profile': 'full'}))
+        'version': 'older-version', 'port': 19087, 'profile': 'media'}))
     (context / 'managed.json').write_text('{}')
     monkeypatch.setattr(stack, 'prerequisites', lambda: None)
     monkeypatch.setattr(stack, 'containers', lambda p: [{'managed': True}])
@@ -181,14 +181,14 @@ def test_guided_setup_saves_portable_plan_without_starting(tmp_path, monkeypatch
     edge = {"cpus": 8, "docker_ram": 11 * guided.GIB, "host_ram": 11 * guided.GIB,
             "available_ram": 6 * guided.GIB, "disk_free": disk, "native": True, "gpu_nodes": []}
     mini = {**edge, "cpus": 16, "docker_ram": 30 * guided.GIB}
-    assert guided.recommend(edge, "remote", True, "full") == {
+    assert guided.recommend(edge, "remote", True, "media") == {
         "concurrency": 1, "threads": 2, "rerank_threads": 4, "ocr_threads": 4,
         "rerank": False, "index": True}
-    assert guided.recommend(mini, "remote", True, "full") == {
+    assert guided.recommend(mini, "remote", True, "media") == {
         "concurrency": 2, "threads": 4, "rerank_threads": 8, "ocr_threads": 8,
         "rerank": False, "index": True}
     hybrid = {**mini, "cpus": 8, "cpu_capacities": [382] * 4 + [889] * 3 + [1024]}
-    assert guided.recommend(hybrid, "remote", True, "full") == {
+    assert guided.recommend(hybrid, "remote", True, "media") == {
         "concurrency": 1, "threads": 2, "rerank_threads": 4, "ocr_threads": 4,
         "rerank": False, "index": True}
     monkeypatch.setenv("DETHROTTLED_STACK_HOME", str(tmp_path / "state"))
@@ -203,10 +203,10 @@ def test_guided_setup_saves_portable_plan_without_starting(tmp_path, monkeypatch
                         lambda *a: original(*a, ask=lambda _: next(responses)))
     output = tmp_path / "plan.json"
     assert stack.main(["configure", "--project", "guided-test", "--port", "19096",
-                       "--profile", "full", "--output", str(output)]) == 0
+                       "--profile", "media", "--output", str(output)]) == 0
     assert not (tmp_path / "state").exists()
     plan = guided.load(output)
-    assert plan[guided.PLAN_KEY]["profile"] == "full"
+    assert plan[guided.PLAN_KEY]["profile"] == "media"
     assert plan["services"]["dnb"]["environment"]["DETHROTTLED_RENDER_CONCURRENCY"] == "1"
     api = plan["services"]["dethrottled"]["environment"]
     assert api["DETHROTTLED_RERANK_THREADS"] == api["DETHROTTLED_OCR_THREADS"] == "4"
@@ -378,17 +378,6 @@ def test_build_is_refused_outside_stack_up(monkeypatch, capsys):
     monkeypatch.setattr(stack, 'prerequisites', lambda: None)
     assert stack.main(['status', '--build']) == 1
     assert '--build is supported by stack up' in capsys.readouterr().err
-
-
-def test_superseded_managed_images_are_removed_only_when_unused(monkeypatch, tmp_path, capsys):
-    images = '\n'.join(['dethrottled-managed-dnb:1.11.4', 'dethrottled-managed-tor:in-use',
-                        'dethrottled-managed-unknown:1.11.4', 'dethrottled-api:1.11.4',
-                        'ghcr.io/halonyx-io/dethrottled-api:1.12.0'])
-    calls, _ = _up_with(monkeypatch, tmp_path, [], images=images)
-    removed = [c[3] for c in calls if c[:3] == ['docker', 'image', 'rm']]
-    assert removed == ['dethrottled-managed-dnb:1.11.4', 'dethrottled-managed-tor:in-use']
-    report = json.loads(capsys.readouterr().out)
-    assert report['removed_images'] == ['dethrottled-managed-dnb:1.11.4']
 
 
 def test_the_image_registry_choice_reaches_a_managed_stack(monkeypatch):

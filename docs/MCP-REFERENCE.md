@@ -18,27 +18,6 @@ Set `MCP_TOOL_PROFILE` on the adapters image, or `--tools` on `dethrottled mcp`.
 |---|---|
 | `full` | 10: `search`, `fetch`, `research`, `search_and_fetch`, `crawl_site`, `corpus_search`, `drive`, `document`, `fetch_job`, `server_info` |
 | `core` | 6: `search`, `fetch`, `research`, `document`, `drive`, `server_info` |
-| `legacy` | 21: `search`, `fetch`, `extract_with_links`, `search_and_fetch`, `research`, `drive`, `read_document`, `document_status`, `view_document_image`, `start_fetch_job`, `read_fetch_job`, `cancel_fetch_job`, `resume_fetch_job`, `inspect_document`, `crawl_site`, `corpus_search`, `corpus_stats`, `ready`, `capabilities`, `status`, `stats` |
-
-`legacy` keeps the 1.11 tool names for one release and goes in 1.13. Their
-1.12 equivalents:
-
-| 1.11 tool | 1.12 call |
-|---|---|
-| `read_document` | `document` with `action="read"` |
-| `inspect_document` | `document` with `action="structure"` |
-| `view_document_image` | `document` with `action="image"` |
-| `document_status` | `document` with `action="status"` |
-| `start_fetch_job` | `fetch_job` with `action="start"` |
-| `read_fetch_job` | `fetch_job` with `action="read"` |
-| `cancel_fetch_job` | `fetch_job` with `action="cancel"` |
-| `resume_fetch_job` | `fetch_job` with `action="resume"` |
-| `extract_with_links` | `fetch` with `links=true` |
-| `capabilities` | `server_info` with `section="capabilities"` |
-| `status` | `server_info` with `section="status"` |
-| `ready` | `server_info` with `section="ready"` |
-| `stats` | `server_info` with `section="stats"` |
-| `corpus_stats` | `server_info` with `section="corpus"` |
 
 ## search
 

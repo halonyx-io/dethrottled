@@ -1,6 +1,6 @@
 """Build the README hero, escalation and social-preview images (Halonyx house style).
 
-    python scripts/build_readme_art.py --fonts DIR
+    python scripts/build_readme_art.py --fonts DIR [--chrome PATH]
 
 DIR holds the Halonyx style kit's static fonts (Inter-Regular.ttf,
 Inter-SemiBold.ttf, SpaceGrotesk-SemiBold.ttf, SpaceGrotesk-Bold.ttf); see
@@ -10,7 +10,10 @@ Needs fontTools and brotli. Palette and type follow the kit's tokens.json.
 
 social-preview.svg is the repository's GitHub social preview (1280x640, set
 under Settings > General > Social preview, which takes a PNG). The PNG beside
-it, docs/assets/social-preview.png, is that SVG rendered by Chromium at 1280x640.
+it, docs/assets/social-preview.png, is that SVG rendered by Chromium at 1280x640:
+pass --chrome with a Chrome or Chromium binary to render it. social-preview.sha256
+records the pair, so tests fail when one changes without the other, and
+`release_audit.py --published` fails until GitHub shows this PNG.
 """
 
 from __future__ import annotations
@@ -18,11 +21,17 @@ from __future__ import annotations
 import argparse
 import base64
 import io
+import re
 from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs/assets"
+# The package version, shown on the hero and the link card. Read from the source,
+# never typed here: tests/test_readme_art.py fails when the built art disagrees.
+VERSION = re.search(r'__version__ = "([^"]+)"',
+                    (ROOT / "src/dethrottled/__init__.py").read_text())[1]
+EYEBROW = f"THE WEB, SELF-HOSTED, FOR AI AGENTS · VERSION {VERSION}"
 
 INK, CARD, SURFACE = "#0F1720", "#16212C", "#1D2B38"
 OFFWHITE, MUTED, CYAN, RULE = "#F8FAFC", "#93A3B2", "#22D3EE", "#2A3A48"
@@ -114,7 +123,7 @@ def _face(family, path, chars):
 def hero(fonts):
     c = Canvas(1280, 440, "dethrottled: the web, self-hosted, for AI agents. "
                "Search it. Read it. Drive it. Keep it. No API keys.")
-    c.text(64, 92, "THE WEB, SELF-HOSTED, FOR AI AGENTS", size=14,
+    c.text(64, 92, EYEBROW, size=14,
            family="hx-inter-semibold", fill=CYAN, spacing=1.2)
     c.text(60, 178, "dethrottled", size=84, family="hx-grotesk-bold")
     c.text(64, 232, "Search it. Read it. Drive it. Keep it.", size=28, family="hx-grotesk")
@@ -157,7 +166,7 @@ def social(fonts):
     """GitHub's link card: 1280x640, everything inside a 40 px safe margin."""
     c = Canvas(1280, 640, "dethrottled: the web, self-hosted, for AI agents. "
                "Search it. Read it. Drive it. Keep it. No API keys.")
-    c.text(88, 132, "THE WEB, SELF-HOSTED, FOR AI AGENTS", size=18,
+    c.text(88, 132, EYEBROW, size=18,
            family="hx-inter-semibold", fill=CYAN, spacing=1.5)
     c.text(82, 250, "dethrottled", size=118, family="hx-grotesk-bold")
     c.text(88, 320, "Search it. Read it. Drive it. Keep it.", size=38, family="hx-grotesk")
@@ -247,12 +256,41 @@ def escalation(fonts):
     return c.save("escalation.svg", fonts)
 
 
+
+
+def card_pair() -> str:
+    """social-preview.sha256: the SVG and the PNG rendered from it."""
+    import hashlib
+    return "".join(f"{hashlib.sha256((OUT / name).read_bytes()).hexdigest()}  {name}\n"
+                   for name in ("social-preview.svg", "social-preview.png"))
+
+
+def render_card(chrome: str) -> None:
+    import shutil
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy(OUT / "social-preview.svg", tmp)
+        page = Path(tmp) / "card.html"
+        page.write_text("<html><body style='margin:0'><img src='social-preview.svg' "
+                        "width='1280' height='640'></body></html>")
+        subprocess.run([chrome, "--headless=new", "--no-sandbox", "--disable-gpu",
+                        "--hide-scrollbars", "--window-size=1280,640",
+                        f"--screenshot={OUT / 'social-preview.png'}", page.as_uri()],
+                       check=True, capture_output=True)
+    (OUT / "social-preview.sha256").write_text(card_pair())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--fonts", type=Path, required=True)
+    parser.add_argument("--chrome", help="render social-preview.png with this browser")
     args = parser.parse_args()
     for build in (hero, escalation, social):
         print(build.__name__, build(args.fonts), "bytes")
+    if args.chrome:
+        render_card(args.chrome)
+        print("social-preview.png rendered; upload it under Settings > Social preview")
 
 
 if __name__ == "__main__":

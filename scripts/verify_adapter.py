@@ -26,11 +26,6 @@ PROFILES = {
     'full': {'search', 'fetch', 'research', 'search_and_fetch', 'crawl_site', 'corpus_search',
              'drive', 'document', 'fetch_job', 'server_info'},
     'core': {'search', 'fetch', 'research', 'document', 'drive', 'server_info'},
-    'legacy': {'search', 'fetch', 'extract_with_links', 'search_and_fetch', 'research', 'drive',
-               'read_document', 'document_status', 'view_document_image', 'start_fetch_job',
-               'read_fetch_job', 'cancel_fetch_job', 'resume_fetch_job', 'inspect_document',
-               'crawl_site', 'corpus_search', 'corpus_stats', 'ready', 'capabilities',
-               'status', 'stats'},
 }
 # A follow-up as the API emits it: arguments stay a valid REST body for endpoint.
 FOLLOW_UP = {'tool': 'document', 'action': {'action': 'read'}, 'endpoint': '/documents/read',
@@ -293,12 +288,6 @@ async def verify(url, rest_url, token, registry):
             assert skill.status_code == 200 and skill.text == SKILL_FIXTURE
             assert skill.headers['content-type'].startswith('text/markdown')
             assert skill.headers.get('X-Dethrottled-Skill-Sha256') == 'fixture-skill-sha'
-            # The deprecated aliases are gone (1.10) and say where to go.
-            gone = await rest.post('/extract', json={'urls': ['https://93.184.216.34/a']})
-            assert gone.status_code == 410 and gone.json()['use'] == '/fetch'
-            assert gone.headers['Deprecation'] == '@1794960000'
-            assert gone.headers['Sunset'] == 'Thu, 26 Nov 2026 00:00:00 GMT'
-            assert '</fetch>; rel="successor-version"' in gone.headers['Link']
             own = await rest.get('/health')
             assert own.headers.get('X-Dethrottled-Version') == 'older-backend-fixture'
             assert own.headers.get('X-Dethrottled-Adapter-Version') == __version__
@@ -350,9 +339,8 @@ async def verify_profile(url, token, profile):
             assert names == PROFILES[profile], (profile, names ^ PROFILES[profile])
             read_one = await client.call_tool('fetch', {'url': 'https://93.184.216.34/'})
             follow = json.loads(read_one.content[0].text)['workflow']['next_actions'][0]
-            expected = ('read_document', {'document_id': 'doc_fixture', 'offset': 12000}) \
-                if profile == 'legacy' else \
-                ('document', {'action': 'read', 'document_id': 'doc_fixture', 'offset': 12000})
+            expected = ('document', {'action': 'read', 'document_id': 'doc_fixture',
+                                     'offset': 12000})
             assert (follow['tool'], follow['arguments']) == expected, follow
             again = await client.call_tool(follow['tool'], follow['arguments'])
             assert not again.isError, again
@@ -394,7 +382,7 @@ def main():
                 '--host', '127.0.0.1', '--port', str(rest_port)],
                 env=env, stdout=log, stderr=log)
             profile_processes = {}
-            for profile in ('core', 'legacy'):
+            for profile in ('core',):
                 with socket.socket() as sock:
                     sock.bind(('127.0.0.1', 0))
                     profile_port = sock.getsockname()[1]

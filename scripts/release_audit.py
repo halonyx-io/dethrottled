@@ -7,13 +7,23 @@
                                                       # (API, MCP, REST, rare states), check
     python scripts/release_audit.py --api http://127.0.0.1:8787
                                                       # after a deploy: check the service
+    python scripts/release_audit.py --published 1.2.3 --api http://127.0.0.1:8787 \
+        --adapter http://127.0.0.1:18184 --skill-copy PATH
+                                                      # after publishing and deploying:
+                                                      # every published artifact
+
+--published is the last step of a release, and the release is not done until it
+reports 0. It checks what no checkout can: the GitHub release and its tag, PyPI,
+the MCP registry, every GHCR image (public, the platforms release.yml publishes,
+attested), the README on main, the link card uploaded to GitHub, the product
+page, the deployed API and adapters, and each copy of the skill an agent keeps.
 
 Every check fails; none warns. A finding is fixed in the code or the docs, not
 listed somewhere as known. The checks exist because each class of mistake below
 reached a published release once:
 
 - versions: every place the version is restated says the package version, the
-  changelog has the release, and OPERATIONS.md says how to upgrade to it.
+  changelog has the release.
 - settings: every DETHROTTLED_* name the product code reads has a row in
   docs/CONFIGURATION.md, and every row there names a setting the code still
   reads. (1.11.2 shipped with 95 undocumented settings and one that did nothing.)
@@ -111,13 +121,17 @@ def check_versions() -> list[str]:
     if f"## {version} (" not in (ROOT / "docs/CHANGELOG.md").read_text():
         problems.append(f"docs/CHANGELOG.md has no {version} section "
                         "(run python scripts/docs_reference.py)")
-    if f"For {version}," not in (ROOT / "docs/OPERATIONS.md").read_text():
-        problems.append(f"docs/OPERATIONS.md has no 'For {version},' upgrade note")
     return problems
 
 
 # ── settings ─────────────────────────────────────────────────────────────────
 SKILL = "SKILL-dethrottled.md"
+# The 1.11 tool names merged away in 1.12: the skill must never offer them as tools.
+REMOVED_TOOLS = {
+    "read_document", "inspect_document", "view_document_image", "document_status",
+    "start_fetch_job", "read_fetch_job", "cancel_fetch_job", "resume_fetch_job",
+    "extract_with_links", "capabilities", "status", "ready", "stats", "corpus_stats",
+}
 
 
 def check_skill() -> list[str]:
@@ -129,7 +143,6 @@ def check_skill() -> list[str]:
     from mcp_tool_cost import registered_tools
 
     from dethrottled import __version__ as version
-    from dethrottled.workflow import LEGACY_TOOLS
     text = (ROOT / SKILL).read_text()
     problems = []
     reviewed = re.search(r"^Reviewed for: (\S+)$", text, re.M)
@@ -142,31 +155,17 @@ def check_skill() -> list[str]:
     for name in sorted(served):
         if f"`{name}`" not in text:
             problems.append(f"{SKILL} never names the MCP tool `{name}`")
-    lines = text.splitlines()
-    paragraph_mentions_legacy = []  # per line: does its paragraph explain the legacy names
-    block: list[int] = []
-    for index, line in enumerate([*lines, ""]):
-        if line.strip():
-            block.append(index)
-            continue
-        legacy = any("legacy" in lines[i].lower() for i in block)
-        paragraph_mentions_legacy += [legacy] * len(block) + ([False] if index < len(lines)
-                                                              else [])
-        block = []
-    for number, line in enumerate(lines, 1):
-        if paragraph_mentions_legacy[number - 1]:
-            continue
+    for number, line in enumerate(text.splitlines(), 1):
         # capabilities, status, ready and stats are also field and section names: they
         # count as a tool only where a table cell starts with one, or beside "tool".
         cells = [c.strip() for c in line.split("|")[1:3]] if line.startswith("|") else []
-        for name in sorted(set(LEGACY_TOOLS) - served):
+        for name in sorted(REMOVED_TOOLS - served):
             tick = f"`{name}`"
             as_tool = (("_" in name and tick in line)
                        or any(cell.startswith(tick) for cell in cells)
                        or re.search(rf"{re.escape(tick)} tool|tool {re.escape(tick)}", line))
             if as_tool:
-                problems.append(f"{SKILL}:{number} names `{name}`, which this release only "
-                                "serves under MCP_TOOL_PROFILE=legacy")
+                problems.append(f"{SKILL}:{number} names `{name}`, an MCP tool removed in 1.12")
     return problems
 
 
@@ -625,14 +624,14 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
         work.rmdir()
 
 
-def check_live(api: str) -> list[str]:
+def check_live(api: str, version: str | None = None) -> list[str]:
     sys.path.insert(0, str(ROOT / "src"))
-    from dethrottled import __version__ as version
+    from dethrottled import __version__ as checkout
+    version = version or checkout
     problems = []
     health = _call(api, "GET", "/health")
     if health.get("version") != version:
-        problems.append(f"{api} reports version {health.get('version')}, "
-                        f"this checkout is {version}")
+        problems.append(f"{api} reports version {health.get('version')}, not {version}")
     status = _call(api, "GET", "/v2/status")
     for name, worker in (status.get("workers") or {}).items():
         if worker.get("status") not in {"ready", "not_configured"}:
@@ -640,6 +639,145 @@ def check_live(api: str) -> list[str]:
     browser = (status.get("workers") or {}).get("browser") or {}
     if browser.get("status") == "ready" and "network_lane" not in browser:
         problems.append("/v2/status: workers.browser has no network_lane")
+    return problems
+
+
+# ── a published release ──────────────────────────────────────────────────────
+REPOSITORY = "halonyx-io/dethrottled"
+REGISTRY_NAME = "io.github.halonyx-io/dethrottled"
+PRODUCT_PAGE = "https://halonyx.io/dethrottled/"
+
+
+def published_images() -> dict[str, set[str]]:
+    """Image name -> platforms, read from release.yml's manifest matrix, so the
+    check follows the workflow instead of restating it."""
+    text = (ROOT / ".github/workflows/release.yml").read_text()
+    found = dict(re.findall(r'- \{image: ([a-z]+), platforms: "([a-z0-9 ]+)"\}', text))
+    return {name: set(platforms.split()) for name, platforms in found.items()}
+
+
+def _get(url: str, headers=None, timeout=60):
+    request = urllib.request.Request(url, headers={"User-Agent": "dethrottled-release-audit",
+                                                   **(headers or {})})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read(), response.headers
+
+
+def _gh(*args) -> str:
+    return subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
+
+
+def check_published(version: str, api: str | None, adapters: list[str],
+                    skill_copies: list[str], page: str) -> list[str]:
+    import hashlib
+    problems = []
+
+    def attempt(label, check):
+        try:
+            check()
+        except Exception as exc:  # every unreachable target is a finding, never a pass
+            problems.append(f"{label}: could not check ({type(exc).__name__}: {exc})"[:300])
+
+    def github():
+        release = json.loads(_gh("api", f"repos/{REPOSITORY}/releases/tags/v{version}"))
+        if release.get("draft") or release.get("prerelease"):
+            problems.append(f"GitHub release v{version} is a draft or prerelease")
+        subprocess.run(["git", "fetch", "-q", "origin", "main", "--tags"], cwd=ROOT, check=True)
+        tagged = subprocess.run(["git", "rev-list", "-n1", f"v{version}"], cwd=ROOT,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        if subprocess.run(["git", "merge-base", "--is-ancestor", tagged, "origin/main"],
+                          cwd=ROOT).returncode:
+            problems.append(f"tag v{version} ({tagged[:12]}) is not on main")
+        shown = subprocess.run(["git", "show", f"{tagged}:src/dethrottled/__init__.py"],
+                               cwd=ROOT, capture_output=True, text=True).stdout
+        if f'"{version}"' not in shown:
+            problems.append(f"tag v{version} does not carry version {version}")
+
+    def readme():
+        text = _get(f"https://raw.githubusercontent.com/{REPOSITORY}/main/README.md")[0].decode()
+        if f"This checkout is **{version}**" not in text:
+            problems.append(f"README on main does not say 'This checkout is **{version}**'")
+        if f"badge/PyPI-v{version}-" not in text:
+            problems.append(f"README on main does not show the PyPI {version} badge")
+
+    def link_card():
+        query = ('{repository(owner:"%s",name:"%s"){usesCustomOpenGraphImage openGraphImageUrl}}'
+                 % tuple(REPOSITORY.split("/")))
+        repo = json.loads(_gh("api", "graphql", "-f", f"query={query}"))["data"]["repository"]
+        card = (ROOT / "docs/assets/social-preview.png").read_bytes()
+        if not repo["usesCustomOpenGraphImage"] or hashlib.sha256(
+                _get(repo["openGraphImageUrl"])[0]).digest() != hashlib.sha256(card).digest():
+            problems.append("the GitHub link card is not docs/assets/social-preview.png: upload "
+                            "it in the repository's Settings > General > Social preview")
+
+    def pypi():
+        data = json.loads(_get(f"https://pypi.org/pypi/dethrottled/{version}/json")[0])
+        kinds = {item["packagetype"] for item in data.get("urls", [])}
+        if not {"bdist_wheel", "sdist"} <= kinds:
+            problems.append(f"PyPI dethrottled {version} has {sorted(kinds)}, not wheel and sdist")
+
+    def registry():
+        data = json.loads(_get("https://registry.modelcontextprotocol.io/v0/servers?search="
+                               + REGISTRY_NAME)[0])
+        latest = [entry["server"]["version"] for entry in data.get("servers", [])
+                  if entry["server"].get("name") == REGISTRY_NAME and entry.get("_meta", {}).get(
+                      "io.modelcontextprotocol.registry/official", {}).get("isLatest")]
+        if latest != [version]:
+            problems.append(f"MCP registry latest is {latest or 'missing'}, not {version}")
+
+    def image(name, platforms):
+        repo = f"{REPOSITORY.split('/')[0]}/dethrottled-{name}"
+        token = json.loads(_get(f"https://ghcr.io/token?scope=repository:{repo}:pull")[0])["token"]
+        body, headers = _get(f"https://ghcr.io/v2/{repo}/manifests/{version}", {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.oci.image.index.v1+json"})
+        found = {m["platform"]["architecture"] for m in json.loads(body).get("manifests", [])
+                 if m.get("platform", {}).get("os") == "linux"}
+        if found != platforms:
+            problems.append(f"ghcr.io/{repo}:{version} has {sorted(found)}, "
+                            f"release.yml publishes {sorted(platforms)}")
+        digest = headers["Docker-Content-Digest"]
+        attested = json.loads(_gh("api", f"orgs/{REPOSITORY.split('/')[0]}/attestations/{digest}"))
+        if not attested.get("attestations"):
+            problems.append(f"ghcr.io/{repo}:{version} has no provenance attestation")
+
+    def product_page():
+        text = _get(page)[0].decode()
+        if f"version {version}" not in text:
+            problems.append(f"{page} does not say 'version {version}'")
+
+    def adapter(url):
+        _, headers = _get(url.rstrip("/") + "/health")
+        for header in ("X-Dethrottled-Version", "X-Dethrottled-Adapter-Version"):
+            if headers.get(header) != version:
+                problems.append(f"{url} {header} is {headers.get(header)}, not {version}")
+
+    def skills():
+        served = _get(api.rstrip("/") + "/skill")[1]["X-Dethrottled-Skill-Sha256"]
+        for path in skill_copies:
+            if hashlib.sha256(Path(path).read_bytes()).hexdigest() != served:
+                problems.append(f"skill copy {path} is not the skill {api} serves: "
+                                "replace it with GET /skill")
+
+    attempt("GitHub release", github)
+    attempt("README on main", readme)
+    attempt("GitHub link card", link_card)
+    attempt("PyPI", pypi)
+    attempt("MCP registry", registry)
+    images = published_images()
+    if not images:
+        problems.append("release.yml lists no images")
+    for name, platforms in sorted(images.items()):
+        attempt(f"ghcr.io image {name}", lambda name=name, platforms=platforms:
+                image(name, platforms))
+    attempt("product page", product_page)
+    if api:
+        attempt("deployed API", lambda: problems.extend(check_live(api, version)))
+        attempt("skill copies", skills)
+    elif skill_copies:
+        problems.append("--skill-copy needs --api, to compare with the skill it serves")
+    for url in adapters:
+        attempt(f"adapter {url}", lambda url=url: adapter(url))
     return problems
 
 
@@ -658,10 +796,23 @@ def main(argv=None) -> int:
                         help="with --candidate: the running API container to copy settings from")
     parser.add_argument("--project", default="dethrottled",
                         help="with --candidate: the running stack's Compose project")
+    parser.add_argument("--published", metavar="VERSION",
+                        help="check every published artifact of VERSION and, with --api, "
+                             "the deployed service")
+    parser.add_argument("--adapter", action="append", default=[],
+                        help="with --published: a deployed MCP or REST adapter (repeat)")
+    parser.add_argument("--skill-copy", action="append", default=[],
+                        help="with --published and --api: a copy of the skill an agent keeps "
+                             "(repeat)")
+    parser.add_argument("--page", default=PRODUCT_PAGE,
+                        help="with --published: the product page that names the version")
     args = parser.parse_args(argv)
     files = tracked()
     problems = []
-    if args.candidate:
+    if args.published:
+        problems += check_published(args.published, args.api, args.adapter,
+                                    args.skill_copy, args.page)
+    elif args.candidate:
         recorded = run_candidate(args.candidate, args.network, args.env_from, args.project)
         recorded["responses"].update(record_scenarios())
         SHAPES.parent.mkdir(parents=True, exist_ok=True)

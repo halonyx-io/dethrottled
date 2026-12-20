@@ -71,8 +71,4 @@ def select(record, *, offset=0, limit=50, focus=""):
               "page_layout": extraction.get("pages", [])[:5],
               "native_pdf_tables": extraction.get("native_pdf_tables", []),
               "answer_verified": False}
-    # Documents read by the docling layout worker (removed in 1.12.0) keep its
-    # tables while they are retained.
-    if extraction.get("layout_tables"):
-        result["layout_tables"] = extraction["layout_tables"]
     return result

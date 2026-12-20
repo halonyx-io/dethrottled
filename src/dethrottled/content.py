@@ -443,16 +443,12 @@ def compact_row(row: dict) -> dict:
                 compact_pages.append(page)
             extraction["pages"] = compact_pages
         table_counts = {}
-        for field, count_key in (
-            ("native_pdf_tables", "native_pdf_table_count"),
-            ("layout_tables", "layout_table_count"),
-        ):
-            tables = extraction.get(field)
-            if isinstance(tables, list):
-                extraction[count_key] = len(tables)
-                extraction.pop(field, None)
-                if tables:
-                    table_counts[field] = len(tables)
+        tables = extraction.get("native_pdf_tables")
+        if isinstance(tables, list):
+            extraction["native_pdf_table_count"] = len(tables)
+            extraction.pop("native_pdf_tables")
+            if tables:
+                table_counts["native_pdf_tables"] = len(tables)
         if omitted or table_counts:
             presentation = dict(extraction.get("presentation") or {})
             if omitted:

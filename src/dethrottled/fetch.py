@@ -1386,8 +1386,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         if render_first or requested_wait:
             compatible = compatible and (acquisition.get("render_delay") or 0) >= (
                 _READ_OPTIONS.get().get("render_delay", 0.5))
-        # A PDF read by an older parser (PyMuPDF until 1.12.0) is read again:
-        # the reading order, tables and block boxes differ.
+        # A PDF read by another PDF reader is read again: the reading order,
+        # tables and block boxes differ.
         if (hit or {}).get("extraction", {}).get("pages"):
             compatible = compatible and acquisition.get("pdf_reader") == PDF_READER
         # Old archive XML / flat scan OCR must not hide newly enabled readers.
