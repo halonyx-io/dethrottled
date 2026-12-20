@@ -56,8 +56,11 @@ def main(argv):
                                          "${DETHROTTLED_VERSION:-%s}" % version)
     for name, count in changed.items():
         print(f"{name}: {count}")
-    print(f"Now add {version} to src/dethrottled/changelog.py and run "
-          "python scripts/docs_reference.py.")
+    print(f"Now add {version} to src/dethrottled/changelog.py, run "
+          "python scripts/docs_reference.py, rebuild the README art (the hero and link "
+          "card show the version) with python scripts/build_readme_art.py --fonts DIR "
+          "--chrome PATH, review SKILL-dethrottled.md and move its Reviewed for: line, "
+          "and upload docs/assets/social-preview.png as the repository's social preview.")
 
 
 if __name__ == "__main__":

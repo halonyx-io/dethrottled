@@ -65,8 +65,6 @@ and `server_info`. On the client's own machine,
   `local`; the MCP and REST adapters keep each token's apart. So a page read on the
   raw API is unknown to `document` status lookups over MCP, and the other way round. Read
   and look things up through the same door.
-- `/extract` and `/search-and-extract` are gone (410): use `/fetch` and
-  `/search-and-fetch`.
 - What changed between releases: `GET /v2/changelog?since=<the version you know>`
   (MCP resource `dethrottled://changelog`); changes marked `breaking` may need
   you to adapt. `dethrottled routes check` fails at start-up when a route you

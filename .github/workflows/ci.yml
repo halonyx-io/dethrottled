@@ -136,7 +136,7 @@ jobs:
           docker compose config --quiet
           DETHROTTLED_GPU_RENDER_GID=1 DETHROTTLED_GPU_VIDEO_GID=2 \
             docker compose -f docker-compose.yml -f docker-compose.gpu.yml config --quiet
-          docker compose --profile full config --format json > /tmp/compose-selected.json
+          docker compose --profile media config --format json > /tmp/compose-selected.json
           python3 -c 'import json; s=json.load(open("/tmp/compose-selected.json"))["services"]; assert set(s) == {"dethrottled","dnb","searxng","format-worker","media-worker","tor"}; assert not s["dethrottled"].get("depends_on", {}).get("tor"); assert not s["dnb"].get("devices")'
       - name: Build API and browser images natively
         run: |

@@ -82,9 +82,9 @@ DETHROTTLED_BIND=127.0.0.1 DETHROTTLED_PORT=8787 docker compose -p my-web-tools 
 ```
 
 Add `--profile media` before `up` if the plan selected speech transcription.
-Use the same Compose project as the existing deployment to retain its volumes. Applying a plan can recreate
-services. Switching to a smaller profile does not stop workers already running
-under a previous profile. See [operations](OPERATIONS.md) for shutdown and
+Use the same Compose project as the existing deployment to retain its volumes.
+Applying a plan can recreate services. Switching to a smaller profile does not
+stop workers already running under a previous profile. See [operations](OPERATIONS.md) for shutdown and
 [requirements](REQUIREMENTS.md) for retained state and resource costs.
 
 [Quick start](QUICKSTART.md) · [Configuration](CONFIGURATION.md)

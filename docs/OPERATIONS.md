@@ -71,7 +71,9 @@ are a separate profile or host-managed deployment.
 The canonical repository is `halonyx-io/dethrottled`. Prepare a pull request with
 the version set by `python scripts/bump_version.py <version>` (the package,
 `pyproject.toml`, the README's checkout line and PyPI badge, and every Compose image default; tests
-fail when one disagrees) and the release's entry in `src/dethrottled/changelog.py`,
+fail when one disagrees), the README art rebuilt with `python scripts/build_readme_art.py
+--fonts DIR --chrome PATH` (the hero and link card show the version; a test fails
+until they do) and the release's entry in `src/dethrottled/changelog.py`,
 then `python scripts/docs_reference.py` to regenerate the changelog page. Update
 current guides while leaving dated test records intact. Build the candidate
 API and adapter images (`docker compose -f docker-compose.yml -f

@@ -130,7 +130,7 @@ through a local override:
 | `DETHROTTLED_CACHE_MAINTENANCE_EVERY` | `200` | API: writes between expiry/size maintenance runs; `0` disables automatic runs |
 | `DETHROTTLED_BROWSER_IDLE_SECONDS` | `900` | browser worker: close the separate render browser after this many idle seconds; `0` keeps it warm. A cold start adds about 2 s to the next rendered read; keeping it open costs about 300-500 MB |
 | `DETHROTTLED_MEMORY_PRESSURE` | `1` | browser worker: ask Chrome to release caches after crawl/drive; `0` disables |
-| `MCP_TOOL_PROFILE` | `full` | MCP adapter: `full` exposes the ten tools; `core` six (search, fetch, research, document, drive, server_info) (`dethrottled mcp --tools`) |
+| `MCP_TOOL_PROFILE` | `full` | MCP adapter: `full` exposes the ten tools; `core` six (search, fetch, research, document, drive, server_info); `dethrottled mcp --tools` takes the same choice |
 | `MCP_BACKEND_TOKEN` | unset | Set by `dethrottled mcp` from `DETHROTTLED_TOKEN`: the bearer it sends to a REST gateway |
 | `DETHROTTLED_SEARCH_FANOUT` | `0` | API: one extra intent-aware query variant; extra upstream requests |
 | `DETHROTTLED_RERANK` | `0` (Compose `1` until 1.11.4) | API: use the local Ettin 68M fp32 ONNX reranker when `DETHROTTLED_RERANK_MODEL` is set |

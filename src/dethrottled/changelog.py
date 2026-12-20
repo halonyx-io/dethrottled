@@ -49,6 +49,9 @@ RELEASES = [
            "platforms, attested), the product page, the deployed API and adapters, and "
            "each copy of the skill an agent keeps. A release is finished when it reports "
            "0. A test now fails when the link-card PNG and its SVG disagree."),
+        _c("changed", "README",
+           "The README hero and the GitHub link card show the version, read from the "
+           "package when the art is built; a test fails when they show another."),
     ]},
     {"version": "1.12.1", "date": "2026-12-20", "changes": [
         _c("fixed", "stack up",

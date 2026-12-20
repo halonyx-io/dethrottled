@@ -13,6 +13,7 @@ What changed in each release. The same data is served at `GET /v2/changelog` (`?
 - **Removed** `stack up`: `stack up` no longer removes `dethrottled-managed-*` images built before 1.12.0 or stops `browser-search` and `crawl4ai` containers, and its report no longer has `removed_images`.
 - **Changed** `docs/OPERATIONS.md`: The per-release upgrade notes are gone; the changelog records each release, and the release audit no longer asks for an upgrade note.
 - **Added** `release audit`: `scripts/release_audit.py --published VERSION` checks every published artifact: the GitHub release and its tag on main, the README on main, the GitHub link card, PyPI, the MCP registry, each GHCR image (public, its platforms, attested), the product page, the deployed API and adapters, and each copy of the skill an agent keeps. A release is finished when it reports 0. A test now fails when the link-card PNG and its SVG disagree.
+- **Changed** `README`: The README hero and the GitHub link card show the version, read from the package when the art is built; a test fails when they show another.
 
 ## 1.12.1 (2026-12-20)
 
