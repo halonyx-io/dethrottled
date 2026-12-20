@@ -4,6 +4,11 @@
 
 What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
 
+## 1.12.1 (2026-12-20)
+
+- **Fixed** `stack up`: On AMD64, `dethrottled stack up` asked the registry for a browser image that is not published there (it holds Google Chrome) and printed "no matching manifest" before building it. It now downloads the other images and builds the browser image directly.
+- **Changed** `README`: The README and link-card images show `date_basis`, added in 1.12.0, from the live response they quote, and a test fails when they show a field a fetch response does not have. The PyPI badge carries the version in its address, so a release shows at once instead of after GitHub's six-hour image cache.
+
 ## 1.12.0 (2026-12-20)
 
 - **Changed, breaking** `MCP tools`: Ten tools instead of 21. `document` takes an `action` (read, structure, image, status) and replaces `read_document`, `inspect_document`, `view_document_image` and `document_status`; `fetch_job` (start, read, cancel, resume) replaces the four `*_fetch_job` tools; `server_info` takes a `section` (capabilities, status, ready, stats, corpus) and replaces `capabilities`, `status`, `ready`, `stats` and `corpus_stats`; `fetch` with `links=true` replaces `extract_with_links`. A merged tool refuses an argument that belongs to another of its actions instead of dropping it. `MCP_TOOL_PROFILE=legacy` (or `dethrottled mcp --tools legacy`) serves the 1.11 names until 1.13; docs/MCP-REFERENCE.md maps each to its new call. `core` is now `search`, `fetch`, `research`, `document`, `drive` and `server_info`.

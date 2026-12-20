@@ -70,7 +70,7 @@ are a separate profile or host-managed deployment.
 
 The canonical repository is `halonyx-io/dethrottled`. Prepare a pull request with
 the version set by `python scripts/bump_version.py <version>` (the package,
-`pyproject.toml`, the README's checkout line and every Compose image default; tests
+`pyproject.toml`, the README's checkout line and PyPI badge, and every Compose image default; tests
 fail when one disagrees) and the release's entry in `src/dethrottled/changelog.py`,
 then `python scripts/docs_reference.py` to regenerate the changelog page. Update
 current guides while leaving dated test records intact. Build the candidate
@@ -263,6 +263,10 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.12.1, update every image to the new version tag (`docker compose up -d`,
+or `docker compose build` with local names); keep all volumes. Only
+`dethrottled stack up` and the README changed.
 
 For 1.12.0, update the API, DNB, format, media and adapter images (Tor's
 contents are unchanged). With the default image names `docker compose up -d`

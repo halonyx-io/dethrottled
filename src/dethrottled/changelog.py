@@ -21,6 +21,18 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.12.1", "date": "2026-12-20", "changes": [
+        _c("fixed", "stack up",
+           "On AMD64, `dethrottled stack up` asked the registry for a browser image that "
+           "is not published there (it holds Google Chrome) and printed \"no matching "
+           "manifest\" before building it. It now downloads the other images and builds "
+           "the browser image directly."),
+        _c("changed", "README",
+           "The README and link-card images show `date_basis`, added in 1.12.0, from the "
+           "live response they quote, and a test fails when they show a field a fetch "
+           "response does not have. The PyPI badge carries the version in its address, "
+           "so a release shows at once instead of after GitHub's six-hour image cache."),
+    ]},
     {"version": "1.12.0", "date": "2026-12-20", "changes": [
         _c("changed", "MCP tools",
            "Ten tools instead of 21. `document` takes an `action` (read, structure, image, "

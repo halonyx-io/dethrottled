@@ -327,7 +327,8 @@ def test_stack_up_without_a_plan_applies_only_what_is_true_of_the_machine(monkey
     assert guided.automatic({}, None) == {}
 
 
-def _up_with(monkeypatch, tmp_path, argv, images='', engine=None):
+def _up_with(monkeypatch, tmp_path, argv, images='', engine=None,
+             services='dethrottled\ndnb\nsearxng\nformat-worker\ntor\n'):
     """Run `stack up` with Docker stubbed; return every command it ran."""
     monkeypatch.setenv('DETHROTTLED_STACK_HOME', str(tmp_path))
     monkeypatch.setattr(stack, 'prerequisites', lambda: engine)
@@ -344,6 +345,8 @@ def _up_with(monkeypatch, tmp_path, argv, images='', engine=None):
         calls.append(list(args))
         if args[:3] == ['docker', 'image', 'ls']:
             return images
+        if args[-2:] == ['config', '--services']:
+            return services
         if args[:3] == ['docker', 'image', 'rm'] and 'in-use' in args[3]:
             raise stack.StackError('image is being used by a running container')
         return ''
@@ -404,3 +407,21 @@ def test_amd64_is_told_the_browser_image_is_built_locally(monkeypatch, tmp_path,
     assert 'browser image is built here' in capsys.readouterr().err
     _up_with(monkeypatch, tmp_path / 'arm', [], engine={**engine, 'Architecture': 'aarch64'})
     assert 'browser image is built here' not in capsys.readouterr().err
+
+
+def test_amd64_builds_the_browser_image_instead_of_asking_the_registry(monkeypatch, tmp_path):
+    """1.12.1: no AMD64 dnb image is published, so it is never pulled there."""
+    from dethrottled import guided
+    monkeypatch.setattr(guided, 'automatic', lambda *a: {})
+    engine = {'Architecture': 'x86_64', 'NCPU': 4, 'MemTotal': 8 * 1024**3}
+    calls, _ = _up_with(monkeypatch, tmp_path, [], engine=engine)
+    compose = [c for c in calls if c[:2] == ['docker', 'compose'] and 'config' not in c]
+    pull = next(c for c in compose if 'pull' in c)
+    assert 'dnb' not in pull and {'dethrottled', 'tor', 'searxng'} <= set(pull)
+    assert any(c[-2:] == ['build', 'dnb'] for c in compose)
+    assert compose[-1][-2:] == ['up', '-d']
+    calls, _ = _up_with(monkeypatch, tmp_path / 'arm', [],
+                        engine={**engine, 'Architecture': 'aarch64'})
+    compose = [c for c in calls if c[:2] == ['docker', 'compose']]
+    assert compose[0][-2:] == ['pull', '--ignore-pull-failures']
+    assert not any('build' in c for c in compose)

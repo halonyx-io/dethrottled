@@ -359,8 +359,21 @@ def main(argv=None):
                 else:
                     # A failed download is not fatal: `up` builds whatever is still
                     # missing from the bundled sources, which every Compose v2 does.
-                    run([*cmd, 'pull', '--ignore-pull-failures'], capture=False,
-                        env=environment, cwd=context)
+                    pull = [*cmd, 'pull', '--ignore-pull-failures']
+                    local = []
+                    if (engine or {}).get('Architecture') in {'x86_64', 'amd64'}:
+                        # No AMD64 browser image is published (it holds Chrome):
+                        # build it rather than ask the registry for one it lacks.
+                        services = run([*cmd, 'config', '--services'], env=environment,
+                                       cwd=context).split()
+                        if 'dnb' in services:
+                            pull += [s for s in services if s != 'dnb']
+                            local = ['dnb']
+                    if not local or len(pull) > len(cmd) + 2:
+                        run(pull, capture=False, env=environment, cwd=context)
+                    if local:
+                        run([*cmd, 'build', *local], capture=False, env=environment,
+                            cwd=context)
                     run([*cmd, 'up', '-d'], capture=False, env=environment, cwd=context)
             except StackError as exc:
                 report = inspect_status(args.project, port, profile)

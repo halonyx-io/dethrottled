@@ -131,9 +131,7 @@ def hero(fonts):
            fill=CYAN, spacing=0.9)
     c.text(left + 132, top + 40, "sqlite.org/wal.html", size=14, fill=MUTED)
     c.raw(f'<path d="M{left + 28} {top + 58}H{left + width - 28}" stroke="{RULE}"/>')
-    rows = [("quality", "ok"), ("content_status", "complete"), ("tier", "direct/trafilatura"),
-            ("published", "2026-08-25"), ("date_source", "page"),
-            ("document_id", "doc_8a903f5c…"), ("warnings", None)]
+    rows = HERO_ROWS
     y = top + 92
     c.spans(left + 28, y, [("{", OFFWHITE)], size=17)
     for index, (key, value) in enumerate(rows):
@@ -144,6 +142,15 @@ def hero(fonts):
                                 (tail, OFFWHITE)], size=17)
     c.spans(left + 28, y + 28, [("}", OFFWHITE)], size=17)
     return c.save("hero.svg", fonts)
+
+
+# Real /fetch fields for sqlite.org/wal.html from the live service, trimmed. Every key must
+# exist in a recorded fetch response (tests/test_readme_art.py).
+HERO_ROWS = [("quality", "ok"), ("content_status", "complete"), ("tier", "direct/trafilatura"),
+             ("published", "2026-08-25"), ("date_basis", "inferred"),
+             ("document_id", "doc_eaa97f2d…"), ("warnings", None)]
+SOCIAL_ROWS = [("quality", "ok"), ("content_status", "complete"), ("published", "2026-08-25"),
+               ("date_basis", "inferred"), ("warnings", None)]
 
 
 def social(fonts):
@@ -169,8 +176,7 @@ def social(fonts):
     c.text(left + 28, top + 44, "POST /fetch", size=15, family="hx-inter-semibold",
            fill=CYAN, spacing=0.9)
     c.raw(f'<path d="M{left + 28} {top + 64}H{left + width - 28}" stroke="{RULE}"/>')
-    rows = [("quality", "ok"), ("content_status", "complete"), ("published", "2026-08-25"),
-            ("date_source", "page"), ("warnings", None)]
+    rows = SOCIAL_ROWS
     y = top + 102
     c.spans(left + 28, y, [("{", OFFWHITE)], size=19)
     for index, (key, value) in enumerate(rows):
