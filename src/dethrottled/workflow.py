@@ -126,6 +126,12 @@ corpus_expires_at). REST argument names: capabilities.request_contracts and
 """
 
 
+_GATES = {"paywall": "This page is behind a paywall",
+          "login": "This page is behind a login",
+          "access_denied": "This site denied access to the page",
+          "maintenance": "This site showed a maintenance page"}
+
+
 def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
     """Derive bounded suggestions from observed metadata, never inferred answers."""
     if row.get('policy_blocked') == 'adblock':
@@ -144,6 +150,19 @@ def guidance(row, *, offset=0, focused=False, rendered_allowed=True):
                 'source_bytes_reacquirable': False, 'next_actions': [],
                 'instruction': 'Malformed or disallowed network target. Correct the URL or '
                                'choose an allowed source; browser retries do not override policy.'}
+    gate = (row.get("content_assessment") or {}).get("gate")
+    if gate and row.get("quality") != "failed":
+        # A wall reads the same rendered or headed: offering those retries
+        # (1.13.1 did, as "Reading failed") points an agent at the gate.
+        return {'state': 'access_gate', 'answer_verified': False, 'source_complete': False,
+                'response_truncated': bool(row.get("truncated")),
+                'source_bytes_retained': bool(row.get("artifact_id")),
+                'source_bytes_reacquirable': False, 'next_actions': [],
+                'instruction': f'{_GATES.get(gate, "This page is a wall")}: the text is '
+                               'what the site shows without access. Report the content as '
+                               'unread past it, or choose another source. A rendered or '
+                               'headed read shows the same page; sign in with drive only '
+                               'with an account you are entitled to use.'}
     actions = []
     url, doc = row.get("url", ""), row.get("document_id")
     extraction = row.get("extraction") or {}

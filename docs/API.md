@@ -259,7 +259,7 @@ not verify an answer. Retain `acquisition_url` and publisher-alternative provena
 | `date_source`, `date_basis`, `published_age_days` | `page` when the page gives a readable date, otherwise `none`; `date_basis` says how: `declared` (meta tags, JSON-LD, microdata, a `<time>` element or the site's API), `inferred` (the extractor read it from the page's text, which can mistake a cited date for the page's own) or `none`; and its age. A future date, date text that names no day (`unparseable`), or an extractor's guess whose year appears nowhere in the page, is reported under `date_hint_rejected` |
 | `page_metadata.published`, `page_metadata.modified` | Publisher-declared publication and modification dates, as written |
 | `tokens_estimated` | Character-based approximate LLM token cost, not a tokenizer count |
-| `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long. `paywall` also covers a teaser: a page whose schema.org data says `isAccessibleForFree: false`, read in under 200 words or under half its declared `wordCount`. The row's `quality` is `thin` and its `content_status` is `gated` |
+| `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long. `paywall` also covers a teaser: a page whose schema.org data says `isAccessibleForFree: false`, read in under 200 words or under half its declared `wordCount`. A gated row has `quality: thin`, `content_status: gated` and `workflow.state: access_gate`, with no follow-ups: a rendered or headed read shows the same wall. Research skips it with reason `gated` |
 
 Batch reads keep input URL order and at most four active reads per request;
 completed slots are refilled while slower reads continue. Link-format output
@@ -285,7 +285,7 @@ call unless `limit` says more. At these defaults a concise MCP response stays un
 about 40,000 characters; Claude Code moves a tool result over about 45,000 out of
 the model's view (`evaluations/mcp-output-size`). Concise rows also collapse routine
 metadata to its outcome: `read_plan` to its `stop_reason` when no recovery ran,
-`workflow` to its `state` when there are no follow-ups, `content_assessment` to its
+`workflow` to its `state` on a plain success with no follow-ups, `content_assessment` to its
 verdict unless something was flagged, `acquisition` to what differs from a plain read;
 they leave out `corpus_indexing`, `page_metadata`, a search `snippet` beside page text
 and a plain 200 `origin_response`, and PDF pages state `layout_coordinate_space` and

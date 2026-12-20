@@ -474,3 +474,32 @@ def test_a_gate_is_not_reported_as_complete_content():
     whole = annotate_content({"text": "word " * 400, "quality": "ok",
                               "content_status": "complete"}, "<html><body></body></html>")
     assert whole["content_status"] == "complete"
+
+
+def test_a_gated_read_offers_no_rendered_retry_of_the_wall():
+    from dethrottled.workflow import guidance
+    for gate in ("paywall", "login", "access_denied", "maintenance"):
+        row = {"url": "https://news.example/story", "quality": "thin", "truncated": True,
+               "content_status": "gated", "content_assessment": {"gate": gate},
+               "read_plan": {"stop_reason": "access_gate", "final_gap": "thin"}}
+        flow = guidance(row)
+        assert flow["state"] == "access_gate" and flow["next_actions"] == []
+        assert flow["source_complete"] is False and flow["response_truncated"] is True
+        assert flow["instruction"].startswith(("This page is behind", "This site"))
+        assert "Report the content as unread" in flow["instruction"]
+    # A thin read that is not a wall still gets the rendered retry.
+    plain = guidance({"url": "https://news.example/thin", "quality": "thin",
+                      "content_assessment": {}})
+    assert any(a["arguments"].get("render") == "always" for a in plain["next_actions"])
+
+
+def test_concise_keeps_the_explanation_of_a_wall():
+    from dethrottled.content import present_row
+    flow = {"state": "access_gate", "answer_verified": False, "source_complete": False,
+            "next_actions": [], "instruction": "This page is behind a paywall: ..."}
+    out = present_row({"content": "teaser", "workflow": flow}, "concise")
+    assert out["workflow"]["instruction"] == flow["instruction"]
+    plain = present_row({"content": "text", "workflow": {
+        "state": "evidence_available", "next_actions": [], "instruction": "Use relevant"}},
+        "concise")
+    assert plain["workflow"] == {"state": "evidence_available"}

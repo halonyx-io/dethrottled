@@ -21,6 +21,27 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.13.2", "date": "2026-12-21", "changes": [
+        _c("fixed", "content_status",
+           "A gated page (login, paywall, access denied, maintenance) kept the "
+           "page-structure verdict `content_status: complete` beside `quality: thin` and "
+           "`gate_page:*`, telling an agent two things. It is now `content_status: "
+           "gated`. Every version since gates were added reported `complete`."),
+        _c("fixed", "workflow",
+           "A gated read's `workflow.next_actions` said \"Reading failed; try explicit "
+           "rendered acquisition\" (`render: always`, `headed_fallback`), pointing an "
+           "agent at the wall that 1.13.1 stopped the server itself from retrying. A "
+           "gated read now has `workflow.state: access_gate`, no follow-ups, and an "
+           "instruction to report the content as unread or choose another source; "
+           "signing in with `drive` is mentioned only for an account the caller may use."),
+        _c("fixed", "concise responses",
+           "1.13.1's concise trim dropped `workflow.instruction` whenever there were no "
+           "follow-ups, which removed the explanation from walls and refusals. Only a "
+           "plain success (`state: evidence_available`) collapses now."),
+        _c("fixed", "research",
+           "A gated page skipped by research is listed with reason `gated`, not "
+           "`empty_content`."),
+    ]},
     {"version": "1.13.1", "date": "2026-12-20", "changes": [
         _c("fixed", "gate_page:paywall",
            "A teaser of a subscriber article was returned as `quality: ok`, "

@@ -494,7 +494,10 @@ def _lean(row: dict) -> None:
     if isinstance(plan, dict) and not plan.get("decisions") and not plan.get("browser_session"):
         row["read_plan"] = {k: plan[k] for k in ("stop_reason", "final_gap") if plan.get(k)}
     workflow = row.get("workflow")
-    if isinstance(workflow, dict) and not workflow.get("next_actions"):
+    # Only a plain success collapses: a wall or refusal explains itself in
+    # `instruction`, often with no follow-up to offer.
+    if (isinstance(workflow, dict) and not workflow.get("next_actions")
+            and workflow.get("state") == "evidence_available"):
         row["workflow"] = {k: workflow[k] for k in ("state", "source_complete")
                            if workflow.get(k) is not None}
     assessment = row.get("content_assessment")
