@@ -167,20 +167,28 @@ def image_text(data, limit, language="", *, upscale=True):
                 raise ValueError("image_pixel_limit")
             page = _flatten_for_ocr(ImageOps.exif_transpose(image))
             png = _ocr_png(page, upscale=upscale)
-            lang = language or ocr._choose(png, ocr.installed())[0]
+            # The English language probe is itself a full TSV read: reuse it
+            # (one Tesseract run per English image, not two; evaluations/
+            # speed-2026-12 measured an EPUB cover at 2.6 s with both).
+            lang, reused = (language, None) if language else ocr._choose(
+                png, ocr.installed(), tsv=True)
             if not re.fullmatch(r"[a-z_]+(?:\+[a-z_]+)*", lang):
                 raise ValueError("invalid_ocr_language")
-            done = subprocess.run(
-                ["tesseract", "stdin", "stdout", "-l", lang, "tsv"],
-                input=png,
-                capture_output=True,
-                timeout=ocr.PAGE_TIMEOUT,
-                env=ocr._environment(),
-            )
-            if done.returncode:
-                raise ValueError("ocr_language_unavailable_or_failed")
+            if reused:
+                output = reused
+            else:
+                done = subprocess.run(
+                    ["tesseract", "stdin", "stdout", "-l", lang, "tsv"],
+                    input=png,
+                    capture_output=True,
+                    timeout=ocr.PAGE_TIMEOUT,
+                    env=ocr._environment(),
+                )
+                if done.returncode:
+                    raise ValueError("ocr_language_unavailable_or_failed")
+                output = done.stdout.decode()
             lines = defaultdict(list)
-            for row in csv.DictReader(io.StringIO(done.stdout.decode()), delimiter="\t"):
+            for row in csv.DictReader(io.StringIO(output), delimiter="\t"):
                 word = (row.get("text") or "").strip()
                 if word:
                     lines[(row["block_num"], row["par_num"], row["line_num"])].append(word)
@@ -208,111 +216,111 @@ def image_text(data, limit, language="", *, upscale=True):
 
 
 def pdf_text(data, limit, allow_ocr, options):
-    import pymupdf
-
-    from . import ocr
+    from . import ocr, pdf
 
     parts, pages, warnings = [], [], []
     size, truncated_page = 0, None
     ocr_count = 0
     start = options.get("page_start", 1) - 1
     requested_end = options.get("page_end")
-    with pymupdf.open(stream=data, filetype="pdf") as doc:
-        if doc.needs_pass:
-            raise ValueError("pdf_password_required")
-        if start >= len(doc):
-            raise ValueError("pdf_page_out_of_range")
-        stop = min(len(doc), requested_end if requested_end is not None else start + PDF_PAGE_CAP)
-        for number in range(start, stop):
-            page = doc[number]
-            text = page.get_text(sort=True)
-            method = "text"
-            cid_garbage = _cid_garbage(text)
-            # Sparse text often coexists with a scanned body; don't let a footer hide it.
-            # A CID-corrupted text layer is long but unusable, so it also forces OCR.
-            force_ocr = options.get("ocr_mode") == "always" or cid_garbage
-            if cid_garbage and not allow_ocr:
-                warnings.append(
-                    f"Page {number + 1}: cid_garbage; OCR disabled, inspect the source page"
-                )
-            if allow_ocr and (force_ocr or (len(text.strip()) < 100 and page.get_images())):
-                if ocr_count < ocr.PAGE_CAP:
-                    try:
-                        ocr_count += 1
-                        png = page.get_pixmap(dpi=ocr.DPI).tobytes("png")
-                        # The page was already rendered at OCR DPI; upscaling it
-                        # again changed table row recognition, so keep its pixels.
-                        recovered, meta = image_text(
-                            png, limit, options.get("ocr_language", ""), upscale=False
-                        )
-                        if recovered.strip():
-                            if cid_garbage:
-                                text, method = recovered, "ocr"
-                                warnings.append(
-                                    f"Page {number + 1}: cid_garbage_recovered; "
-                                    "OCR replaced an unreadable font text layer"
-                                )
-                            elif force_ocr and text.strip():
-                                text, method = text + "\n[OCR reading]\n" + recovered, "text+ocr"
-                            else:
-                                text, method = recovered, "ocr"
-                            warnings.extend(meta["warnings"])
-                        elif cid_garbage:
-                            warnings.append(
-                                f"Page {number + 1}: cid_garbage_unrecovered; "
-                                "inspect the source page"
-                            )
-                    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
-                        warnings.append(f"Page {number + 1}: OCR failed: {exc}")
-                else:
-                    warnings.append(
-                        f"Page {number + 1}: OCR page cap reached; select this page next."
+    total = pdf.page_count(data)
+    if start >= total:
+        raise ValueError("pdf_page_out_of_range")
+    stop = min(total, requested_end if requested_end is not None else start + PDF_PAGE_CAP)
+    # Text pages are cheap to read (milliseconds); OCR is what costs. Reading
+    # the window up front, bounded by the budget, keeps PDFium's lock short and
+    # never held across an OCR run.
+    window = pdf.read_pages(data, start, stop, char_budget=limit + 1, blocks=True)
+    for read in window["pages"]:
+        number = read["number"] - 1
+        text = read["text"]
+        method = "text"
+        cid_garbage = _cid_garbage(text)
+        # Sparse text often coexists with a scanned body; don't let a footer hide it.
+        # A CID-corrupted text layer is long but unusable, so it also forces OCR.
+        force_ocr = options.get("ocr_mode") == "always" or cid_garbage
+        if cid_garbage and not allow_ocr:
+            warnings.append(
+                f"Page {number + 1}: cid_garbage; OCR disabled, inspect the source page"
+            )
+        if allow_ocr and (force_ocr or (len(text.strip()) < 100 and read["has_images"])):
+            if ocr_count < ocr.PAGE_CAP:
+                try:
+                    ocr_count += 1
+                    png = pdf.render_png(data, number + 1, ocr.DPI)
+                    # The page was already rendered at OCR DPI; upscaling it
+                    # again changed table row recognition, so keep its pixels.
+                    recovered, meta = image_text(
+                        png, limit, options.get("ocr_language", ""), upscale=False
                     )
-                    # Do not mark unread scanned pages as consumed. The next
-                    # range gets a fresh bounded OCR budget for this exact page.
-                    break
-            elif not text.strip():
-                warnings.append(f"Page {number + 1} has no text layer; OCR was not performed.")
-            part = f"## Page {number + 1}\n{text}"
-            added = len(part) + (2 if parts else 0)
-            # Do not consume a page and then discard its tail: a page-based
-            # continuation must begin at the first page not retained in full.
-            if parts and size + added > limit:
+                    if recovered.strip():
+                        if cid_garbage:
+                            text, method = recovered, "ocr"
+                            warnings.append(
+                                f"Page {number + 1}: cid_garbage_recovered; "
+                                "OCR replaced an unreadable font text layer"
+                            )
+                        elif force_ocr and text.strip():
+                            text, method = text + "\n[OCR reading]\n" + recovered, "text+ocr"
+                        else:
+                            text, method = recovered, "ocr"
+                        warnings.extend(meta["warnings"])
+                    elif cid_garbage:
+                        warnings.append(
+                            f"Page {number + 1}: cid_garbage_unrecovered; "
+                            "inspect the source page"
+                        )
+                except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+                    warnings.append(f"Page {number + 1}: OCR failed: {exc}")
+            else:
+                warnings.append(
+                    f"Page {number + 1}: OCR page cap reached; select this page next."
+                )
+                # Do not mark unread scanned pages as consumed. The next
+                # range gets a fresh bounded OCR budget for this exact page.
                 break
-            parts.append(part)
-            size += added
-            if size > limit:
-                truncated_page = number + 1
-                warnings.append(f"Page {number + 1}: page_text_truncated; "
-                                "this page exceeds the character budget; inspect source pixels.")
-            layout = [{"bbox": list(block[:4]), "text": block[4][:500],
-                       "text_truncated": len(block[4]) > 500}
-                      for block in page.get_text("blocks", sort=True)[:30] if block[6] == 0]
-            pages.append({"page": number + 1, "method": method, "text_chars": len(text),
-                          "cid_garbage": cid_garbage,
-                          "text_layer_blocks": layout,
-                          "layout_coordinate_space": "PDF points, origin top-left",
-                          "layout_may_be_incomplete": True})
-            if size >= limit:
-                break
-        joined = "\n\n".join(parts)
-        if not any(page["text_chars"] for page in pages):
-            raise ValueError("pdf_no_text_layer_or_ocr_output")
-        incomplete = any(
-            any(term in warning for term in ("no text layer", "failed", "cap reached"))
-            for warning in warnings
-        )
-        partial = start > 0 or len(pages) < len(doc) or len(joined) > limit or incomplete
-        if start + len(pages) < len(doc):
-            warnings.append("PDF text window is partial; continue at next_page.")
-        return joined[:limit], {
-            "pages": pages,
-            "total_pages": len(doc),
-            "next_page": start + len(pages) + 1 if start + len(pages) < len(doc) else None,
-            "partial": partial,
-            "truncated_page": truncated_page,
-            "warnings": sorted(set(warnings)),
-        }
+        elif not text.strip():
+            warnings.append(f"Page {number + 1} has no text layer; OCR was not performed.")
+        part = f"## Page {number + 1}\n{text}"
+        added = len(part) + (2 if parts else 0)
+        # Do not consume a page and then discard its tail: a page-based
+        # continuation must begin at the first page not retained in full.
+        if parts and size + added > limit:
+            break
+        parts.append(part)
+        size += added
+        if size > limit:
+            truncated_page = number + 1
+            warnings.append(f"Page {number + 1}: page_text_truncated; "
+                            "this page exceeds the character budget; inspect source pixels.")
+        layout = [{"bbox": block["bbox"], "text": block["text"][:500],
+                   "text_truncated": len(block["text"]) > 500}
+                  for block in read["blocks"][:30]]
+        pages.append({"page": number + 1, "method": method, "text_chars": len(text),
+                      "cid_garbage": cid_garbage,
+                      "text_layer_blocks": layout,
+                      "layout_coordinate_space": "PDF points, origin top-left",
+                      "layout_may_be_incomplete": True})
+        if size >= limit:
+            break
+    joined = "\n\n".join(parts)
+    if not any(page["text_chars"] for page in pages):
+        raise ValueError("pdf_no_text_layer_or_ocr_output")
+    incomplete = any(
+        any(term in warning for term in ("no text layer", "failed", "cap reached"))
+        for warning in warnings
+    )
+    partial = start > 0 or len(pages) < total or len(joined) > limit or incomplete
+    if start + len(pages) < total:
+        warnings.append("PDF text window is partial; continue at next_page.")
+    return joined[:limit], {
+        "pages": pages,
+        "total_pages": total,
+        "next_page": start + len(pages) + 1 if start + len(pages) < total else None,
+        "partial": partial,
+        "truncated_page": truncated_page,
+        "warnings": sorted(set(warnings)),
+    }
 
 
 FEED_ITEMS = 60
@@ -397,8 +405,11 @@ def read_blob(data, kind, limit, *, allow_ocr=True, options=None, depth=0):
             options.get("row_start", 1) != 1 or options.get("row_end") is not None
             or options.get("sheet")):
             raise ValueError("row_or_sheet_selection_requires_csv_xlsx_or_xls")
-        text, reason = documents.to_text(data, kind, limit, options=options, metadata=metadata)
-        if data.startswith(documents.ZIP_MAGIC) and allow_ocr:
+        text, reason = documents.to_text(data, kind, limit,
+                                         options=dict(options, allow_ocr=allow_ocr),
+                                         metadata=metadata)
+        # EPUB reads its own images in reading order (documents._from_epub).
+        if data.startswith(documents.ZIP_MAGIC) and allow_ocr and kind != "epub":
             images = []
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 for member in archive.infolist():

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import os
 import sys
@@ -118,49 +117,82 @@ def http_reference(schema):
     return "\n".join(lines)
 
 
+def _schema_type(data):
+    if "enum" in data:
+        return " | ".join(json.dumps(v) for v in data["enum"])
+    if "anyOf" in data:
+        return " or ".join(_schema_type(option) for option in data["anyOf"])
+    if data.get("type") == "array":
+        items = data.get("items", {})
+        if "prefixItems" in data:
+            return "[" + ", ".join(_schema_type(i) for i in data["prefixItems"]) + "]"
+        return "list of " + (_schema_type(items) if items else "values")
+    if "$ref" in data:
+        return data["$ref"].rsplit("/", 1)[-1]
+    return data.get("type", "value")
+
+
+def _schema_bounds(data):
+    parts = [f"{label} {data[key]}" for key, label in
+             (("minimum", ">="), ("maximum", "<="), ("maxLength", "max length"),
+              ("pattern", "pattern")) if key in data]
+    return ", ".join(parts)
+
+
 def mcp_reference():
-    tree = ast.parse((ROOT / "src/dethrottled/mcp_adapter.py").read_text())
-    tools = [
-        n
-        for n in tree.body
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and any(
-            isinstance(d, ast.Call)
-            and isinstance(d.func, ast.Attribute)
-            and isinstance(d.func.value, ast.Name)
-            and d.func.value.id == "mcp"
-            and d.func.attr == "tool"
-            for d in n.decorator_list
-        )
-    ]
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from mcp_tool_cost import registered_tools
+
+    from dethrottled.workflow import LEGACY_TOOLS
+
+    profiles = {name: registered_tools(name)["tools"] for name in ("full", "core", "legacy")}
+    full = profiles["full"]
     lines = [
         "# MCP tool reference",
         "",
-        "Generated from the adapter tool signatures. The connected server's",
+        "Generated from the tools/list the adapter serves. The connected server's",
         "`tools/list` schemas are authoritative for runtime validation. Selected numeric",
         "controls are additionally bounded/clamped by adapter/backend code.",
-        "Unknown tool arguments are rejected. Caller identity and public-target policy",
+        "Unknown tool arguments are rejected, and so is an argument that belongs to",
+        "another action of the same tool. Caller identity and public-target policy",
         "are injected by the adapter; they are not caller-selectable tool arguments.",
         "",
-        f"This adapter registers **{len(tools)} tools**. "
-        "See [agent integration](AGENT-UPGRADES.md)",
+        f"The default profile registers **{len(full)} tools**. See [agent integration]"
+        "(AGENT-UPGRADES.md)",
         "for the autonomous workflow and [public access](PUBLIC-ACCESS.md) for setup.",
         "",
+        "## Profiles",
+        "",
+        "Set `MCP_TOOL_PROFILE` on the adapters image, or `--tools` on `dethrottled mcp`.",
+        "",
+        "| Profile | Tools |",
+        "|---|---|",
     ]
-    for node in tools:
-        lines += [
-            "## " + node.name,
-            "",
-            (ast.get_docstring(node) or "").split("\n\n")[0],
-            "",
-            "| Argument | Type/choices | Required/default |",
-            "|---|---|---|",
-        ]
-        defaults = [None] * (len(node.args.args) - len(node.args.defaults)) + node.args.defaults
-        for arg, default in zip(node.args.args, defaults):
-            typ = ast.unparse(arg.annotation) if arg.annotation else "value"
-            value = "required" if default is None else ast.unparse(default)
-            lines.append(f"| `{arg.arg}` | {cell(typ)} | {cell(value)} |")
+    for name, tools in profiles.items():
+        listed = ", ".join("`" + t["name"] + "`" for t in tools)
+        lines.append(f"| `{name}` | {len(tools)}: {listed} |")
+    lines += [
+        "",
+        "`legacy` keeps the 1.11 tool names for one release and goes in 1.13. Their",
+        "1.12 equivalents:",
+        "",
+        "| 1.11 tool | 1.12 call |",
+        "|---|---|",
+    ]
+    for old, (tool, key, value) in LEGACY_TOOLS.items():
+        lines.append(f"| `{old}` | `{tool}` with `{key}={json.dumps(value)}` |")
+    for tool in full:
+        schema = tool["inputSchema"]
+        # Descriptions use aligned option lists, so they keep their line breaks.
+        lines += ["", "## " + tool["name"], "", "```text", tool["description"].strip(), "```", "",
+                  "| Argument | Type/choices | Required/default | Bounds |",
+                  "|---|---|---|---|"]
+        for field, data in schema.get("properties", {}).items():
+            default = ("required" if field in schema.get("required", [])
+                       else json.dumps(data["default"], ensure_ascii=False)
+                       if "default" in data else "optional")
+            lines.append(f"| `{field}` | {cell(_schema_type(data))} | {cell(default)} "
+                         f"| {cell(_schema_bounds(data))} |")
     lines += ["", "[Documentation home](README.md) · [Agent integration](AGENT-UPGRADES.md)", ""]
     return "\n".join(lines)
 

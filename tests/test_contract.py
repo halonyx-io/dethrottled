@@ -380,3 +380,22 @@ def test_a_page_the_caller_read_dates_its_search_row_for_that_caller_only(client
     theirs = client.post("/v2/search", json={"query": "undated report",
                                              "evidence_namespace": "bob"}).json()
     assert theirs["results"][0]["published_at"] is None
+
+
+@pytest.mark.parametrize("published, declared, basis", [
+    ("2022-06-01", "2022-06-01", "declared"),   # meta, JSON-LD, <time> or a site API
+    ("2010-03-14", "", "inferred"),             # read from the text by the extractor
+    ("", "", "none"),
+])
+def test_a_fetched_date_says_whether_the_page_declared_it(client, monkeypatch, published,
+                                                          declared, basis):
+    """1.12.0: date_source was "page" for both a declared date and the
+    extractor's guess from the text, which once read python.org's "3.14 series"
+    as 2010-03-14."""
+    monkeypatch.setattr(srv.fetcher, "fetch_and_extract", lambda url, **k: {
+        "ok": True, "text": "Body text. " * 40, "tier": "direct", "extractor": "trafilatura",
+        "url": url, "cached": False, "published": published,
+        "page_metadata": {"published": declared} if declared else {}})
+    row = client.post("/fetch", json={"url": "https://example.com/dated-" + basis}).json()[0]
+    assert row["date_basis"] == basis
+    assert row["date_source"] == ("none" if basis == "none" else "page")

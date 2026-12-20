@@ -39,9 +39,9 @@ def test_retained_pdf_continuation_and_pixel_inspection():
         },
     }
     actions = guidance(row)["next_actions"]
-    assert actions[0]["tool"] == "read_document"
+    assert actions[0]["tool"] == "document" and actions[0]["action"] == {"action": "read"}
     assert actions[0]["arguments"]["page_end"] == 109
-    assert actions[1]["tool"] == "view_document_image"
+    assert actions[1]["tool"] == "document" and actions[1]["action"] == {"action": "image"}
     assert actions[1]["arguments"]["page"] == 103
 
 
@@ -55,7 +55,7 @@ def test_no_term_matches_is_not_a_verified_answer():
     row = {"document_id": "doc_a", "quality": "ok", "focus_status": "no_term_matches"}
     result = guidance(row, focused=True)
     assert result["state"] == "needs_inspection" and not result["answer_verified"]
-    assert result["next_actions"][0]["tool"] == "read_document"
+    assert result["next_actions"][0]["action"] == {"action": "read"}
 
 
 def test_failed_or_unknown_source_is_not_complete():

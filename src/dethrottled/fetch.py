@@ -320,6 +320,37 @@ def _is_block_text(candidate: dict, html: str) -> bool:
                 or challenges.classify(html or text))
 
 
+def _server_sent_main(html: str, text: str) -> bool:
+    """The page's own <main> or <article> arrived with its text, and the read has it.
+
+    A short article in heavy markup (MDN's status pages: 814 characters of
+    article in 209 KB of navigation) passes the size ratio of a shell, and was
+    rendered for 2.8 s to get the same article back with the navigation added.
+    A JavaScript shell has an empty or placeholder main container instead:
+    measured 2026-12-20, Airbnb's held 47 characters, Vercel's templates 112 and
+    NSE's market page 328, against 1,099 on MDN's 418 page, whose direct read
+    had 74% of that text and 78% of its words (evaluations/speed-2026-12).
+    """
+    try:
+        from selectolax.lexbor import LexborHTMLParser
+        tree = LexborHTMLParser(html)
+    except Exception:
+        return False
+    for node in tree.css("script,style,template,noscript,svg"):
+        node.decompose()
+    from .extract import _coverage_key
+    read = set(_coverage_key(text).split())
+    sent = len(" ".join(text.split()))
+    for node in tree.css("main,article,[role=main]"):
+        body = " ".join(node.text(separator=" ").split())
+        words = set(_coverage_key(body).split())
+        # Most of the container's text, and most of its distinct words.
+        if (len(body) >= THIN_CHARS and words and sent >= 0.6 * len(body)
+                and len(words & read) >= 0.6 * len(words)):
+            return True
+    return False
+
+
 def _looks_like_shell(name: str, candidate: dict, html) -> bool:
     """`html` is the page source, or its byte count when only that was kept."""
     # Judge the page's own text: an added metadata description must not lift a
@@ -329,9 +360,12 @@ def _looks_like_shell(name: str, candidate: dict, html) -> bool:
     size = html if isinstance(html, int) else len(html or "")
     rendered = name == "render"
     floor = SHELL_RENDER_TEXT if rendered else SHELL_MAX_TEXT
-    return (name in SHELL_TIERS
+    if not (name in SHELL_TIERS
             and (rendered or candidate.get("content_type") == "html")
-            and 0 < chars < floor and size >= SHELL_HTML_RATIO * chars)
+            and 0 < chars < floor and size >= SHELL_HTML_RATIO * chars):
+        return False
+    return rendered or not isinstance(html, str) or not _server_sent_main(
+        html, candidate.get("text") or "")
 
 
 def _supplement_thin(candidate: dict, html: str, descriptions=None) -> None:
@@ -378,6 +412,10 @@ DOC_MAX_BYTES = int(os.environ.get("DETHROTTLED_DOC_MAX_BYTES", str(50 * 1024 * 
 PDF_MAX_BYTES = int(os.environ.get("DETHROTTLED_PDF_MAX_BYTES", str(25 * 1024 * 1024)))
 
 
+# The PDF reader whose output a cached document holds (see the cache check).
+PDF_READER = "pdfium-1"
+
+
 def _pdf_text(data: bytes, limit: int) -> str:
     """Text from a PDF, or "" if it has none.
 
@@ -386,31 +424,24 @@ def _pdf_text(data: bytes, limit: int) -> str:
     -- statistical releases, standards, filings, tender documents. A source that
     only exists as a PDF would simply be unreachable.
 
-    pymupdf was already installed. Pages are read until the limit is reached
-    rather than all of them, because a 300-page annual report costs seconds to
-    parse and the first few pages are what any cap keeps anyway.
+    Pages are read until the limit is reached rather than all of them, because
+    a 300-page annual report costs time to parse and the first few pages are
+    what any cap keeps anyway. Reading order is pdf.py's: content order, with
+    columns kept apart and out-of-place footers and headers put back.
 
     A scanned PDF has no text layer and returns "" here. That is correct: the
     caller then falls through to the next tier and reports it thin, rather than
     this claiming success with an empty body.
     """
     try:
-        import pymupdf
+        from . import pdf
     except ImportError:                               # pragma: no cover
         return ""
-    parts, total = [], 0
-    with pymupdf.open(stream=data, filetype="pdf") as doc:
-        for page in doc:
-            # PDF drawing order is not necessarily reading order. In a page
-            # whose footer was added before its heading, the default returned
-            # footer, body, heading. Position sorting restored the visible
-            # heading, body, footer sequence without another parser or model.
-            chunk = page.get_text(sort=True)
-            parts.append(chunk)
-            total += len(chunk)
-            if total >= limit:
-                break
-    return "\n".join(parts)
+    try:
+        read = pdf.read_pages(data, char_budget=limit)
+    except pdf.PasswordRequired:
+        return ""
+    return "\n".join(page["text"] for page in read["pages"])
 
 
 # Classify the interstitial, then attempt browser recovery within the read policy.
@@ -719,8 +750,15 @@ def _tier_direct_once(url: str, timeout: int, allow_ocr: bool = False, *, get=No
 def _render_browser(payload: dict) -> dict:
     """The worker's report on the browser it rendered with (reused, age)."""
     worker = payload.get("dnb") if isinstance(payload.get("dnb"), dict) else {}
-    return {key: worker[key] for key in ("browser_reused", "browser_age_seconds",
-                                         "context_reused") if key in worker}
+    out = {key: worker[key] for key in ("browser_reused", "browser_age_seconds",
+                                        "context_reused") if key in worker}
+    phases = worker.get("phases")
+    if isinstance(phases, dict):
+        out["phases"] = {k: v for k, v in phases.items()
+                         if k in {"navigate_ms", "wait_for_ms", "settle_ms",
+                                  "settle_outcome", "scroll_ms"}
+                         and isinstance(v, (int, float, str))}
+    return out
 
 
 def _render_failure(payload: dict) -> dict:
@@ -1348,16 +1386,14 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         if render_first or requested_wait:
             compatible = compatible and (acquisition.get("render_delay") or 0) >= (
                 _READ_OPTIONS.get().get("render_delay", 0.5))
-        compatible = compatible and acquisition.get("layout_worker_configured", False) == bool(
-            workers.endpoint("layout"))
+        # A PDF read by an older parser (PyMuPDF until 1.12.0) is read again:
+        # the reading order, tables and block boxes differ.
+        if (hit or {}).get("extraction", {}).get("pages"):
+            compatible = compatible and acquisition.get("pdf_reader") == PDF_READER
         # Old archive XML / flat scan OCR must not hide newly enabled readers.
         if urlparse(url).path.lower().endswith((".msg", ".xlsb")):
             compatible = compatible and acquisition.get("format_worker_configured", False) == bool(
                 workers.endpoint("formats"))
-        scanned = any("ocr" in page.get("method", "")
-                      for page in (hit or {}).get("extraction", {}).get("pages", []))
-        if scanned and workers.endpoint("layout"):
-            compatible = compatible and acquisition.get("scan_layout_revision") == 1
         if hit is not None and compatible:
             if hit.get("reason", "").startswith("thin, best available"):
                 hit["quality"] = "thin"
@@ -1605,7 +1641,8 @@ def _fetch_and_extract(url: str, *, max_chars: int = 3500, timeout: int = DEFAUL
         diagnostics = (payload.pop("_diagnostics", None) or {}
                        if isinstance(payload, dict) else {})
         if (name.startswith("api:") and not payload
-                and re.search(r"_(?:question|answer|repo)_not_found$", str(reason or ""))):
+                and re.search(r"_(?:question|answer|repo|issue|package|post|item)_not_found$",
+                              str(reason or ""))):
             site_not_found = True
         if (name == "direct" and reason in {"http_404", "http_410"}
                 and diagnostics.get("error_page_shell") is False):
@@ -1913,9 +1950,8 @@ def _acquisition_settings(rendered: bool) -> dict:
             "sheet": options.get("sheet", ""),
             "max_cell_chars": options.get("max_cell_chars"),
             "document_mode": options.get("document_mode", "auto"),
-            "scan_layout_revision": 1,
-            "format_worker_configured": bool(workers.endpoint("formats")),
-            "layout_worker_configured": bool(workers.endpoint("layout"))}
+            "pdf_reader": PDF_READER,
+            "format_worker_configured": bool(workers.endpoint("formats"))}
 
 
 def _challenge_document(html: str) -> bool:

@@ -17,7 +17,7 @@ both devices. [GPU setup](READ-PLANNER.md) and dated GPU evidence remain separat
 
 Package installation starts no services and downloads no model weights. Explicit
 startup downloads/builds images and acquires corpus weights during the API image
-build. First use of speech/layout downloads their models into separate volumes.
+build. First use of speech downloads its model into a separate volume.
 Network access and free disk space are required for these steps. The CLI checks
 Docker, Compose, platform and the requested port, reports host CPU/RAM, and never
 installs system packages, elevates privileges or changes firewall settings.
@@ -68,8 +68,7 @@ and grants `NET_ADMIN` for its egress firewall at start.
 |---|---|---|
 | Default | API, DNB, SearXNG, format worker | DNB capped at 4 GiB and four CPUs; format worker capped at 2 GiB |
 | `media` | CPU speech recognition | Faster-Whisper `small`, int8; 3 GiB container cap; persistent model cache |
-| `layout` | PDF layout, OCR/table inference | Docling/CPU PyTorch; 8 GiB container cap, four CPUs; persistent model cache |
-| `full` | Both optional inference workers | Combined workload and model/cache costs; not required for default readers |
+| `full` | The same as `media` since 1.12.0 (the docling layout worker was removed) | As `media` |
 
 Container caps are safety ceilings, not memory reservations or proven minima.
 More concurrent pages, large workbooks, longer audio and corpus indexing can cost
@@ -78,7 +77,7 @@ apply. Read [configuration](CONFIGURATION.md) before increasing them.
 
 Selecting a different profile adds/updates its services; it does not remove
 previously started optional services. To return to a precise smaller selection,
-run `stack down`, then `stack up --profile default` (or `media`/`layout`). Data
+run `stack down`, then `stack up --profile default` (or `media`). Data
 and model volumes remain available across that cycle.
 
 [Benchmark results](BENCHMARKS.md) · [Python installation](PYTHON.md) · [Operations](OPERATIONS.md)
@@ -108,9 +107,9 @@ additional costs for the recorded snapshot, not new universal machine minimums.
 
 ## Comparing deployment memory
 
-Record the exact service set when comparing memory. A full eight-container
-installation (including optional layout/media and a separately deployed PDF
-worker) is not the five-service default stack. Report the memory metric, model
+Record the exact service set when comparing memory. A full installation
+(including the optional media worker and a separately deployed HTML-to-PDF
+worker) is not the default stack. Report the memory metric, model
 initialization, warmed browser/cache state and background load. Idle observations
 after one workload are not universal RAM requirements or proof of a memory leak;
 container limits are not reservations. Comparisons with other engines require

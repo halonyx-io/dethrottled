@@ -14,7 +14,6 @@ _CACHED = {}
 _ENDPOINTS = {}
 _DISCOVERY_LOCK = threading.Lock()
 _WORKERS = {
-    "layout": ("DETHROTTLED_LAYOUT_WORKER_URL", "docling-worker", 19891),
     "speech": ("DETHROTTLED_MEDIA_WORKER_URL", "media-worker", 19889),
     "formats": ("DETHROTTLED_FORMAT_WORKER_URL", "format-worker", 19892),
 }
@@ -60,12 +59,10 @@ def _object_response(response):
 # pid, internal paths), so this is a list, not a copy; tests/test_release_audit.py
 # fails when a worker reports a field that is neither here nor PRIVATE_METRICS,
 # so a new counter cannot be dropped silently again (1.11.2 dropped the layout
-# worker's warm-window counters this way).
+# worker's warm-window counters this way, before that worker left in 1.12.0).
 WORKER_METRICS = frozenset({
     "active", "active_seconds", "completed", "failed", "timed_out", "cancelled",
     "rejected", "deadline_seconds", "max_input_bytes",
-    # The layout worker's warm window (1.11.2).
-    "warm_starts", "cold_starts", "spares_expired", "warm_seconds", "spare",
 })
 PRIVATE_METRICS = frozenset({"child_pid"})
 # The browser worker's /health "graphics" block, likewise.
@@ -78,7 +75,6 @@ def status():
     urls = {
         "browser": (os.getenv("DETHROTTLED_BROWSER_SEARCH_URL"), "/health"),
         "renderer": (os.getenv("DETHROTTLED_RENDER_URL"), "/health"),
-        "layout": (endpoint("layout"), "/ready"),
         "speech": (endpoint("speech"), "/ready"),
         "formats": (endpoint("formats"), "/ready"),
     }
@@ -102,7 +98,7 @@ def status():
             if response.status_code == 503:
                 detail = (_object_response(response) or {}).get("detail")
                 if isinstance(detail, str) and detail.startswith((
-                        "speech_model_not_cached;", "layout_models_not_cached;")):
+                        "speech_model_not_cached;",)):
                     result.update(reason="model_not_cached", initialization="first_use_download")
             if name == "browser" and response.status_code == 200:
                 health = _object_response(response)

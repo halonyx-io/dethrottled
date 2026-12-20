@@ -1,0 +1,21 @@
+{
+ "arms": {
+  "base": {
+   "status": "ok",
+   "service": "dethrottled",
+   "version": "1.12.0"
+  },
+  "cand": {
+   "status": "ok",
+   "service": "dethrottled",
+   "version": "1.12.0"
+  }
+ },
+ "seed": 20261220,
+ "rounds": 3,
+ "started": 1797711561.1452997,
+ "set_version": 1,
+ "set_file": "render-pages.json",
+ "categories": "all",
+ "finished": 1797712104.31874
+}

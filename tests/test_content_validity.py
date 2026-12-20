@@ -90,7 +90,7 @@ def test_failed_recovery_retains_original_evidence_and_warns_agents(tiers):
     workflow = guidance(row)
     assert workflow["state"] == "needs_inspection"
     assert workflow["answer_verified"] is False
-    assert any(a["tool"] == "read_document" and a["arguments"]["offset"] == 0
+    assert any(a.get("action") == {"action": "read"} and a["arguments"]["offset"] == 0
                for a in workflow["next_actions"])
 
 

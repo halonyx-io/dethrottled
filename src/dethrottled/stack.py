@@ -20,7 +20,9 @@ from pathlib import Path
 from . import __version__
 
 LABEL = 'io.dethrottled.managed'
-PROFILES = {'default': [], 'media': ['media'], 'layout': ['layout'], 'full': ['full']}
+# 'full' is kept so existing COMPOSE_PROFILES=full keeps working: since the
+# docling layout worker left in 1.12.0 it means the same as 'media'.
+PROFILES = {'default': [], 'media': ['media'], 'full': ['full']}
 BASE = ['dethrottled', 'dnb', 'searxng', 'format-worker']
 
 
@@ -174,8 +176,7 @@ def inspect_status(project, port, profile):
                          'starting': 'initializing'}.get(health, 'unavailable')
         services[name] = {'state': readiness, 'container_state': state['Status'],
                           'health': health}
-    expected = BASE + (['media-worker'] if profile in {'media', 'full'} else []) + (
-        ['docling-worker'] if profile in {'layout', 'full'} else [])
+    expected = BASE + (['media-worker'] if profile in {'media', 'full'} else [])
     for name in expected:
         services.setdefault(name, {'state': 'unavailable', 'container_state': 'missing'})
     api = next((c for c in active if c['Config']['Labels'][
@@ -191,7 +192,7 @@ def inspect_status(project, port, profile):
             workers = json.loads(run(['docker', 'exec', api['Id'], 'python', '-c', probe]))
             names = {'browser': 'dnb', 'renderer': 'dnb',
                      'formats': 'format-worker', 'speech': 'media-worker',
-                     'layout': 'docling-worker', 'searxng': 'searxng'}
+                     'searxng': 'searxng'}
             for worker, report in workers.items():
                 name = names[worker]
                 if name not in services:
@@ -288,12 +289,12 @@ def main(argv=None):
             context = prepare_context(root)
             # Managed image names never overwrite the production :local tags.
             build_services = ['dethrottled', 'dnb', 'format-worker',
-                              'media-worker', 'docling-worker', 'tor']
+                              'media-worker', 'tor']
             override = {'services': {n: {'labels': {LABEL: '1',
                          'io.dethrottled.version': __version__},
                          **({'image': f'dethrottled-managed-{n}:{__version__}'}
                             if n in build_services else {})}
-                         for n in [*BASE, 'tor', 'media-worker', 'docling-worker']}}
+                         for n in [*BASE, 'tor', 'media-worker']}}
             if plan:
                 for name, options in plan['services'].items():
                     override['services'][name].update(options)
@@ -312,7 +313,7 @@ def main(argv=None):
                       'https://github.com/halonyx-io/dethrottled/blob/main/docs/REQUIREMENTS.md '
                       'for measured costs.', file=sys.stderr)
             print('Preparing selected worker images (first build downloads dependencies/models). '
-                  'Optional speech/layout models initialize on first use.', file=sys.stderr)
+                  'The optional speech model initializes on first use.', file=sys.stderr)
             started = time.monotonic()
             cmd = command(context, args.project)
             for selected in PROFILES[profile]:
@@ -330,7 +331,7 @@ def main(argv=None):
             while True:
                 report = inspect_status(args.project, port, profile)
                 accepted = all(s['state'] == 'ready' or (
-                    n in {'media-worker', 'docling-worker'} and s['state'] == 'initializing'
+                    n == 'media-worker' and s['state'] == 'initializing'
                     and s.get('probe', {}).get('initialization') == 'first_use_download')
                     for n, s in report['services'].items() if n in report['selected_services'])
                 if accepted or time.monotonic() >= deadline:

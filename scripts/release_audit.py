@@ -116,6 +116,59 @@ def check_versions() -> list[str]:
 
 
 # ── settings ─────────────────────────────────────────────────────────────────
+SKILL = "SKILL-dethrottled.md"
+
+
+def check_skill() -> list[str]:
+    """The skill agents load must have been reviewed for this release, and name the tools
+    this release serves. bump_version.py leaves its `Reviewed for:` line alone on
+    purpose: a person (or agent) has to read the skill against the release and move it."""
+    sys.path.insert(0, str(ROOT / "src"))
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from mcp_tool_cost import registered_tools
+
+    from dethrottled import __version__ as version
+    from dethrottled.workflow import LEGACY_TOOLS
+    text = (ROOT / SKILL).read_text()
+    problems = []
+    reviewed = re.search(r"^Reviewed for: (\S+)$", text, re.M)
+    if not reviewed:
+        problems.append(f"{SKILL} has no 'Reviewed for: X.Y.Z' line")
+    elif reviewed[1] != version:
+        problems.append(f"{SKILL} was reviewed for {reviewed[1]}, not {version}: read it "
+                        "against this release's changes, then move the line")
+    served = {tool["name"] for tool in registered_tools("full")["tools"]}
+    for name in sorted(served):
+        if f"`{name}`" not in text:
+            problems.append(f"{SKILL} never names the MCP tool `{name}`")
+    lines = text.splitlines()
+    paragraph_mentions_legacy = []  # per line: does its paragraph explain the legacy names
+    block: list[int] = []
+    for index, line in enumerate([*lines, ""]):
+        if line.strip():
+            block.append(index)
+            continue
+        legacy = any("legacy" in lines[i].lower() for i in block)
+        paragraph_mentions_legacy += [legacy] * len(block) + ([False] if index < len(lines)
+                                                              else [])
+        block = []
+    for number, line in enumerate(lines, 1):
+        if paragraph_mentions_legacy[number - 1]:
+            continue
+        # capabilities, status, ready and stats are also field and section names: they
+        # count as a tool only where a table cell starts with one, or beside "tool".
+        cells = [c.strip() for c in line.split("|")[1:3]] if line.startswith("|") else []
+        for name in sorted(set(LEGACY_TOOLS) - served):
+            tick = f"`{name}`"
+            as_tool = (("_" in name and tick in line)
+                       or any(cell.startswith(tick) for cell in cells)
+                       or re.search(rf"{re.escape(tick)} tool|tool {re.escape(tick)}", line))
+            if as_tool:
+                problems.append(f"{SKILL}:{number} names `{name}`, which this release only "
+                                "serves under MCP_TOOL_PROFILE=legacy")
+    return problems
+
+
 def code_settings(files: list[str]) -> dict[str, str]:
     found = {}
     for path in files:
@@ -161,10 +214,7 @@ def check_worker_fields() -> list[str]:
     from dethrottled.workers import PRIVATE_METRICS, WORKER_METRICS
     from workers.runtime import Runner
     reported = set()
-    for prewarm in (False, True):
-        runner = Runner(str(ROOT / "workers/runtime.py"), timeout=1, prewarm=prewarm,
-                        warm_seconds=1 if prewarm else 0)
-        reported |= set(runner.metrics())
+    reported |= set(Runner(str(ROOT / "workers/runtime.py"), timeout=1).metrics())
     problems = [f"workers report metric {name!r}, which /v2/status drops "
                 "(add it to WORKER_METRICS, or PRIVATE_METRICS if it must not leave)"
                 for name in sorted(reported - WORKER_METRICS - PRIVATE_METRICS)]
@@ -422,7 +472,7 @@ def record_adapters(mcp: str, rest: str, token: str) -> dict:
     # The candidate adapter allows few calls a minute, so admission refuses one.
     for number in range(3, 15):
         refused, _ = _mcp(mcp, token, {"jsonrpc": "2.0", "id": number, "method": "tools/call",
-                                       "params": {"name": "capabilities", "arguments": {}}},
+                                       "params": {"name": "server_info", "arguments": {}}},
                           session)
         if "error" in refused:
             responses["mcp_error"] = sorted(shape(refused))
@@ -570,9 +620,6 @@ def check_live(api: str) -> list[str]:
     browser = (status.get("workers") or {}).get("browser") or {}
     if browser.get("status") == "ready" and "network_lane" not in browser:
         problems.append("/v2/status: workers.browser has no network_lane")
-    layout = (status.get("workers") or {}).get("layout") or {}
-    if layout.get("status") == "ready" and "spare" not in (layout.get("metrics") or {}):
-        problems.append("/v2/status: workers.layout.metrics has no warm-window fields")
     return problems
 
 
@@ -611,6 +658,7 @@ def main(argv=None) -> int:
             SHAPES.write_text(json.dumps(recorded, indent=1, sort_keys=True) + "\n")
     shapes = json.loads(SHAPES.read_text()) if SHAPES.exists() else {}
     problems += check_versions()
+    problems += check_skill()
     problems += check_settings(files)
     problems += check_worker_fields()
     if shapes:

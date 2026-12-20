@@ -1,0 +1,19 @@
+{
+ "arms": {
+  "base": {
+   "status": "ok",
+   "service": "dethrottled",
+   "version": "1.11.4"
+  },
+  "cand": {
+   "status": "ok",
+   "service": "dethrottled",
+   "version": "1.12.0"
+  }
+ },
+ "seed": 20261220,
+ "rounds": 2,
+ "started": 1797700016.5517087,
+ "set_version": 1,
+ "finished": 1797700459.7483182
+}

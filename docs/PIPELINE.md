@@ -14,7 +14,7 @@ agent / application
        -> discovery: headed DDG/Bing worker, keyless web/news/academic sources
        -> read: direct HTTP -> TLS -> DNB render -> conditional browser recovery
        -> operate: stateful headed browser /drive
-       -> parse: local readers, OCR, default format and optional speech/layout workers
+       -> parse: local readers, OCR, default format and optional speech workers
        -> retain: versioned documents, source bytes where available, read jobs
        -> retrieve: SQLite cache and normalized public corpus with separate model vectors
 ```
@@ -72,19 +72,24 @@ content: a headed navigation that answers 404/410 is a failed read
 (`headed_target_http_404`), not the site's "page not found" text. That holds after
 a challenge clears too: the vendor reloads the page, so the check uses the status
 of the document actually read, not the first navigation's. When a site's own API
-reader (Stack Exchange, or since 1.11 GitHub's repository API) says the question,
-answer or repository does not exist, the read ends there as `not_found`
+reader says the question, answer, repository, issue, package, post or item does
+not exist (Stack Exchange; GitHub since 1.11; since 1.12 GitLab, Bitbucket,
+crates.io, RubyGems, Bluesky, Gists, Open Library and the Internet Archive),
+the read ends there as `not_found`
 (`not_found_by_site_api` on the skipped tiers): the Stack Exchange API returns
 migrated and closed questions, so "not found" means deleted or never existed, and
 GitHub's answers 404 exactly when the public repository page does. A Stack
-Exchange id over 2^31-1 cannot exist and is not asked about. A render that
+Exchange id over 2^31-1 cannot exist and is not asked about. A reader whose endpoint refuses (401, 403, 429) or cannot be reached rests on
+that host for 15 minutes, and the site is read meanwhile as if it had no reader.
+Mastodon posts are read through `/api/v1` on whichever host the URL names, so a
+404 there is not taken as not found: the host may not run Mastodon. A render that
 fails because the host never answered reports why (`target_unreachable:dns`,
 `:refused`), not an unrelated connection the browser's gate refused. Cookies are not promoted into the TLS tier or shared between callers.
 
 Reliable byte signatures precede MIME/URL hints for documents. HTML uses the
 trafilatura/resiliparse/selectolax cascade. Structured readers preserve page/row
 provenance and have a different short-content floor from articles. OCR, captions,
-speech, layout inference and Tika fallback disclose their method and limits.
+speech recognition and Tika fallback disclose their method and limits.
 See [reading and evidence](DEPENDABLE-WORKFLOWS.md).
 
 ## Evidence and continuation
@@ -112,7 +117,7 @@ the separate, local Ettin model when available in the Compose deployment.
 The API image contains pinned model weights under `/opt/dethrottled/models`.
 `/data` holds mutable cache, corpus, documents, source files and jobs. Browser
 checkpoints and operation history use the separate `dnb-state` volume.
-Optional speech/layout weights have their own persistent volumes. Public
+Optional speech weights have their own persistent volume. Public
 adapters share token hashes and admission state outside the raw API.
 
 [Documentation home](README.md) · [Agent guide](AGENT-UPGRADES.md) · [API](API.md) · [Evidence](EVIDENCE.md)

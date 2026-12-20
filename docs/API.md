@@ -91,7 +91,8 @@ product pages (a `Product` declaration or a shop URL such as `/ip/`, `/dp/`,
 copies expire by that rule too. A cached assessment from
 before `assessment_scope` existed is labelled from its `pollution` value. A rendered
 read's attempt records `render_browser` (`browser_reused`, `browser_age_seconds`,
-`context_reused`), on a failed render too, and a failed headed attempt records
+`context_reused`, and `phases`: `navigate_ms`, `wait_for_ms`, `settle_ms` with its
+`settle_outcome`, and `scroll_ms`), on a failed render too, and a failed headed attempt records
 its `browser_recovery` (challenge and loading polls, ready state, navigation). `/v2/search` accepts `diagnostics` as a no-op, so MCP-style
 calls work; other unknown fields are still rejected.
 
@@ -216,8 +217,10 @@ Link-local addresses (169.254.0.0/16, fe80::/10) and cloud metadata services are
 never read, on any tier or redirect hop, even by the loopback API, which may read
 private hosts (`failure_kind: policy_blocked`, `failure_reason:
 metadata_target_refused`; `DETHROTTLED_ALLOW_LINK_LOCAL=1` lifts it).
-A 404/410 seen by the headed browser is a failed read, never content. `wait_for` is a CSS readiness selector; `render_delay` configures the
-renderer delay and is not a guarantee of complete dynamic content. Setting either
+A 404/410 seen by the headed browser is a failed read, never content. `wait_for` is a CSS readiness selector; `render_delay` is the least
+time the renderer waits after the page loads; the wait for network quiet or
+stable text runs within it, not after it (since 1.12.0). It is not a guarantee
+of complete dynamic content. Setting either
 (a `render_delay` other than the 0.5 s default) asks for a rendered read: under
 `render: "auto"` the renderer goes first, as with `"always"`, and the cache answers
 only with a copy rendered with at least that delay and the same `wait_for`. When
@@ -234,7 +237,7 @@ OCR, captions, speech, retained text and source inspection.
 
 ## Interpret a read
 
-<!-- wire-fields fetch: url quality tier cached content produced_by_version retrieved_at cache_age_seconds stale warnings content_assessment acquisition browser_recovery document_sha256 -->
+<!-- wire-fields fetch: url quality tier cached content produced_by_version retrieved_at cache_age_seconds stale warnings content_assessment acquisition browser_recovery document_sha256 date_basis -->
 <!-- wire-fields fetch-failed: url quality failure_reason failure_kind warnings acquisition acquisition_attempts browser_recovery render_browser content_assessment -->
 
 Ordinary text reads use the [autonomous read planner](READ-PLANNER.md) after initial
@@ -255,7 +258,7 @@ not verify an answer. Retain `acquisition_url` and publisher-alternative provena
 | `browser_recovery` | Queue/poll timing, ready state, checkpoint restoration and initial navigation |
 | `content_assessment` | Non-destructive error-banner and gate-page signals, exact full-extraction spans and text hash; not an answer verifier |
 | `source_type`, `page_type` | URL-shape source class and extraction shape (article/list/document/unreadable) |
-| `date_source`, `published_age_days` | `page` when the page declares a readable date (meta, JSON-LD, microdata or the extractor's reading), otherwise `none`; and its age. A future date, date text that names no day (`unparseable`), or an extractor's guess whose year appears nowhere in the page, is reported under `date_hint_rejected` |
+| `date_source`, `date_basis`, `published_age_days` | `page` when the page gives a readable date, otherwise `none`; `date_basis` says how: `declared` (meta tags, JSON-LD, microdata, a `<time>` element or the site's API), `inferred` (the extractor read it from the page's text, which can mistake a cited date for the page's own) or `none`; and its age. A future date, date text that names no day (`unparseable`), or an extractor's guess whose year appears nowhere in the page, is reported under `date_hint_rejected` |
 | `page_metadata.published`, `page_metadata.modified` | Publisher-declared publication and modification dates, as written |
 | `tokens_estimated` | Character-based approximate LLM token cost, not a tokenizer count |
 | `gate_page:*` warning | Login, paywall, access-denied or maintenance wall; content may be partial even when long |
@@ -371,7 +374,7 @@ before, there was no overall limit and an uncapped call was measured at 48 s);
 | Supported source pixels | `POST /documents/image` |
 | Bounded site traversal | `POST /site/crawl` |
 | Programmatic resolve and bulk exports | [DPR](DPR.md), `POST /v1/dpr/jobs`, `POST /v1/dpr/resolve` |
-| Retained metadata and version comparison | `POST /documents/status` or MCP `document_status` |
+| Retained metadata and version comparison | `POST /documents/status` or MCP `document` (`action="status"`) |
 | Durable read batches | `POST /jobs/fetch`, `/jobs/read`, `/jobs/resume`, `/jobs/cancel` |
 | Browser interaction, downloads and app data | `POST /drive` |
 | Stored semantic/lexical/hybrid retrieval | `GET /corpus/search`, `/corpus/stats` |

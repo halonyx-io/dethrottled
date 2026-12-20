@@ -121,6 +121,20 @@ def test_render_reports_whether_the_browser_was_reused():
     assert "render_browser" not in plain
 
 
+def test_render_reports_where_the_browser_time_went():
+    html = ("<html><body><main>" + "<p>Rendered article text for the reader.</p>" * 20
+            + "</main></body></html>")
+    phases = {"navigate_ms": 556, "wait_for_ms": 0, "settle_ms": 501,
+              "settle_outcome": "network_idle", "scroll_ms": 611,
+              "selector": "#private", "nested": {"x": 1}}
+    payload = {"url": "https://example.org/a", "html": html,
+               "dnb": {"browser_reused": True, "phases": phases}}
+    result, _, _ = f._render_payload(payload, "https://example.org/a")
+    assert result["render_browser"]["phases"] == {
+        "navigate_ms": 556, "wait_for_ms": 0, "settle_ms": 501,
+        "settle_outcome": "network_idle", "scroll_ms": 611}
+
+
 class _Reply:
     def __init__(self, body, status=200):
         self.status_code, self._body, self.headers = status, body, {}

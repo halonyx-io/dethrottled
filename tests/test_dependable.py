@@ -4,7 +4,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from dethrottled import formats, layout, providers, research, search, server
+from dethrottled import formats, providers, research, search, server
 
 
 @pytest.mark.parametrize("name", providers.NAMES)
@@ -89,7 +89,7 @@ def test_research_rejects_mistyped_engine_before_search():
 
 @pytest.fixture
 def pdf_bytes():
-    pdf = pytest.importorskip("pymupdf")
+    pdf = pytest.importorskip("tests.pdfkit")
     doc = pdf.open()
     page = doc.new_page()
     page.insert_text((60, 60), "ALPHA allocation is 7341 tonnes.")
@@ -98,34 +98,11 @@ def pdf_bytes():
     return data
 
 
-def test_layout_missing_worker_keeps_native_text(pdf_bytes, monkeypatch):
-    monkeypatch.delenv("DETHROTTLED_LAYOUT_WORKER_URL", raising=False)
-    text, meta = formats.read_blob(pdf_bytes, "pdf", 10000, allow_ocr=False,
-                                   options={"document_mode": "layout"})
-    assert "7341" in text
-    assert "layout_worker_not_configured; native_parser_used" in meta["warnings"]
-
-
-def test_layout_rejects_success_that_drops_most_text(pdf_bytes, monkeypatch):
-    monkeypatch.setenv("DETHROTTLED_LAYOUT_WORKER_URL", "http://layout:19891")
-    class Response:
-        def raise_for_status(self):
-            pass
-        def json(self):
-            return {"text": "x", "status": "success"}
-    monkeypatch.setattr(layout.requests, "post", lambda *a, **kw: Response())
-    text, meta = formats.read_blob(pdf_bytes, "pdf", 10000, allow_ocr=False,
-                                   options={"document_mode": "layout"})
-    assert "7341" in text and "parser" not in meta
-    assert any("native_parser_used" in w for w in meta["warnings"])
-
-
-def test_explicit_native_never_contacts_layout_worker(pdf_bytes, monkeypatch):
-    monkeypatch.setenv("DETHROTTLED_LAYOUT_WORKER_URL", "http://layout:19891")
-    monkeypatch.setattr(layout.requests, "post", lambda *a, **k: pytest.fail("network"))
-    text, _ = formats.read_blob(pdf_bytes, "pdf", 10000, allow_ocr=False,
-                                options={"document_mode": "native"})
-    assert "7341" in text
+def test_auto_and_native_both_keep_the_native_text(pdf_bytes):
+    for mode in ("auto", "native"):
+        text, meta = formats.read_blob(pdf_bytes, "pdf", 10000, allow_ocr=False,
+                                       options={"document_mode": mode})
+        assert "7341" in text and "parser" not in meta
 
 
 def test_research_redirect_is_not_counted_as_unread():

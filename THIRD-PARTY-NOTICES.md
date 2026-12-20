@@ -13,6 +13,13 @@ with each component is the one that applies.
 Ad and tracker blocking uses the [HaGeZi DNS blocklists](https://github.com/hagezi/dns-blocklists),
 published under GPL-3.0. See [ad blocking](docs/ADBLOCK.md#attribution-and-license).
 
+PDF reading uses [PDFium](https://pdfium.googlesource.com/pdfium/) through
+[pypdfium2](https://github.com/pypdfium2-team/pypdfium2). Portions of this
+software are copyright © The FreeType Project (www.freetype.org). All rights
+reserved. The pypdfium2 wheel carries the licence of every library built into
+it (FreeType, HarfBuzz, ICU, libjpeg-turbo, libpng, libtiff, LittleCMS,
+OpenJPEG, zlib and others) in its `BUILD_LICENSES` folder.
+
 ## Google Chrome
 
 Since 1.9.0 the amd64 browser worker image runs Google Chrome, which is
@@ -49,8 +56,6 @@ with it.
 
 | Component | Licence | Where it runs | Used for |
 |---|---|---|---|
-| [PyMuPDF](https://github.com/pymupdf/PyMuPDF) and MuPDF | AGPL-3.0, or a commercial licence from Artifex | API image; the `documents` extra | PDF text, tables, OCR page images |
-| [EbookLib](https://github.com/aerkalov/ebooklib) | AGPL-3.0-or-later | API image; the `documents` extra | EPUB |
 | [SearXNG](https://github.com/searxng/searxng) | AGPL-3.0 | Its own unmodified upstream container | Supplementary search engines |
 | antiword, catdoc (`catppt`) | GPL-2.0 | API image, run as separate programs | Legacy `.doc` and `.ppt` |
 | OpenJDK runtime | GPL-2.0 with the Classpath Exception | Format worker | Runs [Apache Tika](https://tika.apache.org/) (Apache-2.0) |
@@ -63,22 +68,14 @@ with it.
 odfpy is offered under Apache-2.0, GPL or LGPL; dethrottled uses it under
 Apache-2.0.
 
-### What the AGPL means here
+### No AGPL code in the API process
 
-PyMuPDF and EbookLib are imported into the API process, so a build that
-includes them (the default Docker stack, or `pip install dethrottled[documents]`)
-is a combined work covered by the AGPL-3.0 as well as by MIT:
-
-- **Running it for yourself** places no extra obligations on you.
-- **Modifying it and letting other people use it over a network** (for example
-  through the public MCP or REST adapters) requires you to offer those users
-  the complete source of the version you run. Unmodified dethrottled is already
-  public, so linking to this repository and the exact release covers that case.
-- **Distributing it** (a pushed image, a bundled appliance) requires the source
-  and licence terms to go with it.
-- **If you cannot accept the AGPL**, install the package without the `documents`
-  extra and leave PDF and EPUB reading out, or buy a commercial PyMuPDF licence
-  from [Artifex](https://artifex.com/licensing).
+Since 1.12.0 nothing under the AGPL is imported into dethrottled's own
+process. PDF reading moved from PyMuPDF (AGPL-3.0) to PDFium (BSD-3-Clause and
+Apache-2.0), and EPUB reading from EbookLib (AGPL-3.0-or-later) to the Python
+standard library. `pip install dethrottled[documents]` and the API image are
+MIT code on permissive dependencies, apart from the separate programs and the
+MPL packages listed above.
 
 SearXNG runs as its own unmodified container and is reached over HTTP; it is not
 combined with dethrottled's code. Its AGPL source obligation applies if you
@@ -101,10 +98,10 @@ relicensed). Notable ones:
 | dnspython | ISC | The browser worker's DNS filter |
 | aiohttp | Apache-2.0 and MIT | The browser worker's navigation guard |
 | trafilatura, htmldate, courlan, Resiliparse, selectolax | Apache-2.0 or MIT | HTML extraction |
+| pypdfium2 and PDFium | Apache-2.0 or BSD-3-Clause; PDFium BSD-3-Clause, with permissive bundled libraries (see Attribution) | PDF text, reading order, tables and page images (1.12.0) |
 | curl_cffi | MIT | Search and TLS impersonation |
 | Tor (C `tor`, Alpine package) | BSD-3-Clause | The `tor` service: the last search door, Brave's onion service |
 | netcat-openbsd | BSD-3-Clause | The `tor` service's health check |
-| Docling, PyTorch, Transformers, RapidOCR | MIT, BSD-3-Clause, Apache-2.0 | Optional layout analysis |
 | Tesseract and its trained data | Apache-2.0 | OCR |
 | faster-whisper, CTranslate2, ONNX Runtime | MIT | Speech-to-text and local models |
 | Apache Tika | Apache-2.0 | Optional extra document formats |
@@ -117,7 +114,6 @@ relicensed). Notable ones:
 | [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | Multilingual corpus embeddings |
 | [ettin-reranker-68m-v1](https://huggingface.co/cross-encoder/ettin-reranker-68m-v1) | Apache-2.0 | Search reranking |
 | [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) | MIT | Speech-to-text |
-| [Docling models](https://huggingface.co/docling-project/docling-models) | Apache-2.0 and CDLA-Permissive-2.0 | Layout analysis |
 
 ## Checking it yourself
 

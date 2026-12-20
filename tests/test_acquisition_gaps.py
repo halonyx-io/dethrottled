@@ -68,6 +68,31 @@ def test_static_shell_is_not_a_stopping_result():
     assert not fetch._looks_like_shell("tls", {"chars": 1941, "content_type": "pdf"}, shell_html)
 
 
+def test_a_short_article_in_heavy_markup_is_not_a_shell():
+    """MDN's 418 page: the whole article came back on the direct read, and the
+    size ratio sent it to the browser for 2.8 s to get the same text again."""
+    article = " ".join(f"Sentence {n} of the teapot article explains status {n * 7} "
+                       f"and its history in protocol number {n * 13}." for n in range(12))
+    nav = "<nav>" + "<a href='/x'>Reference link</a>" * 3000 + "</nav>"
+    html = f"<html><body>{nav}<main><article><p>{article}</p></article></main></body></html>"
+    read = {"chars": len(article), "content_type": "html", "text": article}
+    assert not fetch._looks_like_shell("direct", read, html)
+    # Only its byte count kept: the size rule still decides.
+    assert fetch._looks_like_shell("direct", read, len(html))
+    # A read that missed most of the article is still a shell.
+    partial = {"chars": 120, "content_type": "html", "text": article[:120]}
+    assert fetch._looks_like_shell("direct", partial, html)
+
+
+def test_a_placeholder_main_is_still_a_shell():
+    """Airbnb's server-sent <main> held 47 characters, NSE's 328."""
+    html = ("<html><body>" + "<script>window.x=1</script>" * 3000
+            + "<main><p>Loading market data, please wait.</p></main>"
+            + "<footer>" + "About us. " * 70 + "</footer></body></html>")
+    read = {"chars": 700, "content_type": "html", "text": "About us. " * 70}
+    assert fetch._looks_like_shell("direct", read, html)
+
+
 def test_meta_descriptions_are_collected_and_deduplicated():
     html = ('<html><head><meta property="og:description" content="Executive strategy &amp; '
             'product advisor of @mastodon. Likes all things analog.">'

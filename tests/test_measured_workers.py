@@ -182,18 +182,18 @@ def test_multilingual_model_never_reuses_minilm_vectors(tmp_path):
 
 def test_readiness_exposes_unreachable_and_unconfigured(monkeypatch):
     workers._CACHED.clear()
-    for name in ["BROWSER_SEARCH", "RENDER", "LAYOUT_WORKER", "MEDIA_WORKER",
-                 "FORMAT_WORKER"]:
+    for name in ["BROWSER_SEARCH", "RENDER", "MEDIA_WORKER", "FORMAT_WORKER"]:
         monkeypatch.delenv("DETHROTTLED_" + name + "_URL", raising=False)
-    monkeypatch.setenv("DETHROTTLED_LAYOUT_WORKER_URL", "http://missing")
+    monkeypatch.setenv("DETHROTTLED_MEDIA_WORKER_URL", "http://missing")
 
     def failed(*a, **kw):
         raise workers.requests.ConnectionError("not available")
 
     monkeypatch.setattr(workers.requests, "get", failed)
     result = workers.status()
-    assert result["layout"]["status"] == "unreachable"
-    assert result["speech"]["status"] == "not_configured"
+    assert result["speech"]["status"] == "unreachable"
+    assert result["formats"]["status"] == "not_configured"
+    assert "layout" not in result  # the docling worker left in 1.12.0
     workers._CACHED.clear()
 
 
@@ -226,35 +226,6 @@ def test_fallback_requires_matching_signature():
     assert kind(bytes.fromhex("d0cf11e0"), "https://x/file.msg") == "msg"
 
 
-def test_scanned_layout_respects_ocr_disabled(monkeypatch):
-    pymupdf = pytest.importorskip("pymupdf")
-
-    from dethrottled import layout
-
-    pdf = pymupdf.open()
-    pdf.new_page()
-    data = pdf.tobytes()
-    calls = []
-
-    class Response:
-        def raise_for_status(self):
-            pass
-
-        def json(self):
-            return {"status": "success", "text": "source 291", "tables": []}
-
-    def post(*a, **kw):
-        calls.append(kw["params"])
-        return Response()
-
-    monkeypatch.setenv("DETHROTTLED_LAYOUT_WORKER_URL", "http://layout")
-    monkeypatch.setattr(layout.requests, "post", post)
-    meta = {"pages": [{"page": 1, "method": "ocr"}], "warnings": []}
-    text, result = layout.read_pdf(data, "source 291", meta, 1000, {"allow_ocr": False})
-    assert text == "source 291" and result["ocr_layout"]
-    assert calls[0]["ocr"] is False
-
-
 def test_dual_keeps_english_results_if_second_model_fails():
     class Index:
         def search(self, *a, **kw):
@@ -272,13 +243,16 @@ def test_dual_keeps_english_results_if_second_model_fails():
 
 
 @pytest.mark.parametrize(
-    "suffix,scanned,refresh", [("xlsb", False, True), ("pdf", True, True), ("html", False, False)]
+    "suffix,reader,refresh",
+    [("xlsb", None, True), ("pdf", None, True), ("pdf", "pdfium-1", False),
+     ("html", None, False)],
 )
 def test_upgraded_readers_refresh_only_affected_cached_content(
-    monkeypatch, suffix, scanned, refresh
+    monkeypatch, suffix, reader, refresh
 ):
+    """A PDF cached by an older reader (PyMuPDF until 1.12.0) is read again;
+    one read by the current reader, and an HTML page, are served from cache."""
     monkeypatch.setenv("DETHROTTLED_FORMAT_WORKER_URL", "http://formats")
-    monkeypatch.setenv("DETHROTTLED_LAYOUT_WORKER_URL", "http://layout")
     monkeypatch.setattr(fetch, "valid_url", lambda u: True)
     monkeypatch.setattr(
         fetch,
@@ -288,12 +262,16 @@ def test_upgraded_readers_refresh_only_affected_cached_content(
 
     class Cache:
         def get(self, *a, **kw):
+            acquisition = {"pdf_reader": reader} if reader else {}
+            if suffix == "pdf" and reader:
+                acquisition["format_worker_configured"] = True
             return {
                 "ok": True,
                 "text": "old extraction",
                 "chars": 14,
-                "acquisition": {"layout_worker_configured": True},
-                "extraction": {"pages": [{"method": "ocr"}] if scanned else []},
+                "acquisition": acquisition,
+                "extraction": {"pages": [{"page": 1, "method": "text"}]}
+                if suffix == "pdf" else {},
             }
 
         def put(self, *a, **kw):
@@ -336,159 +314,3 @@ def test_backfill_native_child_is_supervised(mode):
     )
     if mode == "complete":
         assert job.state["passages"] == 291
-
-
-@pytest.mark.parametrize("lose_number", [False, True])
-def test_layout_length_guard_does_not_count_appended_native_table_twice(monkeypatch, lose_number):
-    pymupdf = pytest.importorskip("pymupdf")
-    from dethrottled import layout
-    data = (Path(__file__).resolve().parents[1] /
-            "evaluations/dependable/fixtures/table.pdf").read_bytes()
-    with pymupdf.open(stream=data, filetype="pdf") as pdf:
-        native = pdf[0].get_text()
-    candidate = ("## Page 1\nAllocation table. Verified source units: tonnes.\n"
-                 "| Region | 2024 | 2025 |\n| ALPHA | 17 | 7341 |\n| BETA | 291 | 420 |")
-    if lose_number:
-        candidate = candidate.replace("7341", "")
-    class Response:
-        def raise_for_status(self):
-            pass
-        def json(self):
-            return {"status": "success", "text": candidate, "tables": [{}], "tables_total": 1}
-    monkeypatch.setenv("DETHROTTLED_LAYOUT_WORKER_URL", "http://layout")
-    monkeypatch.setattr(layout.requests, "post", lambda *a, **k: Response())
-    text, meta = layout.read_pdf(data, native, {"pages": [{"page": 1, "method": "text"}],
-        "warnings": []}, 12000, {"document_mode": "layout"})
-    if lose_number:
-        assert "7341" in text and "layout_unavailable_or_incomplete; native_parser_used" in (
-            meta["warnings"])
-    else:
-        assert meta["parser"] == "docling" and text == candidate
-
-
-SERVE_CHILD = """
-import json, os, sys, time
-assert sys.argv[1:] == ["--serve"], sys.argv
-time.sleep(LOAD_SECONDS)
-print("library noise before READY goes nowhere it matters", file=sys.stderr)
-sys.stdout.write("READY\\n"); sys.stdout.flush()
-job = json.loads(sys.stdin.readline())
-print(json.dumps({"pid": os.getpid(), "body": open(job["source"]).read(),
-                  "options": job["options"]}))
-"""
-
-
-def _serve_child(tmp_path, load_seconds=0.0, body=None):
-    child = tmp_path / "serve_child.py"
-    child.write_text(body or SERVE_CHILD.replace("LOAD_SECONDS", repr(load_seconds)))
-    return child
-
-
-def _alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    # A killed child the runner has reaped is gone; a zombie would still answer.
-    try:
-        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
-    except FileNotFoundError:
-        return False
-
-
-@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
-def test_prewarmed_child_serves_the_next_job_and_is_never_reused(runtime, tmp_path):
-    runner = runtime.Runner(str(_serve_child(tmp_path)), timeout=10, prewarm=True, warm_seconds=30)
-
-    async def run():
-        first = await runner.execute(Request(body=b"one"), {"page_start": 1})
-        assert runner.metrics()["spare"] == "standby"
-        spare_pid = runner.spare.pid
-        second = await runner.execute(Request(body=b"two"), {"page_start": 2})
-        assert second["pid"] == spare_pid  # the job ran in the pre-started child
-        third_spare = runner.spare.pid
-        await runner.close()
-        return first, second, third_spare
-
-    first, second, third_spare = asyncio.run(run())
-    assert (first["body"], second["body"]) == ("one", "two")
-    assert second["options"] == {"page_start": 2}
-    assert len({first["pid"], second["pid"], third_spare}) == 3  # one child per job
-    assert runner.counts["cold_starts"] == 1 and runner.counts["warm_starts"] == 1
-    assert runner.spare is None and not _alive(third_spare)
-    assert not runner.busy and runner.pid is None
-
-
-@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
-def test_unused_spare_expires_back_to_the_parent_footprint(runtime, tmp_path):
-    runner = runtime.Runner(str(_serve_child(tmp_path)), timeout=10, prewarm=True,
-                            warm_seconds=0.2)
-
-    async def run():
-        await runner.execute(Request())
-        pid = runner.spare.pid
-        await asyncio.sleep(0.6)
-        return pid
-
-    pid = asyncio.run(run())
-    assert runner.spare is None and runner.metrics()["spare"] == "none"
-    assert runner.counts["spares_expired"] == 1 and not _alive(pid)
-
-
-@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
-def test_child_that_dies_while_loading_fails_the_job_not_the_worker(runtime, tmp_path):
-    child = _serve_child(tmp_path, body="import sys\nsys.exit(3)\n")
-    runner = runtime.Runner(str(child), timeout=10, prewarm=True, warm_seconds=30)
-
-    async def run():
-        with pytest.raises(HTTPException) as exc:
-            await runner.execute(Request())
-        assert exc.value.status_code == 422 and not runner.busy
-        _serve_child(tmp_path)  # repaired; the dead spare must not be used
-        await asyncio.sleep(0.2)
-        result = await runner.execute(Request(body=b"ok"))
-        await runner.close()
-        return result
-
-    assert asyncio.run(run())["body"] == "ok"
-    assert runner.counts["failed"] == 1 and runner.counts["completed"] == 1
-
-
-@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
-def test_deadline_covers_a_child_still_loading(runtime, tmp_path):
-    runner = runtime.Runner(str(_serve_child(tmp_path, load_seconds=10)), timeout=0.3,
-                            prewarm=True, warm_seconds=30)
-
-    async def run():
-        with pytest.raises(HTTPException) as exc:
-            await runner.execute(Request())
-        spare = runner.spare.pid
-        await runner.close()
-        return exc.value.status_code, spare
-
-    status, spare = asyncio.run(run())
-    assert status == 504 and runner.counts["timed_out"] == 1
-    assert not runner.busy and runner.pid is None and not _alive(spare)
-
-
-@pytest.mark.skipif(not hasattr(os, "killpg"), reason="Linux worker process-group lifecycle")
-def test_warm_seconds_zero_keeps_no_spare(runtime, tmp_path, monkeypatch):
-    monkeypatch.setenv("WORKER_WARM_SECONDS", "0")
-    runner = runtime.Runner(str(_serve_child(tmp_path)), timeout=10, prewarm=True)
-
-    async def run():
-        result = await runner.execute(Request(body=b"cold"))
-        return result
-
-    assert asyncio.run(run())["body"] == "cold"
-    assert runner.spare is None and runner.counts["cold_starts"] == 1
-    assert runner.metrics()["warm_seconds"] == 0
-
-
-def test_warm_window_defaults_to_three_minutes(runtime, monkeypatch):
-    """1.11.4: 180 s (was 600). PDFs read together arrive seconds apart; a lone
-    PDF no longer holds a ~620 MB spare for ten minutes."""
-    monkeypatch.delenv("WORKER_WARM_SECONDS", raising=False)
-    assert runtime._warm_seconds() == 180.0
-    monkeypatch.setenv("WORKER_WARM_SECONDS", "not-a-number")
-    assert runtime._warm_seconds() == 180.0

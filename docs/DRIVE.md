@@ -116,9 +116,24 @@ native image blocks. A vision-capable model must receive the image, not a
 placeholder string. Use screenshots when a chart, layout or challenge needs them.
 
 Events include failed requests, HTTP errors, page errors, console signals and
-dismissed dialogs. Optional unpredictable `canaries` distinguish visible reflection
-from execution signals in dialogs/console/page-error/title channels. They are
-optional inspection controls, not required for ordinary reading.
+dismissed dialogs. Optional unpredictable `canaries` are strings to watch for.
+Each match in `canary_matches` lists every place it showed up in `channels`,
+split into:
+
+- `reflection_channels`: the page echoed it. `visible_text`, `url`,
+  `request_failures`, `http_errors`, and `title` when the title is the one the
+  server sent (`title_origin: server`).
+- `execution_channels`: script ran with it. `dialogs`, `console`,
+  `page_errors`, and `title` when script changed the title after the server sent
+  it (`title_origin: script`).
+
+`execution_signal` is true when `execution_channels` is not empty. A title whose
+server copy could not be read (`title_origin: unknown`, for example after a
+redirect) counts as reflection. It is a signal, not proof: a site's own scripts
+can log input or put it in the title. A dialog carrying the canary is the
+strongest sign. Canaries are optional inspection controls, not needed for
+ordinary reading. (Before 1.12 any canary in the title counted as execution, so
+a search page that puts the query in its `<title>` looked like it ran a probe.)
 
 ## Downloads, checkpoints and retries
 

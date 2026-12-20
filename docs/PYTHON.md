@@ -29,12 +29,11 @@ Managed workers support native AMD64/ARM64 Docker hosts; Docker Desktop must use
 Linux containers. See [tested costs and requirements](REQUIREMENTS.md). The command checks these
 prerequisites and never installs system packages, elevates privileges or changes
 firewall configuration itself. First startup builds/downloads API and worker images,
-including corpus weights. Optional speech/layout models initialize on first use.
+including corpus weights. The optional speech model initializes on first use.
 
 The default stack includes the API, DNB browser, SearXNG and format reader.
 DNB serves browser discovery, rendering and drive.
-Use `--profile media`, `--profile layout` or `--profile full` with `stack up` for
-optional inference workers. Status distinguishes ready, initializing and unavailable
+Use `--profile media` with `stack up` for the optional speech worker. Status distinguishes ready, initializing and unavailable
 services. A first-use model download is reported separately from a failed worker.
 
 `--project NAME` and `--port PORT` allow isolated installations. The default project

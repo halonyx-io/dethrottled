@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import argparse
 import io
+import zipfile
 from pathlib import Path
 
-import pymupdf as fitz
 from docx import Document
-from ebooklib import epub
 from odf import text as odf_text
 from odf.opendocument import OpenDocumentText
 from openpyxl import Workbook
 from PIL import Image, ImageDraw, ImageFont
 from pptx import Presentation
 from pptx.util import Inches
+
+from dethrottled import pdf as pdfium_pdf
 
 MARKER = "Dethrottled benchmark: cedar observatory measured 5120 megawatts in 2026."
 
@@ -42,27 +43,20 @@ def make(out: Path) -> None:
         "<!doctype html><title>404 masquerading as PDF</title><p>Document not found.</p>",
         encoding="utf-8")
 
-    pdf = fitz.open()
-    for i in range(3):
-        page = pdf.new_page()
-        page.insert_text((50, 70), f"Cedar energy report page {i + 1}", fontsize=17)
-        for line in range(24):
-            page.insert_text((50, 100 + line * 20), f"{line + 1}. {MARKER}", fontsize=10)
-    pdf.save(out / "report.pdf")
-    pdf.close()
+    (out / "report.pdf").write_bytes(pdfium_pdf.write([
+        {"text": [(50, 70, 17, f"Cedar energy report page {i + 1}")]
+         + [(50, 100 + line * 20, 10, f"{line + 1}. {MARKER}") for line in range(24)]}
+        for i in range(3)]))
 
     image = Image.new("RGB", (1800, 700), "white")
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 38)
     for i in range(5):
         draw.text((40, 40 + i * 110), MARKER, fill="black", font=font)
-    scan = fitz.open()
-    page = scan.new_page(width=900, height=350)
     stream = io.BytesIO()
     image.save(stream, format="PNG")
-    page.insert_image(page.rect, stream=stream.getvalue())
-    scan.save(out / "scan.pdf")
-    scan.close()
+    (out / "scan.pdf").write_bytes(pdfium_pdf.write([
+        {"size": (900, 350), "image": stream.getvalue()}]))
 
     doc = Document()
     doc.add_heading("Cedar energy report", 0)
@@ -89,18 +83,27 @@ def make(out: Path) -> None:
         odt.text.addElement(odf_text.P(text=f"Section {i}. {MARKER} {prose[:250]}"))
     odt.save(str(out / "report.odt"))
 
-    book = epub.EpubBook()
-    book.set_identifier("dethrottled-benchmark-cedar")
-    book.set_title("Cedar energy report")
-    book.set_language("en")
-    chapter = epub.EpubHtml(title="Report", file_name="report.xhtml", lang="en")
-    chapter.content = f"<h1>Cedar energy report</h1>{paras}"
-    book.add_item(chapter)
-    book.toc = (epub.Link("report.xhtml", "Report", "report"),)
-    book.spine = ["nav", chapter]
-    book.add_item(epub.EpubNcx())
-    book.add_item(epub.EpubNav())
-    epub.write_epub(str(out / "report.epub"), book)
+    # A minimal EPUB 3: stored mimetype first, container, package, one chapter.
+    with zipfile.ZipFile(out / "report.epub", "w", zipfile.ZIP_DEFLATED) as book:
+        book.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
+        book.writestr("META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" '
+            'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            '<rootfile full-path="OEBPS/content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>')
+        book.writestr("OEBPS/content.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" '
+            'version="3.0" unique-identifier="id"><metadata '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            '<dc:identifier id="id">dethrottled-benchmark-cedar</dc:identifier>'
+            '<dc:title>Cedar energy report</dc:title><dc:language>en</dc:language>'
+            '</metadata><manifest><item id="report" href="report.xhtml" '
+            'media-type="application/xhtml+xml"/></manifest>'
+            '<spine><itemref idref="report"/></spine></package>')
+        book.writestr("OEBPS/report.xhtml",
+            '<?xml version="1.0" encoding="utf-8"?><html '
+            'xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><title>Report</title>'
+            f'</head><body><h1>Cedar energy report</h1>{paras}</body></html>')
 
     (out / "report.rtf").write_text(
         "{\\rtf1\\ansi\\deff0 " + "\\par ".join([MARKER] * 30) + "}",

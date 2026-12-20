@@ -10,7 +10,7 @@ the [HTTP](HTTP-REFERENCE.md) and [MCP](MCP-REFERENCE.md) references.
 | Source | Reader and important limits |
 |---|---|
 | HTML | Direct/TLS/render/headed acquisition with local extraction; partial snapshots, challenges and thin content remain explicit |
-| PDF | Text layer, native table detection, bounded page selection and Tesseract OCR; optional Docling layout/table inference |
+| PDF | Text in reading order (two-column pages column by column), ruled-table detection, bounded page selection and Tesseract OCR |
 | CSV, TSV, XLS, XLSX/XLSM | Row windows, sheet selection and cell limits; cached values preferred, uncached formulas remain formulas |
 | DOCX, PPTX, ODT, ODS, ODP, EPUB, RTF | Local document readers; preserve warnings and bounded embedded-image OCR provenance |
 | Legacy DOC/PPT | Local antiword/catppt converters included in the API image; source installs need those tools |
@@ -32,11 +32,11 @@ Check capabilities and per-source warnings on the actual installation.
 
 Fetch retains up to 1,000,000 extracted characters independently of the response
 budget by default. A `document_id` identifies scoped retained text with its
-`document_sha256`. `read_document` can select `focus`, or sequential `offset`
+`document_sha256`. `document` (`action="read"`) can select `focus`, or sequential `offset`
 and `max_chars`; continue with `next_offset`. Positions are Unicode character
 offsets in the retained version, not byte offsets in live HTML.
 
-`inspect_document` returns blocks, exact text selectors and supported table/page
+`document` with `action="structure"` returns blocks, exact text selectors and supported table/page
 structure. A returned table-row ordinal is not necessarily a physical spreadsheet
 row. Retained text defaults to seven-day retention and a 200 MB storage budget;
 earlier eviction is possible. Re-fetch deliberately when current information is
@@ -44,10 +44,10 @@ needed. A document hash does not assert that a website is unchanged.
 
 ## Check retained evidence before rereading
 
-Call MCP `document_status` or `POST /documents/status` with an exact `url` or
+Call MCP `document` with `action="status"`, or `POST /documents/status`, with an exact `url` or
 `document_id`. It returns caller-scoped metadata for the most recently retained
 version of that URL or the selected document. Check its acquisition timestamp,
-quality, expiry and partial flag before reusing it with `read_document`.
+quality, expiry and partial flag before reusing it with `document` (`action="read"`).
 
 Pass an older document ID as `compare_to` to compare two retained versions of
 the same URL. A different version can reflect changed source bytes, extraction
@@ -56,7 +56,7 @@ only reads local metadata. For a live comparison, fetch with
 `cache_mode: "refresh"` and comparable read settings, then compare the returned
 version or text hash.
 
-## PDF pages, OCR and layout
+## PDF pages, OCR and tables
 
 Use `page_start`/`page_end` for at most 100 selected pages. Inspect total pages,
 methods, `next_page`, partial coverage and warnings. `ocr_mode=auto|always|never`
@@ -64,14 +64,18 @@ controls OCR; `always` keeps native text as well. `ocr_language` selects install
 Tesseract data. The API image includes English, Malay, simplified/traditional
 Chinese and orientation data. OCR confidence is a word score, not fact accuracy.
 
-`document_mode=native` skips optional layout analysis; `layout` requests Docling;
-`auto` applies bounded heuristics, including multicolumn and scanned-table cases.
-Native parsing/table detection does not require that worker. Failed or incomplete
-layout inference preserves native evidence with warnings. Lost-text/numeric
-checks catch gross failures, not every incorrect cell. Neural/scanned table
-inference is not a general chart-understanding model.
+PDFs are read with PDFium. Text comes in reading order: a page set in columns
+is read column by column, and running headers and footers stay where they sit.
+`document_mode=auto` (the default) also detects ruled tables, the kind drawn
+with horizontal rules (booktabs papers, forms, statements), and appends them as
+`native_pdf_tables` with cells; `native` returns the text alone. Tables drawn
+without any ruling lines are not detected as tables, though their text is in
+the page text, and a table inside a scanned page is OCR text, not cells. Table
+structure is inferred from positions and carries a warning to check critical
+cells. (Until 1.12.0 an optional docling worker could infer layout with a
+model; it was removed, see the changelog.)
 
-Use `view_document_image` for supported retained source pixels. Where source
+Use `document` with `action="image"` for supported retained source pixels. Where source
 bytes were not retained, a re-acquisition must match the source hash before
 reparsing or image inspection. Changed bytes are not silently substituted. Some
 sources cannot provide pixels or an additional page later; follow the returned
@@ -100,7 +104,7 @@ ASR can mishear or hallucinate; timestamps are estimates.
 
 ## Durable jobs and site coverage
 
-`start_fetch_job`/`POST /jobs/fetch` takes normal fetch controls and an optional
+`fetch_job` (`action="start"`) / `POST /jobs/fetch` takes normal fetch controls and an optional
 `operation_id`. Read with `job_id` and cursor, then reuse `next_cursor` and
 respect `poll_after_ms`. Results arrive in completion order; `source_index`
 maps to the input URL list. Defaults allow two active jobs per identity and four

@@ -68,8 +68,8 @@ def main():
     print("PYTHON DEPENDENCIES")
     for module in ("requests", "feedparser", "trafilatura",
                    "resiliparse", "selectolax", "fastapi", "uvicorn",
-                   "pymupdf", "openpyxl", "docx", "pptx", "xlrd",
-                   "odf", "ebooklib", "striprtf", "youtube_transcript_api",
+                   "pypdfium2", "openpyxl", "docx", "pptx", "xlrd",
+                   "odf", "striprtf", "youtube_transcript_api",
                    "numpy", "onnxruntime", "tokenizers",
                    "curl_cffi"):
         check(module, lambda m=module: __import__(m) and "")
@@ -173,12 +173,12 @@ def main():
     check("all readers present", readers)
 
     def pdf_engine():
-        import pymupdf
-        doc = pymupdf.open()
-        doc.new_page()
-        doc.tobytes()
-        doc.close()
-        return "pymupdf works"
+        from dethrottled import pdf
+        blob = pdf.write([{"text": [(72, 72, 12, "PDFium self-check 5120")]}])
+        text = pdf.read_pages(blob)["pages"][0]["text"]
+        if "5120" not in text:
+            raise RuntimeError("PDFium read back %r" % text)
+        return "pypdfium2 writes and reads"
 
     check("pdf engine", pdf_engine)
 

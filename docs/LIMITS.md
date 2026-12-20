@@ -31,7 +31,7 @@ backend timeout; individual page and browser-operation budgets remain bounded.
 Start with a focused question and assess the returned evidence. If discovery is
 narrow, refine the question, select a fitting specialist profile or follow an
 observed site frontier. Additional facets share the same research candidate budget;
-they do not create another ten-choice menu each. If a known document is truncated, use `read_document` with
+they do not create another ten-choice menu each. If a known document is truncated, use `document` (`action="read"`) with
 `document_id`, `offset`, page or row controls. Use larger `max_chars` when the
 agent needs to examine more context together; an extraction may still be partial
 because of parser, file, page, model or publisher limits.

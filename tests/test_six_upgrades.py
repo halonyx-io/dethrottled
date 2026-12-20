@@ -102,7 +102,7 @@ def test_audio_requires_explicit_worker_configuration(monkeypatch):
 
 
 def test_pdf_layout_reports_actual_source_points_not_text_offsets():
-    pdf = pytest.importorskip("pymupdf")
+    pdf = pytest.importorskip("tests.pdfkit")
     doc = pdf.open()
     page = doc.new_page()
     page.insert_text((72, 72), "Verified allocation is 17 tonnes.")
@@ -111,7 +111,9 @@ def test_pdf_layout_reports_actual_source_points_not_text_offsets():
     text, metadata = formats.read_blob(blob, "pdf", 10000, allow_ocr=False)
     layout = metadata["pages"][0]
     assert layout["layout_coordinate_space"] == "PDF points, origin top-left"
-    assert layout["text_layer_blocks"][0]["bbox"][0] == 72
+    # PDF points of the glyphs themselves: the first glyph's ink starts a
+    # fraction of a point right of the text origin at x=72.
+    assert abs(layout["text_layer_blocks"][0]["bbox"][0] - 72) < 1
     assert "17 tonnes" in layout["text_layer_blocks"][0]["text"]
     record = {"text": text, "metadata": {"extraction": metadata}, "url": "source.pdf",
               "document_id": "doc_test", "document_sha256": "version"}

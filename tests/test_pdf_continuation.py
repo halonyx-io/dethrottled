@@ -7,7 +7,7 @@ from dethrottled.readplan import run
 
 
 def pdf_bytes(labels):
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     with pymupdf.open() as doc:
         for label in labels:
             doc.new_page().insert_text((50, 70), label)
@@ -142,14 +142,15 @@ def test_late_clipped_page_inspection_targets_the_actual_page():
     }
     actions = guidance(row)["next_actions"]
     assert (
-        next(a for a in actions if a["tool"] == "view_document_image")["arguments"]["page"] == 105
+        next(a for a in actions
+             if a.get("action") == {"action": "image"})["arguments"]["page"] == 105
     )
 
 
 def test_ocr_budget_continuation_starts_at_first_unread_scan(monkeypatch):
     import io
 
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     image = pytest.importorskip("PIL.Image")
     from dethrottled import ocr
 

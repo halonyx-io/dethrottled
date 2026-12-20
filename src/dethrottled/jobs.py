@@ -12,6 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, wait
 from pathlib import Path
 
 from .concurrency import ContextExecutor as ThreadPoolExecutor
+from .workflow import follow_up
 
 
 class JobError(ValueError):
@@ -279,7 +280,7 @@ class Jobs:
             "cancellation": "cooperative; already running reads may finish",
             "resume_available": bool(row[3]) and row[0] in {"interrupted", "failed", "cancelled"},
             "workflow": {"next_actions": [
-                {"tool": "resume_fetch_job", "endpoint": "/jobs/resume",
+                {**follow_up("resume_fetch_job"), "endpoint": "/jobs/resume",
                  "arguments": {"job_id": identifier},
                  "reason": "Resume unfinished sources; completed rows stay available."}
             ] if row[3] and row[0] in {"interrupted", "failed", "cancelled"} else []},

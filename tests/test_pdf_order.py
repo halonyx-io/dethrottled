@@ -6,7 +6,7 @@ from dethrottled import fetch
 
 
 def test_pdf_text_follows_visible_page_order():
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     document = pymupdf.open()
     page = document.new_page()
     page.insert_text((50, 700), "Footer: page one")

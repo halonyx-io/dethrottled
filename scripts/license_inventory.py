@@ -41,8 +41,6 @@ PERMISSIVE = re.compile(
 KNOWN = {
     "python-dateutil": "Apache-2.0 OR BSD-3-Clause (declared as 'Dual License')",
     "tiktoken": "MIT (licence file only)",
-    "pymupdf4llm": "empty 2.0 shim; the code ships inside PyMuPDF",
-    "pymupdf-layout": "empty 2.0 shim; the code ships inside PyMuPDF",
 }
 INTERPRETERS = ("python3", "/usr/local/searxng/.venv/bin/python")
 

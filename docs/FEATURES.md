@@ -13,20 +13,20 @@ services; a supported format does not guarantee a correct or complete extraction
 | Combined discovery/read | `search_and_fetch`, `/search-and-fetch` | Ranked candidates with per-source extraction status |
 | Evidence bundle | `research`, `/research` | Diverse source references, term windows, facet gaps; no generated answer |
 | Site traversal | `crawl_site`, `/site/crawl` | One-origin/path bounds, sitemap/HTML discovery, frontier and incomplete coverage |
-| Retained text and citations | `read_document`, `inspect_document` | Scoped version hashes, Unicode positions, source structure and continuation |
-| Source pixels | `view_document_image` | Retained/reacquired verified source bytes where supported; not available for every page |
-| Durable read jobs | `start_fetch_job`, `read_fetch_job`, `resume_fetch_job`, `cancel_fetch_job` | Completion-order results, cursors, explicit interruption/resume |
+| Retained text and citations | `document` (`read`, `structure`, `status`) | Scoped version hashes, Unicode positions, source structure and continuation |
+| Source pixels | `document` (`image`) | Retained/reacquired verified source bytes where supported; not available for every page |
+| Durable read jobs | `fetch_job` (`start`, `read`, `resume`, `cancel`) | Completion-order results, cursors, explicit interruption/resume |
 | Browser interaction | `drive`, `/drive` | Sessions, selectors, iframes, tabs, screenshots, downloads and application responses |
 | Browser restart state | `drive` checkpoint/history | Cookies, storage and action outcomes; not live DOM or every tab |
 | Shared public corpus | `corpus_search`, `/corpus/search` | Bounded lexical/semantic/hybrid retrieval, durable indexing, coverage and standard/broad support; [Corpus v2](CORPUS.md) |
 | Speech | Fetch direct audio/video | Optional media worker; captions do not require the speech worker |
-| Advanced PDF layout | `document_mode="layout"` | Optional Docling worker; native parsing/table detection/OCR also have local paths |
+| PDF reading order and tables | `document_mode="auto"` (default) | PDFium in the API process: columns, ruled tables with cells, OCR for scans |
 | MSG and XLSB | Normal fetch/read | Tika format worker included in the default stack for these two measured formats |
 | HTML-to-PDF output | Separate worker `POST :8788/pdf` | Optional overlay; offline printing of supplied HTML |
 
 The base API image includes HTML and document parsers, Tesseract language data
 and MiniLM/E5 corpus weights. The base Compose stack adds DNB, SearXNG and the format reader. DNB handles
-browser discovery, rendering and interaction. Media/layout model downloads may be needed on first use;
+browser discovery, rendering and interaction. The speech model may download on first use;
 format parsing uses its own worker. See the [format matrix](DEPENDABLE-WORKFLOWS.md)
 and [setup](CONFIGURATION.md).
 

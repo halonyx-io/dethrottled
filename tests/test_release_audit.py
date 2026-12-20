@@ -62,7 +62,7 @@ def _status(monkeypatch, health, metrics=None):
     monkeypatch.setenv("DETHROTTLED_BROWSER_SEARCH_URL", "http://dnb:19888")
     monkeypatch.delenv("DETHROTTLED_RENDER_URL", raising=False)
     monkeypatch.setattr(workers, "endpoint",
-                        lambda name: "http://layout" if name == "layout" else "")
+                        lambda name: "http://formats" if name == "formats" else "")
 
     class Response:
         def __init__(self, body):
@@ -94,12 +94,9 @@ def test_status_names_the_browser_service_and_its_network_lane(monkeypatch, lane
     assert "pixel" not in browser["graphics"]
 
 
-def test_status_carries_the_layout_workers_warm_window(monkeypatch):
+def test_status_carries_worker_metrics_but_not_the_child_pid(monkeypatch):
     result = _status(monkeypatch, {"ok": True}, metrics={
-        "completed": 2, "warm_starts": 1, "cold_starts": 1, "spares_expired": 0,
-        "warm_seconds": 600.0, "spare": "standby", "child_pid": 4242})
-    metrics = result["layout"]["metrics"]
-    assert metrics["spare"] == "standby"
-    assert (metrics["warm_starts"], metrics["cold_starts"]) == (1, 1)
-    assert metrics["warm_seconds"] == 600.0
+        "completed": 2, "active": 0, "deadline_seconds": 60, "child_pid": 4242})
+    metrics = result["formats"]["metrics"]
+    assert (metrics["completed"], metrics["deadline_seconds"]) == (2, 60)
     assert "child_pid" not in metrics

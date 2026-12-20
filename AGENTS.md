@@ -11,7 +11,7 @@ for sets the task; this file sets the house rules.
 |---|---|
 | `src/dethrottled/server.py` | The FastAPI app: every route, request shaping and response assembly |
 | `src/dethrottled/fetch.py` | The acquisition ladder (direct, TLS, render, headed), the TLS race, tier resting and cache lifetimes |
-| `src/dethrottled/sites.py` | The one place for per-site choices: measured starting steps and official keyless API readers (Stack Exchange, PubMed, GitHub, npm, Crossref, OpenAlex) |
+| `src/dethrottled/sites.py` | The one place for per-site choices: measured starting steps and official keyless API readers (Stack Exchange, GitHub, GitLab, Bluesky, Mastodon, the Internet Archive and others), each falling back to the full ladder |
 | `src/dethrottled/waymarks.py` | Learned per-site skips and known walls (public hosts only, keyed hashes) |
 | `src/dethrottled/extract.py` | HTML extraction: extractor choice, completeness checks, page metadata and dates |
 | `src/dethrottled/readplan.py` | Automatic browser recovery for incomplete reads |

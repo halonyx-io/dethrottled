@@ -135,7 +135,6 @@ def lifecycle(path):
             "workers/",
             "format-worker/",
             "media-worker/",
-            "docling-worker/",
             "scripts/",
         )
     ):
@@ -163,7 +162,6 @@ def selected(path):
                     "workers/",
                     "format-worker/",
                     "media-worker/",
-                    "docling-worker/",
                     "scripts/",
                 )
             )

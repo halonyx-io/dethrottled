@@ -69,7 +69,6 @@ COPY experiments/dnb/*.py experiments/dnb/start.sh ./experiments/dnb/
 COPY workers/ ./workers/
 COPY format-worker/ ./format-worker/
 COPY media-worker/ ./media-worker/
-COPY docling-worker/ ./docling-worker/
 COPY docs/ ./docs/
 COPY evaluations/ ./evaluations/
 COPY adapters/ ./adapters/

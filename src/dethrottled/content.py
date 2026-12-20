@@ -263,11 +263,20 @@ def page_details(html: str, url: str) -> dict:
         anchors = sum(len(n.text(strip=True)) for n in tree.css("a"))
         for node in tree.css("script,style,nav,header,footer,aside,form,noscript,svg"):
             node.decompose()
-        main = tree.css_first("main,article,[role=main]") or tree.body
+        explicit = tree.css_first("main,article,[role=main]")
+        main = explicit or tree.body
         text = main.text(separator=" ", strip=True) if main else ""
         image_table = any(re.search(r"schedule|timetable|chart|infographic", a["url"] +
                                    a["label"], re.I) for a in assets if a["kind"] == "image")
         density = anchors / max(len(all_text), 1)
+        if explicit is not None and text:
+            # Judge the page's own main content, not its sidebar: MDN's status
+            # pages wrap an 814-character article in thousands of navigation
+            # links, and were rendered as "navigation only" (2.8 s, same
+            # article back). An index page keeps its links inside <main> and
+            # is still navigation (evaluations/speed-2026-12).
+            density = (sum(len(n.text(strip=True)) for n in explicit.css("a"))
+                       / max(len(text), 1))
         status = "complete"
         warnings = []
         if image_table and (len(text) < 1500 or density > 0.4):

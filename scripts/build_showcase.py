@@ -106,8 +106,8 @@ s += box(
     119,
     "OPTIONAL INFERENCE",
     [
-        "Speech transcription · PDF layout + tables",
-        "Local models; separate profiles and model volumes",
+        "Speech transcription (media profile)",
+        "Local model; its own profile and model volume",
     ],
 )
 save("architecture.svg", 665, "Dethrottled architecture and local service boundaries", s)
@@ -127,7 +127,7 @@ s += box(
     215,
     "DEFAULT · FOUR SERVICES",
     [
-        "API + document libraries + OCR + corpus models",
+        "API + PDF text and tables + OCR + corpus models",
         "DNB browser (search, rendering, drive) + SearXNG",
         "Format reader for MSG / XLSB",
         "No GPU, worker URL or API key required",
@@ -138,13 +138,12 @@ s += box(
     620, 135, 535, 100, "MEDIA PROFILE", ["Adds CPU speech recognition; first-use model download"]
 )
 s += box(
-    620, 255, 535, 100, "LAYOUT PROFILE", ["Adds PDF layout / tables; first-use model download"]
+    620, 255, 535, 100, "FULL PROFILE", ["The same as media since 1.12.0"]
 )
-s += box(45, 390, 545, 110, "FULL PROFILE", ["Default + media + layout; costs measured separately"])
 s += box(
-    620,
+    45,
     390,
-    535,
+    545,
     110,
     "STANDALONE PYTHON",
     ["HTTP/library server; external worker capabilities vary"],

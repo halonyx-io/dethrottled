@@ -105,7 +105,7 @@ Recovered text is retained with its own document hash. `requested_url`, `acquisi
 `representation_relationship`, parent references and `read_plan` describe its origin.
 When recovery selects another view, `evidence_variants` links the retained original
 extraction. The selected view can omit material found in that original; follow its
-`read_document` action when needed. Focus and clipping operate after retention. Failed recovery preserves the best available
+`document` read action when needed. Focus and clipping operate after retention. Failed recovery preserves the best available
 evidence and warnings. Acquisition provenance is not a claim of complete equivalence or
 verified answers. [Agent integration](AGENT-UPGRADES.md) explains continuation and actions.
 

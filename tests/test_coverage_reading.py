@@ -172,7 +172,7 @@ def test_tls_routes_binary_documents_instead_of_decoding_them_as_html(monkeypatc
 
 
 def test_pdf_page_selection_exposes_page_numbers_and_continuation():
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     doc = pymupdf.open()
     for label in ["FIRST PAGE EVIDENCE", "SECOND PAGE EVIDENCE", "THIRD PAGE EVIDENCE"]:
         page = doc.new_page()
@@ -186,7 +186,7 @@ def test_pdf_page_selection_exposes_page_numbers_and_continuation():
 
 
 def test_mixed_pdf_ocr_does_not_lose_scan_after_a_text_page(monkeypatch):
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     image = pytest.importorskip("PIL.Image")
     doc = pymupdf.open()
     first = doc.new_page()
@@ -479,7 +479,7 @@ def test_compact_evidence_offsets_reconstruct_the_original_source_text():
 
 
 def test_forced_pdf_ocr_preserves_native_text_and_recovers_visual_content(monkeypatch):
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     document = pymupdf.open()
     document.new_page().insert_text((50, 70), "Native text must remain available.")
     monkeypatch.setattr(
@@ -587,7 +587,7 @@ def test_downloaded_artifact_can_be_reparsed_for_later_rows_without_reexport(mon
 def test_retained_pdf_pixels_keep_source_hash_and_scope(monkeypatch, tmp_path):
     import base64
 
-    pymupdf = pytest.importorskip("pymupdf")
+    pymupdf = pytest.importorskip("tests.pdfkit")
     document = pymupdf.open()
     document.new_page().insert_text((50, 70), "VERIFY SOURCE 47")
     blob = document.tobytes()

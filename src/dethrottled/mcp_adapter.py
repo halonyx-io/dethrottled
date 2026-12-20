@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextvars
 import hashlib
+import inspect
 import ipaddress
 import json
 import logging
@@ -37,6 +38,7 @@ try:
     )
     from dethrottled_version import __version__ as ADAPTER_VERSION
     from dethrottled_workflow import INSTRUCTIONS as AGENT_WORKFLOW
+    from dethrottled_workflow import LEGACY_TOOLS, mcp_next_actions
 except ModuleNotFoundError:
     from dethrottled import __version__ as ADAPTER_VERSION
     from dethrottled.access import (
@@ -49,6 +51,7 @@ except ModuleNotFoundError:
         require_scope,
     )
     from dethrottled.workflow import INSTRUCTIONS as AGENT_WORKFLOW
+    from dethrottled.workflow import LEGACY_TOOLS, mcp_next_actions
 
 # Keep the default backend local; Compose supplies its private service address.
 MCP_BACKEND_URL = os.getenv("MCP_BACKEND_URL", "http://127.0.0.1:8787").rstrip("/")
@@ -71,6 +74,12 @@ ALLOWED_HOSTS = [
 
 
 SDK_VERSION = package_version("mcp")
+
+# Tool surface. 1.12 merged the 1.11 tools: full (default, 10 tools), core (6, for
+# token-sensitive clients) and legacy (the 21 1.11 names, kept for one release).
+MCP_TOOL_PROFILE = os.getenv("MCP_TOOL_PROFILE", "full").strip().lower()
+if MCP_TOOL_PROFILE not in {"full", "core", "legacy"}:
+    raise SystemExit(f"MCP_TOOL_PROFILE must be full, core or legacy, not {MCP_TOOL_PROFILE!r}")
 
 
 _BACKEND_IDENTITY = {}
@@ -293,7 +302,7 @@ def _backend_result(response):
             detail = {"detail": "backend request failed"}
         raise ValueError(json.dumps({"http_status": response.status_code,
             "detail": detail, "retry_after": response.headers.get("Retry-After")})[:2000])
-    return response.json()
+    return mcp_next_actions(response.json(), MCP_TOOL_PROFILE)
 
 
 async def _backend_get(path: str, params: dict[str, Any] | None = None) -> Any:
@@ -364,21 +373,41 @@ class StrictFastMCP(FastMCP):
         return _compact_tool_result(await super().call_tool(name, arguments))
 
     def add_tool(self, fn, *args, **kwargs):
+        # The same description on every Python: 3.13 strips docstring indentation at
+        # compile time, 3.12 (the images) sends it, four spaces a line, to every client.
+        kwargs.setdefault("description", inspect.cleandoc(fn.__doc__ or ""))
         super().add_tool(fn, *args, **kwargs)
         name = kwargs.get("name") or (args[0] if args else None) or fn.__name__
         tool = self._tool_manager.get_tool(name)
         model = tool.fn_metadata.arg_model
         model.model_config["extra"] = "forbid"
         model.model_rebuild(force=True)
-        tool.parameters = model.model_json_schema(by_alias=True)
+        tool.parameters = _compact_schema(model.model_json_schema(by_alias=True))
+
+
+def _compact_schema(node: Any) -> Any:
+    """The advertised schema without pydantic's noise, which every session pays for:
+    `title` repeats the property name, and an optional argument's `anyOf [T, null]`
+    with `default: null` says no more than leaving it out. Calls are still validated
+    against the full pydantic model (extra=forbid), so nothing is loosened."""
+    if isinstance(node, list):
+        return [_compact_schema(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    named = {"properties", "$defs"}  # their keys are argument names, not keywords
+    node = {key: ({name: _compact_schema(sub) for name, sub in value.items()}
+                  if key in named and isinstance(value, dict) else _compact_schema(value))
+            for key, value in node.items() if key != "title"}
+    options = node.get("anyOf")
+    if (isinstance(options, list) and len(options) == 2 and {"type": "null"} in options
+            and node.get("default", None) is None):
+        kept = next(option for option in options if option != {"type": "null"})
+        node = {**{k: v for k, v in node.items() if k not in {"anyOf", "default"}}, **kept}
+    return node
 
 
 mcp = StrictFastMCP(
     "dethrottled MCP",
-    # engine_*, not web_*: OpenClaw ships built-in web_search and web_fetch, and
-    # a same-named MCP tool is a needless collision in an agent's tool list.
-    # Named for the role rather than the backend, so repointing this bridge does
-    # not make every tool name wrong again.
     instructions=AGENT_WORKFLOW,
     streamable_http_path="/mcp",
     stateless_http=True,
@@ -394,7 +423,6 @@ mcp._mcp_server.version = ADAPTER_VERSION
 
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def search(
     query: str,
     limit: Annotated[int, Field(ge=1, le=MAX_RESULTS)] = 5,
@@ -414,17 +442,11 @@ async def search(
     cache_mode: Literal["use", "refresh", "bypass"] = "use",
     max_age: float | None = None,
 ) -> Any:
-    """Find pages. Returns ranked results with url, title and snippet.
+    """Find pages: ranked results with url, title, snippet and the engines that found each.
 
-    Use web for general discovery, news for reporting, academic for papers.
-    Leave engines unset: search falls back across engines by itself, and each
-    result's engines field lists every engine that found it. Prefer search then
-    selected fetches when source authority matters; search_and_fetch combines discovery and reading.
-    Set diagnostics=true to distinguish partial results, genuine zero results and
-    unavailable discovery. Inspect outcome/degraded and attempts; legacy status=ok
-    only means nonempty results, not healthy providers.
-    domains/exclude_domains restrict hosts and subdomains; exclusions win.
-    prefer_domains only biases order. Empty filtered menus do not prove web absence.
+    profile web (general), news, academic, thorough. Leave engines unset: search falls
+    back across engines by itself. diagnostics=true adds outcome/degraded and attempts.
+    domains/exclude_domains restrict hosts; prefer_domains only reorders.
     """
     return await _backend_post("/v2/search" if diagnostics else "/search", {
         "query": query,
@@ -465,7 +487,6 @@ async def changelog_resource() -> str:
         return response.text
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def fetch(
     urls: list[str] | None = None,
     max_chars: Annotated[int, Field(ge=1, le=MAX_CHARS)] = 12000,
@@ -481,7 +502,7 @@ async def fetch(
     response_format: Literal["detailed", "concise"] = "concise",
     recovery: Literal["auto", "manual"] = "auto",
     ocr_language: str = "",
-    document_mode: Literal["auto", "native", "layout"] = "auto",
+    document_mode: Literal["auto", "native"] = "auto",
     ocr_mode: Literal["auto", "always", "never"] = "auto",
     page_start: Annotated[int, Field(ge=1)] = 1,
     page_end: Annotated[int | None, Field(ge=1)] = None,
@@ -492,40 +513,39 @@ async def fetch(
     selectors: dict[str, dict[str, Any]] | None = None,
     url: str = "",
     if_changed_from: Annotated[str | None, Field(pattern=r"^[0-9a-f]{64}$")] = None,
+    links: bool = False,
 ) -> Any:
-    """Read pages you already have URLs for: urls=[...] (one or more); url="..."
-    is accepted for a single page.
+    """Read pages you have URLs for: urls=[...], or url="..." for one.
 
-    Concise is the default: no duplicate PDF text-layer blocks; detailed retains them.
-    Known URLs can skip search. focus selects passages relevant to a question
-    while retaining a versioned document_id for follow-up reads. page_start/end
-    select PDF pages; ocr_language selects installed Tesseract language data.
-    Bounded recovery is automatic; recovery=manual leaves acquisition to you.
-    Follow workflow.next_actions for exact continuation/render/page/row calls.
-    Detected challenges use the headed browser automatically; headed_fallback also
-    requests it for other failures. Use format=html or format=links, not REST aliases.
-    quality=ok is extraction success, not proof the answer exists. If truncated,
-    use read_document with next_offset; for uncertain OCR inspect source pixels
-    when retained, or drive/capture the source. Preserve partial-read warnings.
-    selectors maps field names to CSS specifications: selector, optional attribute,
-    all, required, max_matches and max_chars. It reads acquired HTML, not the prose
-    excerpt. Inspect structured_status separately from quality; no schema inference.
-
-    format  text  article prose (default)
-            links prose with anchors kept as markdown, for link discovery
-            html  the source, if you intend to parse it yourself
-    render  auto   use a browser only if the cheaper tiers fail (default)
-            always for a page you know needs JavaScript
-            never  stay on the fast tiers when latency matters more than reach,
-                   e.g. checking a list of links for dead ones
-    if_changed_from  a document_sha256 from an earlier plain read (no focus or
-            selectors: those can hash differently): the page is read live, and an
-            unchanged one comes back as unchanged=true, no content
+    focus returns only the passages relevant to a question, with a document_id for
+    follow-ups (document action=read). Recovery is automatic, including a browser
+    for JavaScript pages and challenges; recovery=manual leaves it to you. Follow
+    workflow.next_actions for continuation, page and row calls. quality=ok means
+    text was extracted, not that the answer is there; keep partial-read warnings.
+    format   text (default) | links (anchors kept as markdown) | html (the source)
+    render   auto (browser only if needed) | always | never (fast tiers only)
+    page_start/end, row_start/end, sheet  PDF pages and table rows
+    selectors  {field: {selector, attribute, all, required, max_matches, max_chars}}
+             reads the HTML; check structured_status separately from quality
+    if_changed_from  a document_sha256 from an earlier plain read: an unchanged
+             page comes back unchanged=true with no text
+    links=true  the page's resolved outbound links as well (only urls, max_chars,
+             render and fresh apply)
     """
     if not urls and url:
         urls = [url]
     if not urls:
         raise ValueError("fetch needs urls=[...] (or url=... for one page)")
+    if links:
+        # The links read takes only these; refuse the rest rather than drop them.
+        local = locals()
+        stray = sorted(name for name, default in _FETCH_DEFAULTS.items()
+                       if name not in {"urls", "url", "max_chars", "render", "fresh", "links"}
+                       and local[name] != default)
+        if stray:
+            raise ValueError("fetch links=true does not take: " + ", ".join(stray))
+        return await extract_with_links(urls, max_chars=max_chars, render=render,
+                                        fresh=fresh)
     return await _backend_post("/fetch", {
         "urls": _bounded_urls(urls),
         "max_chars": _bounded_int(max_chars, 1, MAX_CHARS),
@@ -545,7 +565,10 @@ async def fetch(
     })
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
+_FETCH_DEFAULTS = {name: parameter.default for name, parameter in
+                   inspect.signature(fetch).parameters.items()}
+
+
 async def extract_with_links(
     urls: list[str],
     max_chars: Annotated[int, Field(ge=1, le=MAX_CHARS)] = 12000,
@@ -561,7 +584,6 @@ async def extract_with_links(
     })
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def search_and_fetch(
     query: str,
     limit: Annotated[int, Field(ge=1, le=MAX_RESULTS)] = 3,
@@ -569,7 +591,7 @@ async def search_and_fetch(
     rank: bool = False,
     render: Literal["auto", "always", "never"] = "auto",
     fresh: bool = False,
-    document_mode: Literal["auto", "native", "layout"] = "auto",
+    document_mode: Literal["auto", "native"] = "auto",
     ocr_mode: Literal["auto", "always", "never"] = "auto",
     ocr_language: str = "",
     profile: Literal["fast", "web", "balanced", "thorough", "news", "academic"] = "web",
@@ -582,11 +604,8 @@ async def search_and_fetch(
     max_age: float | None = None,
     response_format: Literal["detailed", "concise"] = "detailed",
 ) -> Any:
-    """Find pages and read them in one call.
-
-    The usual shape of a research step, and cheaper than search-then-fetch
-    because the engine reads only the results its ranking kept.
-    """
+    """Find pages and read the top results in one call (search options plus fetch's
+    render, document and OCR options)."""
     return await _backend_post("/search-and-fetch", {
         "query": query,
         "limit": _bounded_int(limit, 1, MAX_RESULTS),
@@ -602,7 +621,6 @@ async def search_and_fetch(
     })
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def research(
     question: str,
     queries: list[str] | None = None,
@@ -618,15 +636,11 @@ async def research(
     exclude_domains: list[str] | None = None,
     max_ms: Annotated[int, Field(ge=0, le=600000)] | None = None,
 ) -> dict[str, Any]:
-    """Gather cited sources and relevant excerpts across multiple searches.
+    """Gather cited sources and excerpts for a question across several searches: an
+    evidence bundle for you to assess, not a written report.
 
-    Returns an evidence bundle for the caller to assess and synthesize. No
-    model writes a report. Optional queries are additional research facets.
-    coverage distinguishes readable evidence, unread candidates and failures.
-    max_ms bounds the whole call: when it runs out, what was read is returned
-    and the rest is listed under unread. Unset, the server's default budget
-    applies (20 s unless the operator changed it); 0 means no overall limit.
-    It never verifies answers.
+    queries adds facets (up to ten). max_ms bounds the call (server default 20 s;
+    0 = no limit); what was read comes back and the rest is listed as unread.
     """
     if len(queries or []) > 10:
         raise ValueError("at most ten research facets are supported")
@@ -664,8 +678,6 @@ class BrowserStep(BaseModel):
                                  description="Text/HTML output limit; preserves existing defaults")
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True,
-                                      idempotentHint=False, openWorldHint=True))
 async def drive(
     steps: list[BrowserStep] | None = None,
     session: str = "",
@@ -680,31 +692,19 @@ async def drive(
     operation_id: str = "",
     ocr_language: str = "",
 ) -> dict[str, Any]:
-    """Operate a stateful browser using bounded steps and structured evidence.
+    """Operate a real browser in steps, with structured evidence of what happened.
 
-    read_state inspects loading/details/scroll state; scroll moves up/down;
-    expand_details opens up to two visible standard HTML details sections;
-    settle waits for network quiet, then scrolls until the page stops growing.
-    Ordinary fetch uses these automatically for observed gaps; use drive for
-    deliberate application-specific operations.
-
-    Use one session per target. If navigation omits a name, reuse the returned
-    session.id for later snapshot/click/fill/read calls. Set allowed_hosts on
-    the first navigation, or omit it to derive hosts from validated URLs.
-    Host entries omit ports. screenshot is never, failure, canary, or always. A
-    fill emits input and change. Close the session when done. Only public
-    HTTP(S) navigation is accepted. Use snapshot to find an export control;
-    action=download with its selector captures the file and returns document_id.
-    Then read_document can select PDF pages/table rows, and view_document_image
-    checks source pixels. Use screenshot=always when visual evidence is needed.
-    action=network lists same-host fetch/XHR responses; name=body reads a selected
-    response. Set selector to its stable response_id (index is a weaker alternative),
-    optionally filter its URL with value. It captures
-    only responses observed since this session began, and never returns headers.
-    A captured body returns document_id for read_document/inspect_document.
-    action=checkpoint saves cookies/localStorage/IndexedDB/sessionStorage for restart recovery.
-    Set frame to an iframe CSS selector. tabs/switch_tab handle popups; history lists outcomes.
-    Reuse the session to restore its saved host scope; close_session deletes it.
+    Navigate (url, or a goto step), snapshot to find controls, then act. Reuse the
+    returned session.id for later calls; close_session when done. allowed_hosts is
+    derived from navigation URLs unless set (hostnames, no ports).
+    download   captures a file from a control (selector); returns document_id
+    network    same-host XHR/fetch responses since the session began; name=body with
+               selector=response_id reads one (no headers)
+    read_state, scroll, expand_details, settle  loading, details and lazy content
+    checkpoint saves cookies and storage for a restart; frame scopes to an iframe;
+               tabs/switch_tab follow popups; history lists recent outcomes
+    canaries   strings to watch for in the page, title, URL, dialogs and console
+    screenshot never | failure (default) | canary | always (returned as an image)
     """
     if operation_id and not session:
         raise ValueError("operation_id requires an explicit named session")
@@ -770,14 +770,13 @@ async def drive(
     return result
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 async def read_document(document_id: str, focus: str = "", offset: int = 0,
                         max_chars: Annotated[int, Field(ge=1, le=1000000)] = 12000,
                         response_format: Literal["detailed", "concise"] = "concise",
                         reparse: bool = False, row_start: int = 1, row_end: int | None = None,
                         sheet: str = "", max_cell_chars: int | None = None,
                         page_start: int = 1, page_end: int | None = None,
-                        document_mode: Literal["auto", "native", "layout"] = "auto",
+                        document_mode: Literal["auto", "native"] = "auto",
     ocr_mode: Literal["auto", "always", "never"] = "auto",
                         ocr_language: str = ""
                         ) -> dict[str, Any]:
@@ -799,7 +798,6 @@ async def read_document(document_id: str, focus: str = "", offset: int = 0,
         "ocr_language": ocr_language})
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 async def document_status(url: str | None = None, document_id: str | None = None,
                           compare_to: str | None = None) -> dict[str, Any]:
     """Look up your retained evidence by exact URL or document ID without a network read.
@@ -811,7 +809,6 @@ async def document_status(url: str | None = None, document_id: str | None = None
         "url": url, "document_id": document_id, "compare_to": compare_to})
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 async def view_document_image(document_id: str, page: int = 1,
                               crop: tuple[int,int,int,int] | None = None,
                               max_dimension: int = 2400) -> CallToolResult:
@@ -829,13 +826,12 @@ async def view_document_image(document_id: str, page: int = 1,
                                   ImageContent(type="image",data=pixels,mimeType="image/png")])
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def start_fetch_job(urls: list[str], operation_id: str = "", focus: str = "",
                            render: Literal["auto", "always", "never"] = "auto",
                            max_chars: Annotated[int, Field(ge=1, le=1000000)] = 12000,
                            wait_for: str = "", fresh: bool = False,
                            ocr_language: str = "", page_start: int = 1,
-                           document_mode: Literal["auto", "native", "layout"] = "auto",
+                           document_mode: Literal["auto", "native"] = "auto",
     ocr_mode: Literal["auto", "always", "never"] = "auto",
                            page_end: int | None = None,
                            headed_fallback: bool = False,
@@ -860,7 +856,6 @@ async def start_fetch_job(urls: list[str], operation_id: str = "", focus: str = 
         "selectors": selectors or {}, "response_format": response_format})
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 async def read_fetch_job(job_id: str, cursor: int = 0) -> dict[str, Any]:
     """Read new completed sources; reuse next_cursor and respect poll_after_ms.
 
@@ -871,13 +866,11 @@ async def read_fetch_job(job_id: str, cursor: int = 0) -> dict[str, Any]:
     return await _backend_post("/jobs/read", {"job_id": job_id, "cursor": cursor})
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=True))
 async def cancel_fetch_job(job_id: str) -> dict[str, Any]:
     """Stop scheduling new reads. In-flight network/OCR calls may still finish."""
     return await _backend_post("/jobs/cancel", {"job_id": job_id})
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def resume_fetch_job(job_id: str) -> dict[str, Any]:
     """Resume an interrupted/cancelled read job, retaining completed source rows.
 
@@ -887,7 +880,6 @@ async def resume_fetch_job(job_id: str) -> dict[str, Any]:
     return await _backend_post("/jobs/resume", {"job_id": job_id})
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
 async def inspect_document(document_id: str, focus: str = "", offset: int = 0,
                            limit: Annotated[int, Field(ge=1, le=100)] = 30) -> dict[str, Any]:
     """Get structured retained-text blocks, exact quotes and versioned citation selectors.
@@ -900,7 +892,6 @@ async def inspect_document(document_id: str, focus: str = "", offset: int = 0,
         "focus": focus, "offset": offset, "limit": limit})
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def crawl_site(urls: list[str] | None = None,
                      max_pages: Annotated[int, Field(ge=1, le=50)] = 10,
                      max_depth: Annotated[int, Field(ge=0, le=5)] = 2,
@@ -910,15 +901,11 @@ async def crawl_site(urls: list[str] | None = None,
                      max_discovery_requests: Annotated[int, Field(ge=1, le=20)] = 5,
                      url: str = "",
                      ) -> dict[str, Any]:
-    """Discover and retain linked/sitemap sources within one site and report coverage.
+    """Read and keep linked or sitemap pages within one site, with coverage.
 
-    Supply seed URLs from one origin, optionally a sitemap.xml. Returns document
-    handles, failed sources, frontier and explicit limits; follow read_document
-    to inspect evidence. Whole-site completeness is unknown even if the observed
-    frontier is exhausted. Use bounded repeated runs for continuation_urls.
-    mode=map reads seeds/nested sitemaps to list URLs without retaining evidence or
-    fetching every candidate. max_pages bounds URLs; max_discovery_requests bounds
-    discovery acquisitions. Inspect discovery_attempts, not just attempted=0.
+    Seed URLs from one origin (a sitemap.xml works). Returns document handles, failures,
+    the frontier and continuation_urls for a further bounded run. mode=map lists URLs
+    from seeds and sitemaps without reading them; max_discovery_requests bounds that.
     """
     if not urls and url:
         urls = [url]
@@ -930,20 +917,14 @@ async def crawl_site(urls: list[str] | None = None,
         "max_discovery_requests": max_discovery_requests}, timeout=600)
 
 
-@mcp.tool()
 async def corpus_search(query: str,
                         limit: Annotated[int, Field(ge=1, le=10)] = 5, floor: float | None = None,
                         mode: Literal["auto", "semantic", "lexical", "hybrid"] = "auto",
                         domains: list[str] | None = None,
                         support: Literal["standard", "broad"] = "standard") -> Any:
-    """Search public evidence. Broad support includes warned single-model candidates.
-
-    Start with standard; when empty or incomplete, use broad to inspect possible
-    cross-language matches, or rewrite/search the web. Matches do not verify answers.
-    Count measures candidates, not subject coverage. Model agreement is retriever
-    corroboration, not independent sources. Inspect text and query_anchors; absent
-    literal terms may also reflect paraphrases, not missing facts.
-    """
+    """Search evidence kept from earlier public reads. Start with support=standard;
+    broad adds warned single-model and cross-language candidates. Check each passage's
+    text and query_anchors: matches are candidates, not verified answers."""
     params: dict[str, Any] = {"q": query, "limit": _bounded_int(limit, 1, 10), "mode": mode}
     if support != "standard":
         params["support"] = support
@@ -954,31 +935,26 @@ async def corpus_search(query: str,
     return await _backend_get("/corpus/search", params)
 
 
-@mcp.tool()
 async def corpus_stats() -> dict[str, Any]:
     """Return local corpus page and passage counts."""
     return await _backend_get("/corpus/stats")
 
 
-@mcp.tool()
 async def ready() -> dict[str, Any]:
     """Return search-source readiness, distinct from process liveness."""
     return await _backend_get("/ready")
 
 
-@mcp.tool()
 async def capabilities() -> dict[str, Any]:
     """List installed search, read, browser-drive, and extraction capabilities."""
     return await _backend_get("/v2/capabilities")
 
 
-@mcp.tool()
 async def status() -> dict[str, Any]:
     """Return configured components, providers, and profiles."""
     return await _backend_get("/v2/status")
 
 
-@mcp.tool()
 async def stats() -> dict[str, Any]:
     """Return cache, fetch-tier, budget, and domain-health counters."""
     return await _backend_get("/stats")
@@ -994,20 +970,217 @@ async def stats() -> dict[str, Any]:
 
 
 
-# Token-sensitive clients can opt into a smaller surface. The default remains
-# the full contract; core keeps discovery, reading, combined discovery+read,
-# follow-up document reads, browser control and capabilities.
-MCP_TOOL_PROFILE = os.getenv("MCP_TOOL_PROFILE", "full").strip().lower()
-CORE_TOOLS = {
-    "search", "fetch", "search_and_fetch", "read_document", "drive", "capabilities",
+# ── 1.12 merged tools ───────────────────────────────────────────────────────
+# Each forwards only the arguments its action uses and refuses the rest, so a
+# merged schema cannot silently drop an argument meant for another action.
+def _for_action(tool: str, action: str, given: dict[str, Any], allowed: set[str]) -> dict:
+    stray = sorted(k for k, v in given.items() if v is not None and k not in allowed)
+    if stray:
+        raise ValueError(f"{tool} action={action} does not take: {', '.join(stray)}")
+    return {k: v for k, v in given.items() if v is not None}
+
+
+_DOC_READ = {"document_id", "focus", "offset", "max_chars", "response_format", "reparse",
+             "row_start", "row_end", "sheet", "max_cell_chars", "page_start", "page_end",
+             "document_mode", "ocr_mode", "ocr_language"}
+
+
+async def document(
+    action: Literal["read", "structure", "image", "status"],
+    document_id: str | None = None,
+    url: str | None = None,
+    compare_to: str | None = None,
+    focus: str | None = None,
+    offset: Annotated[int | None, Field(ge=0)] = None,
+    max_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
+    limit: Annotated[int | None, Field(ge=1, le=100)] = None,
+    page: Annotated[int | None, Field(ge=1)] = None,
+    crop: tuple[int, int, int, int] | None = None,
+    max_dimension: Annotated[int | None, Field(ge=64, le=4000)] = None,
+    page_start: Annotated[int | None, Field(ge=1)] = None,
+    page_end: Annotated[int | None, Field(ge=1)] = None,
+    row_start: Annotated[int | None, Field(ge=1)] = None,
+    row_end: Annotated[int | None, Field(ge=1)] = None,
+    sheet: str | None = None,
+    max_cell_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
+    reparse: bool | None = None,
+    document_mode: Literal["auto", "native"] | None = None,
+    ocr_mode: Literal["auto", "always", "never"] | None = None,
+    ocr_language: str | None = None,
+    response_format: Literal["detailed", "concise"] | None = None,
+) -> dict[str, Any]:
+    """Work with evidence you already retained (a document_id from fetch, crawl or drive),
+    without another request to the site.
+
+    action=read     more text: offset/next_offset, a new focus, page_start/end or
+                    row_start/end (reparse=true re-reads source bytes)
+    action=structure  blocks, tables and exact quote selectors (focus, offset, limit)
+    action=image    source pixels of a PDF page or image (page, crop, max_dimension),
+                    to check OCR, charts and numbers; needs a vision-capable client
+    action=status   your retained evidence by url or document_id, optionally compare_to
+                    another document_id; never contacts the site
+    The document hash names the retained version, not current web freshness.
+    """
+    given = {"document_id": document_id, "url": url, "compare_to": compare_to,
+             "focus": focus, "offset": offset, "max_chars": max_chars, "limit": limit,
+             "page": page, "crop": crop, "max_dimension": max_dimension,
+             "page_start": page_start, "page_end": page_end, "row_start": row_start,
+             "row_end": row_end, "sheet": sheet, "max_cell_chars": max_cell_chars,
+             "reparse": reparse, "document_mode": document_mode, "ocr_mode": ocr_mode,
+             "ocr_language": ocr_language, "response_format": response_format}
+    if action == "status":
+        body = _for_action("document", action, given, {"document_id", "url", "compare_to"})
+        if bool(body.get("url")) == bool(body.get("document_id")):
+            raise ValueError("document action=status needs exactly one of url or document_id")
+        return await _backend_post("/documents/status", body)
+    if not document_id:
+        raise ValueError(f"document action={action} needs document_id")
+    if action == "read":
+        body = _for_action("document", action, given, _DOC_READ)
+        body.setdefault("max_chars", 12000)
+        body.setdefault("response_format", "concise")
+        return await _backend_post("/documents/read", body)
+    if action == "structure":
+        body = _for_action("document", action, given,
+                           {"document_id", "focus", "offset", "limit"})
+        return await _backend_post("/documents/structure", body)
+    body = _for_action("document", action, given,
+                       {"document_id", "page", "crop", "max_dimension"})
+    result = await _backend_post("/documents/image", body)
+    pixels = result.pop("image_b64")
+    return CallToolResult(content=[TextContent(type="text", text=json.dumps(result)),
+                                   ImageContent(type="image", data=pixels,
+                                                mimeType="image/png")])
+
+
+_JOB_START = {"urls", "operation_id", "focus", "render", "max_chars", "wait_for", "fresh",
+              "ocr_language", "page_start", "page_end", "document_mode", "ocr_mode",
+              "headed_fallback", "row_start", "row_end", "sheet", "max_cell_chars",
+              "selectors", "response_format"}
+
+
+async def fetch_job(
+    action: Literal["start", "read", "cancel", "resume"],
+    job_id: str | None = None,
+    cursor: Annotated[int | None, Field(ge=0)] = None,
+    urls: list[str] | None = None,
+    operation_id: str | None = None,
+    focus: str | None = None,
+    render: Literal["auto", "always", "never"] | None = None,
+    max_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
+    wait_for: str | None = None,
+    fresh: bool | None = None,
+    headed_fallback: bool | None = None,
+    page_start: Annotated[int | None, Field(ge=1)] = None,
+    page_end: Annotated[int | None, Field(ge=1)] = None,
+    row_start: Annotated[int | None, Field(ge=1)] = None,
+    row_end: Annotated[int | None, Field(ge=1)] = None,
+    sheet: str | None = None,
+    max_cell_chars: Annotated[int | None, Field(ge=1, le=1000000)] = None,
+    selectors: dict[str, dict[str, Any]] | None = None,
+    document_mode: Literal["auto", "native"] | None = None,
+    ocr_mode: Literal["auto", "always", "never"] | None = None,
+    ocr_language: str | None = None,
+    response_format: Literal["detailed", "concise"] | None = None,
+) -> dict[str, Any]:
+    """Durable background reads for many or slow URLs.
+
+    action=start   urls plus fetch's read options; returns job_id. Reuse an
+                   operation_id only to retry the identical request.
+    action=read    job_id and cursor: new finished sources, next_cursor and
+                   poll_after_ms. Keep polling until every source is read.
+    action=cancel  stop scheduling new reads (in-flight reads may finish)
+    action=resume  continue an interrupted or cancelled job; completed rows stay
+    Results persist 24 hours across disconnects and restarts.
+    """
+    given = {"job_id": job_id, "cursor": cursor, "urls": urls, "operation_id": operation_id,
+             "focus": focus, "render": render, "max_chars": max_chars, "wait_for": wait_for,
+             "fresh": fresh, "headed_fallback": headed_fallback, "page_start": page_start,
+             "page_end": page_end, "row_start": row_start, "row_end": row_end,
+             "sheet": sheet, "max_cell_chars": max_cell_chars, "selectors": selectors,
+             "document_mode": document_mode, "ocr_mode": ocr_mode,
+             "ocr_language": ocr_language, "response_format": response_format}
+    if action == "start":
+        body = _for_action("fetch_job", action, given, _JOB_START)
+        body["urls"] = _bounded_urls(body.get("urls") or [])
+        body.setdefault("max_chars", 12000)
+        body.setdefault("response_format", "detailed")
+        return await _backend_post("/jobs/fetch", body)
+    if not job_id:
+        raise ValueError(f"fetch_job action={action} needs job_id")
+    allowed = {"job_id", "cursor"} if action == "read" else {"job_id"}
+    body = _for_action("fetch_job", action, given, allowed)
+    if action == "read":
+        body.setdefault("cursor", 0)
+    return await _backend_post(f"/jobs/{action}", body)
+
+
+_SECTIONS = {"capabilities": "/v2/capabilities", "status": "/v2/status", "ready": "/ready",
+             "stats": "/stats", "corpus": "/corpus/stats"}
+
+
+async def server_info(
+    section: Literal["capabilities", "status", "ready", "stats", "corpus"] = "capabilities",
+) -> dict[str, Any]:
+    """What this server can do and how it is doing; for configuring or diagnosing.
+
+    capabilities  installed search, read, browser and corpus features (start here)
+    status        components, workers and engine health
+    ready         search-source readiness (not process liveness)
+    stats         counters: usage per route, loaded models, caches, corpus indexing
+    corpus        corpus page and passage counts
+    """
+    return await _backend_get(_SECTIONS[section])
+
+
+_ANNOTATIONS = {
+    "read_only": ToolAnnotations(readOnlyHint=True, openWorldHint=True),
+    "read_only_closed": ToolAnnotations(readOnlyHint=True, openWorldHint=False),
 }
-if MCP_TOOL_PROFILE == "core":
-    for tool in list(mcp._tool_manager.list_tools()):
-        if tool.name not in CORE_TOOLS:
-            try:
-                mcp.remove_tool(tool.name)
-            except Exception:
-                pass
+# The 1.11 surface, for MCP_TOOL_PROFILE=legacy (removed in 1.13).
+_LEGACY = {
+    "search": (search, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+    "fetch": (fetch, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+    "extract_with_links": (extract_with_links, _ANNOTATIONS["read_only"]),
+    "search_and_fetch": (search_and_fetch, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+    "research": (research, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+    "drive": (drive, ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True)),
+    "read_document": (read_document, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
+    "document_status": (document_status, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
+    "view_document_image": (view_document_image, _ANNOTATIONS["read_only_closed"]),
+    "start_fetch_job": (start_fetch_job, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+    "read_fetch_job": (read_fetch_job, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
+    "cancel_fetch_job": (cancel_fetch_job, ToolAnnotations(
+        readOnlyHint=False, idempotentHint=True)),
+    "resume_fetch_job": (resume_fetch_job, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+    "inspect_document": (inspect_document, ToolAnnotations(readOnlyHint=True, openWorldHint=False)),
+    "crawl_site": (crawl_site, ToolAnnotations(readOnlyHint=True, openWorldHint=True)),
+    "corpus_search": (corpus_search, _ANNOTATIONS["read_only_closed"]),
+    "corpus_stats": (corpus_stats, None),
+    "ready": (ready, None),
+    "capabilities": (capabilities, None),
+    "status": (status, None),
+    "stats": (stats, None),
+}
+
+_PROFILES = {
+    "full": ["search", "fetch", "research", "search_and_fetch", "crawl_site", "corpus_search",
+             "drive", "document", "fetch_job", "server_info"],
+    "core": ["search", "fetch", "research", "document", "drive", "server_info"],
+    "legacy": list(_LEGACY),
+}
+_NEW = {
+    "document": (document, _ANNOTATIONS["read_only_closed"]),
+    "fetch_job": (fetch_job, ToolAnnotations(readOnlyHint=False, idempotentHint=False,
+                                             openWorldHint=True)),
+    "server_info": (server_info, _ANNOTATIONS["read_only_closed"]),
+}
+for _name in _PROFILES[MCP_TOOL_PROFILE]:
+    _fn, _annotations = _NEW[_name] if _name in _NEW else _LEGACY[_name]
+    mcp.add_tool(_fn, name=_name, annotations=_annotations)
+assert set(LEGACY_TOOLS) <= set(_LEGACY), "every merged 1.11 tool stays in the legacy profile"
+
 
 
 async def _served_version():

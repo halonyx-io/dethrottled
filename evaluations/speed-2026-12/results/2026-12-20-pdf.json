@@ -1,0 +1,109 @@
+{
+ "versions": {
+  "pypdfium2": "5.15.2",
+  "pdfium": "159.0.8149.0@sourcebuild-toolchained",
+  "pymupdf": "2.0"
+ },
+ "documents": [
+  {
+   "name": "attention",
+   "pdf_sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697",
+   "truth_sha256": "654e7426912d33f5c2d797d3ea9a07a1ccb43d511a2d97d16142e00c891b2a60",
+   "pages": 15,
+   "pdfium": {
+    "order": 0.914,
+    "text_seconds": 0.111,
+    "tables_seconds": 0.137,
+    "tables": {
+     "cell_recall": 1.0,
+     "row_integrity": 1.0,
+     "reference_rows": 48
+    }
+   },
+   "pymupdf": {
+    "order": 0.917,
+    "text_seconds": 0.244,
+    "tables_seconds": 3.865,
+    "tables": {
+     "cell_recall": 0.535,
+     "row_integrity": 0.125,
+     "reference_rows": 48
+    }
+   }
+  },
+  {
+   "name": "bert",
+   "pdf_sha256": "5692a5514787a8c6727b4ff3b726a3385798bc68e12138d1d4af83947e2acf6e",
+   "truth_sha256": "696e6c59d19cc6e89f4d1c4cb6f80d1fb12aacff4d2ccbb42b1f54bf293fc7e2",
+   "pages": 16,
+   "pdfium": {
+    "order": 0.76,
+    "text_seconds": 0.196,
+    "tables_seconds": 0.243,
+    "tables": {
+     "cell_recall": 1.0,
+     "row_integrity": 0.968,
+     "reference_rows": 63
+    }
+   },
+   "pymupdf": {
+    "order": 0.327,
+    "text_seconds": 0.356,
+    "tables_seconds": 4.577,
+    "tables": {
+     "cell_recall": 0.286,
+     "row_integrity": 0.111,
+     "reference_rows": 63
+    }
+   }
+  },
+  {
+   "name": "f1040",
+   "pdf_sha256": "b9c7d6f6027374fdd5dc4688bd9c8b1098084fabe719910aa2607c8e897ee2ef",
+   "truth_sha256": "f37f2ce5731da6ed9cda053b23127b1ff412aa8c166e6b5c6e754f0f2eac5735",
+   "pages": 2,
+   "pdfium": {
+    "order": 0.732,
+    "text_seconds": 0.029,
+    "tables_seconds": 0.07
+   },
+   "pymupdf": {
+    "order": 0.582,
+    "text_seconds": 0.108,
+    "tables_seconds": 2.195
+   }
+  },
+  {
+   "name": "fed",
+   "pdf_sha256": "0e2d181fb3d879b72c28326e00b3a8feb5be81411b06cb8533ee57eef4673e3f",
+   "truth_sha256": "02548dd26382e6b566c8db0a5fc0f7c5e80f2b4316dbc80542b6088f1a4436d3",
+   "pages": 17,
+   "pdfium": {
+    "order": 0.973,
+    "text_seconds": 0.046,
+    "tables_seconds": 0.06
+   },
+   "pymupdf": {
+    "order": 0.973,
+    "text_seconds": 0.257,
+    "tables_seconds": 2.943
+   }
+  },
+  {
+   "name": "rfc9110",
+   "pdf_sha256": "60b30efa1048900833d1758440247fe8ac85a3134f2327388dcb24e07d814c89",
+   "truth_sha256": "21c1cdce6ab0e5509b04d84a28000836c7a087cf786efe6f04877ebfff47232a",
+   "pages": 194,
+   "pdfium": {
+    "order": 0.95,
+    "text_seconds": 0.731,
+    "tables_seconds": 0.811
+   },
+   "pymupdf": {
+    "order": 0.984,
+    "text_seconds": 2.63,
+    "tables_seconds": 39.502
+   }
+  }
+ ]
+}

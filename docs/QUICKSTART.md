@@ -42,16 +42,14 @@ Use [Guided Setup](GUIDED-SETUP.md) if you want a machine-specific recommendatio
 before starting. For lists of public URLs, use [DPR](DPR.md) to submit a durable
 batch and export its evidence.
 
-Choose one optional worker profile:
+Add speech-to-text for audio and video:
 
 ```sh
 dethrottled stack up --profile media
-dethrottled stack up --profile layout
-dethrottled stack up --profile full
 ```
 
-Media adds speech; layout adds PDF layout inference; full adds both. Their models
-can download on first use. These are worker profiles, distinct from search/read
+Its model can download on first use. PDF text, tables and OCR are in every
+profile. These are worker profiles, distinct from search/read
 profiles in API requests. Status distinguishes ready, initializing and unavailable.
 
 The normal API is `http://127.0.0.1:8787`. If that port is already used, create an
@@ -171,7 +169,8 @@ The tools need a running stack to talk to (see the top of this page).
 It calls the API at `http://127.0.0.1:8787` (or `--url`, or `DETHROTTLED_URL`) as
 the local caller. Fetch, crawl, drive and document reads still accept public
 targets only, as through the remote adapter, so a page an agent reads cannot steer
-it into your private network. `--tools core` keeps six tools. To use a REST
+it into your private network. `--tools core` keeps six tools (search, fetch, research, document, drive and
+server_info); `--tools legacy` serves the 1.11 tool names until 1.13. To use a REST
 gateway on another machine, pass its HTTPS address as `--url` and the bearer in
 `DETHROTTLED_TOKEN`; the gateway's scopes then apply. A token is never sent over
 plain HTTP to another machine.

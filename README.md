@@ -39,8 +39,9 @@ as a success.
 - **Reads modern pages, not just static HTML.** Each read goes only as far as the
   page needs: plain HTTP, a browser-compatible HTTPS client, a JavaScript
   renderer, a real browser.
-  Sites with an official API (Stack Exchange, PubMed, GitHub, npm) are read
-  through it instead.
+  Sites with an official keyless API (Stack Exchange, GitHub, GitLab, PubMed,
+  npm, crates.io, Bluesky, Mastodon, the Internet Archive and more) are read
+  through it, with the normal read behind it.
 - **Honest results.** `quality`, `warnings`, partial and truncated flags, attempt
   history, date sources and source hashes travel with the text.
 - **Built for agents and scripts.** An MCP server and REST gateway with per-client
@@ -122,7 +123,7 @@ curl -sS http://127.0.0.1:8787/fetch \
 `/fetch` takes one page as `url` or up to ten as `urls`.
 
 To give an MCP client on the same machine (Claude Code, Claude Desktop, Codex,
-Cursor and others) all 21 tools, add the stdio server, for example:
+Cursor and others) its ten tools, add the stdio server, for example:
 
 ```sh
 claude mcp add dethrottled -- uvx dethrottled mcp
@@ -215,7 +216,7 @@ The same `fetch` call reads:
 | Source | What you get |
 |---|---|
 | Web pages | Main text with title, publisher-declared dates and identifiers (DOI, ISBN, package versions) |
-| PDF | Text layer, detected tables, page ranges and Tesseract OCR for scans; optional Docling layout analysis |
+| PDF | Text in reading order (columns too), ruled tables, page ranges, and Tesseract OCR for scans |
 | Office and OpenDocument | DOCX, PPTX, XLSX, XLS, ODT, ODS, ODP, EPUB, RTF, legacy DOC/PPT, MSG and XLSB |
 | Data and text | CSV and TSV row windows, JSON, XML, Markdown, plain text |
 | Feeds | RSS and Atom as dated items, newest first |
@@ -381,7 +382,7 @@ working in a browser would. It is not a bulk crawler.
 | [Client playbook](https://github.com/halonyx-io/dethrottled/blob/main/docs/AGENT-PLAYBOOK.md) | How agents should call each tool and read each field |
 | [HTTP API](https://github.com/halonyx-io/dethrottled/blob/main/docs/API.md) | Routes, examples and the [request reference](https://github.com/halonyx-io/dethrottled/blob/main/docs/HTTP-REFERENCE.md) |
 | [Browser operation](https://github.com/halonyx-io/dethrottled/blob/main/docs/DRIVE.md) | Actions, sessions, scope, checkpoints and downloads |
-| [Reading and evidence](https://github.com/halonyx-io/dethrottled/blob/main/docs/DEPENDABLE-WORKFLOWS.md) | Formats, OCR, layout, spreadsheets and continuation |
+| [Reading and evidence](https://github.com/halonyx-io/dethrottled/blob/main/docs/DEPENDABLE-WORKFLOWS.md) | Formats, OCR, PDF tables, spreadsheets and continuation |
 | [Configuration](https://github.com/halonyx-io/dethrottled/blob/main/docs/CONFIGURATION.md) | Workers, profiles, models and tuning |
 | [Requirements](https://github.com/halonyx-io/dethrottled/blob/main/docs/REQUIREMENTS.md) | Hardware, memory and disk |
 | [Operations](https://github.com/halonyx-io/dethrottled/blob/main/docs/OPERATIONS.md) | Upgrades, backups and releases |
@@ -395,15 +396,15 @@ contributors (human or AI) follow here, and the checks a change must pass.
 What comes next is in the [roadmap](https://github.com/halonyx-io/dethrottled/blob/main/ROADMAP.md);
 bugs and ideas go in [issues](https://github.com/halonyx-io/dethrottled/issues).
 
-This checkout is **1.11.4**. A running service reports its own version at `/health`.
+This checkout is **1.12.0**. A running service reports its own version at `/health`.
 
 ## License
 
 dethrottled's own code is [MIT](https://github.com/halonyx-io/dethrottled/blob/main/LICENSE). The default Docker stack also runs
-third-party software under its own licences: two AGPL-3.0 libraries in the API
-image (PyMuPDF for PDFs, EbookLib for EPUB), SearXNG in its own container, and on
-AMD64 Google Chrome in the browser worker, which is proprietary and downloaded
-from Google when the image is built. Running it for yourself adds no
+third-party software under its own licences. Nothing under the AGPL runs inside
+dethrottled's own process: SearXNG (AGPL-3.0) runs unmodified in its own
+container, and on AMD64 the browser worker runs Google Chrome, which is
+proprietary and downloaded from Google when the image is built. Running it for yourself adds no
 obligations. If you modify it and let other people use it over a network, or
 redistribute the images, read [third-party notices](https://github.com/halonyx-io/dethrottled/blob/main/THIRD-PARTY-NOTICES.md) first.
 

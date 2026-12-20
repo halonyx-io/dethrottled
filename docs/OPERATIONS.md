@@ -55,8 +55,8 @@ host devices exist and supplies numeric groups. Verify `workers.browser.graphics
 in `/v2/status`; mapped devices alone do not establish hardware rendering. See
 the [read planner and GPU setup](READ-PLANNER.md).
 
-Speech/layout profiles live in the base file and connect automatically. Use
-`docker compose --profile full up -d --build` for both, as described in
+The speech profile lives in the base file and connects automatically. Use
+`docker compose --profile media up -d --build`, as described in
 [configuration](CONFIGURATION.md). Public adapters
 are a separate profile or host-managed deployment.
 
@@ -141,7 +141,7 @@ its private key as `dnb/issuer.pem` in the API data volume before the first star
 The API publishes the matching public key in `dnb-trust`. Keep the previous
 deployment configuration and image IDs until the new stack passes smoke checks.
 
-Layout and speech workers use Compose networking. Operators using a host wake
+The speech and format workers use Compose networking. Operators using a host wake
 proxy can retain their host-specific worker URL overrides.
 
 For 1.8.2, rebuild the API and DNB with the existing Compose project and enabled
@@ -229,6 +229,23 @@ similar block pages, including script-only verification pages such as
 Google Scholar's, are reported as blocks instead of content (`/drive` reports
 Google's `/sorry/` page as `access.status: challenge`); automatic
 browser reads of a bare domain may follow its redirect to the `www.` host.
+
+For 1.12.0, rebuild the API and adapter images. The docling layout worker is
+gone: stop and remove its container (`docker compose --profile layout down`
+before pulling, or `docker rm -f <project>-docling-worker-1` after), drop
+`layout` from `COMPOSE_PROFILES`, remove `DETHROTTLED_LAYOUT_WORKER_URL`,
+`DETHROTTLED_LAYOUT_PAGE_BUDGET` and `DETHROTTLED_LAYOUT_WARM_SECONDS` from
+`.env`, and delete the `layout-models` volume once you no longer want it
+(`docker volume rm <project>_layout-models`); keep the other volumes. PDFs
+cached by the old reader are read again on their next request. MCP clients see
+ten tools instead of 21: `document`, `fetch_job` and `server_info` replace fourteen
+of the old ones, and `fetch` takes `links: true`. A client or agent prompt that
+calls an old name breaks until it is updated; set `MCP_TOOL_PROFILE=legacy` on the
+adapters service (or `dethrottled mcp --tools legacy`) to keep the 1.11 names
+until 1.13. Refresh copies of the skill (`GET /skill`). REST routes are
+unchanged, but `workflow.next_actions` entries now carry the 1.12 tool name and a
+separate `action`; a REST client that posts `arguments` to `endpoint` is
+unaffected.
 
 For 1.11.4, rebuild the API and adapter images; keep all volumes. The local Ettin
 reranker is now off by default: a deployment that sets `DETHROTTLED_RERANK=1`
@@ -488,7 +505,7 @@ interrupted after an API process restart and can be [resumed by the caller](DPR.
 | dnb-trust | Public DNB issuer key |
 | browser-state | Checkpoints for the optional legacy browser |
 | adblock-state | Last-good HaGeZi list, attribution, validators and worker observations |
-| media-models, layout-models | Optional downloaded model assets |
+| media-models | The optional speech model |
 | adapter-state / host admission path | Public shared request admission |
 | Registry bind / protected host path | Public bearer hashes and scopes |
 

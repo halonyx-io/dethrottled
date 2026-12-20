@@ -23,7 +23,6 @@ def missing(module):
 from dethrottled import documents as docs  # noqa: E402
 
 needs_odf = pytest.mark.skipif(missing("odf"), reason="odfpy not installed")
-needs_epub = pytest.mark.skipif(missing("ebooklib"), reason="ebooklib not installed")
 needs_rtf = pytest.mark.skipif(missing("striprtf"), reason="striprtf not installed")
 
 
@@ -177,28 +176,157 @@ def test_odp_slide_text_is_extracted():
     assert "Solar tender briefing" in text
 
 
-@needs_epub
-def test_epub_chapters_are_extracted(tmp_path):
-    from ebooklib import epub
-    book = epub.EpubBook()
-    book.set_identifier("id")
-    book.set_title("A Book")
-    book.set_language("en")
-    chapter = epub.EpubHtml(title="Ch1", file_name="c1.xhtml")
-    chapter.content = ("<html><body><h1>Chapter One</h1><p>"
-                       + "Sparse retrieval scores documents by term frequency. " * 10
-                       + "</p></body></html>")
-    book.add_item(chapter)
-    book.spine = ["nav", chapter]
-    book.add_item(epub.EpubNcx())
-    book.add_item(epub.EpubNav())
-    path = tmp_path / "b.epub"
-    epub.write_epub(str(path), book)
-    data = path.read_bytes()
+def _epub(chapters, spine=None, package_dir="OEBPS", images=None, cover=None):
+    """A minimal valid EPUB: mimetype first and stored, container, package, chapters.
 
+    images maps a member name (beside the chapters) to its bytes; cover names
+    the one marked cover-image in the manifest."""
+    import zipfile
+    buffer = io.BytesIO()
+    names = [f"c{i}.xhtml" for i in range(len(chapters))]
+    order = spine if spine is not None else [(i, "") for i in range(len(chapters))]
+    items = "".join(f'<item id="c{i}" href="{name}" media-type="application/xhtml+xml"/>'
+                    for i, name in enumerate(names))
+    for i, image in enumerate(images or {}):
+        flag = ' properties="cover-image"' if image == cover else ""
+        items += f'<item id="i{i}" href="{image}" media-type="image/png"{flag}/>'
+    refs = "".join(f'<itemref idref="c{i}"{extra}/>' for i, extra in order)
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
+        archive.writestr("META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" '
+            'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            f'<rootfile full-path="{package_dir}/content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>')
+        archive.writestr(f"{package_dir}/content.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+            f'<manifest>{items}</manifest><spine>{refs}</spine></package>')
+        for name, body in zip(names, chapters):
+            archive.writestr(f"{package_dir}/{name}", f"<html><body>{body}</body></html>")
+        for image, blob in (images or {}).items():
+            archive.writestr(f"{package_dir}/{image}", blob)
+    return buffer.getvalue()
+
+
+def test_epub_chapters_are_extracted():
+    data = _epub(["<h1>Chapter One</h1><p>"
+                  + "Sparse retrieval scores documents by term frequency. " * 10 + "</p>"],
+                 spine=[(0, "")])
     assert docs.kind_of(data) == "epub"
     text, reason = docs.to_text(data, "epub", 4000)
     assert "Sparse retrieval" in text, reason
+
+
+def test_epub_follows_the_spine_and_skips_non_linear_items():
+    filler = " It continues with enough ordinary words to count as a chapter." * 6
+    data = _epub([f"<p>Second in the book.{filler}</p>",
+                  f"<p>First in the book.{filler}</p>",
+                  f"<p>An appendix kept out of the reading order.{filler}</p>"],
+                 spine=[(1, ""), (0, ""), (2, ' linear="no"')])
+    text, reason = docs.to_text(data, "epub", 40000)
+    assert text.index("First in the book") < text.index("Second in the book"), reason
+    assert "appendix" not in text
+
+
+def test_epub_refuses_an_oversized_member(monkeypatch):
+    monkeypatch.setattr(docs, "EPUB_MEMBER_LIMIT", 100)
+    data = _epub(["<p>" + "word " * 200 + "</p>"], spine=[(0, "")])
+    text, reason = docs.to_text(data, "epub", 4000)
+    assert text == "" and reason
+
+
+def _png(width, height):
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.new("L", (width, height), 255).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def _read_epub(data, monkeypatch, answers):
+    """read_blob with Tesseract replaced: answers maps image size to (text, confidence)."""
+    from PIL import Image
+
+    from dethrottled import formats
+    read = []
+
+    def image_text(blob, limit, language="", **kwargs):
+        size = Image.open(io.BytesIO(blob)).size
+        read.append(size)
+        text, confidence = answers.get(size, ("", None))
+        return text, {"ocr_word_confidence": confidence, "warnings": []}
+    monkeypatch.setattr(formats, "image_text", image_text)
+    text, metadata = formats.read_blob(data, "epub", 100_000)
+    return text, metadata, read
+
+
+PROSE = "<p>" + "The rod moves along the embankment while the clock keeps time. " * 8 + "</p>"
+
+
+def test_epub_images_skip_the_cover_and_glyphs_and_keep_figures_that_add_words(monkeypatch):
+    """A text book: the cover (title and author) and an inline glyph are not
+    read; a figure's OCR is kept only when it adds real words."""
+    data = _epub(
+        ['<img src="cover.png" alt="cover"/>',
+         f'{PROSE}<img src="glyph.png" alt=""/><img src="table.png" alt="image001"/>'
+         f'<img src="diagram.png" alt=""/><img src="noise.png" alt=""/>'],
+        images={"cover.png": _png(600, 900), "glyph.png": _png(15, 24),
+                "table.png": _png(500, 120), "diagram.png": _png(400, 300),
+                "noise.png": _png(300, 200)},
+        cover="cover.png")
+    text, metadata, read = _read_epub(data, monkeypatch, {
+        (600, 900): ("RELATIVITY ALBERT EINSTEIN", 95.0),
+        (500, 120): ("Gravitational mass equals inertial mass times acceleration", 86.0),
+        (400, 300): ("The rod moves along the embankment", 90.0),   # already in the text
+        (300, 200): ("MM! Vv Train", 30.0),                          # low confidence noise
+    })
+    assert (600, 900) not in read and (15, 24) not in read
+    assert "[Text in image table.png]\nGravitational mass equals inertial mass" in text
+    assert "RELATIVITY" not in text and "MM!" not in text
+    assert text.count("The rod moves along the embankment") == 8
+    assert text.index("clock keeps time") < text.index("Gravitational")
+    assert metadata["partial"] is False and "cover.png" in "".join(metadata["embedded_images"])
+
+
+def test_epub_image_pages_are_always_read_in_order(monkeypatch):
+    """A scanned or comic book: each chapter is only an image, so its OCR is the page."""
+    data = _epub(['<img src="p1.png" alt=""/>', '<img src="p2.png" alt=""/>'],
+                 images={"p1.png": _png(800, 1200), "p2.png": _png(801, 1200)})
+    text, metadata, read = _read_epub(data, monkeypatch, {
+        (800, 1200): ("Chapter one. It was a dark night", 55.0),
+        (801, 1200): ("Chapter two", 70.0)})
+    assert text.index("Chapter one") < text.index("Chapter two")
+
+
+def test_epub_alt_text_replaces_ocr(monkeypatch):
+    data = _epub([f'{PROSE}<img src="f1.png" alt="vol. of cone = one third of pi r squared h"/>'],
+                 images={"f1.png": _png(400, 80)})
+    text, metadata, read = _read_epub(data, monkeypatch, {})
+    assert "[Image: vol. of cone = one third of pi r squared h]" in text and read == []
+
+
+def test_epub_images_past_the_ocr_budget_make_the_read_partial(monkeypatch):
+    import time
+
+    from dethrottled import formats
+    monkeypatch.setattr(docs, "EPUB_OCR_SECONDS", 0.05)
+    data = _epub([f'{PROSE}<img src="f1.png" alt=""/>'], images={"f1.png": _png(400, 300)})
+
+    def slow(*a, **k):
+        time.sleep(0.5)
+        return "", {"ocr_word_confidence": None, "warnings": []}
+    monkeypatch.setattr(formats, "image_text", slow)
+    text, metadata = formats.read_blob(data, "epub", 100_000)
+    assert "clock keeps time" in text and metadata["partial"] is True
+    assert any("not read by OCR within" in w for w in metadata["warnings"])
+
+
+def test_epub_without_ocr_reads_text_and_alt_only(monkeypatch):
+    from dethrottled import formats
+    monkeypatch.setattr(formats, "image_text", lambda *a, **k: pytest.fail("no OCR allowed"))
+    data = _epub([f'{PROSE}<img src="f1.png" alt="A labelled pendulum diagram"/>'],
+                 images={"f1.png": _png(400, 300)})
+    text, metadata = formats.read_blob(data, "epub", 100_000, allow_ocr=False)
+    assert "[Image: A labelled pendulum diagram]" in text
 
 
 @needs_rtf

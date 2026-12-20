@@ -911,9 +911,36 @@ def _host_allowed(url: str, allowed_hosts: list[str]) -> bool:
     return False
 
 
+EVENT_CHANNELS = ("dialogs", "console", "page_errors", "request_failures", "http_errors")
+# Where a canary showing up means script ran with it, not that the page echoed it.
+EXECUTION_CHANNELS = ("dialogs", "console", "page_errors")
+
+
 def _new_event_store() -> dict[str, deque]:
-    return {name: deque(maxlen=100) for name in
-            ("dialogs", "console", "page_errors", "request_failures", "http_errors")}
+    store = {name: deque(maxlen=100) for name in EVENT_CHANNELS}
+    # The <title> each main-document response carried, so a canary in the live title
+    # can be told apart: sent by the server (reflection) or set by script. Internal:
+    # never returned as an event or searched as a channel.
+    store["_server_titles"] = deque(maxlen=20)
+    store["_title_reads"] = deque(maxlen=20)
+    return store
+
+
+_TITLE = re.compile(r"<title[^>]*>(.*?)</title\s*>", re.I | re.S)
+
+
+def _normal_title(value: str) -> str:
+    return " ".join(value.split())
+
+
+def _server_title(html_text: str) -> str:
+    import html as html_lib
+    found = _TITLE.search(html_text[:400000])
+    return _normal_title(html_lib.unescape(found[1])) if found else ""
+
+
+def _without_fragment(url: str) -> str:
+    return url.split("#", 1)[0]
 
 
 def _install_event_capture(page, events: dict[str, deque]) -> None:
@@ -933,6 +960,22 @@ def _install_event_capture(page, events: dict[str, deque]) -> None:
     page.on("response", lambda response: events["http_errors"].append({
         "url": response.url[:2048], "status": response.status})
         if response.status >= 400 else None)
+
+    async def read_title(response):
+        try:
+            text = await response.text()
+        except Exception:
+            return  # no body (a redirect, or the page moved on): origin stays unknown
+        events["_server_titles"].append({"url": _without_fragment(response.url),
+                                         "title": _server_title(text)})
+
+    def document_response(response):
+        request = response.request
+        if (request.resource_type == "document" and request.frame == page.main_frame
+                and "_title_reads" in events):
+            events["_title_reads"].append(asyncio.create_task(read_title(response)))
+
+    page.on("response", document_response)
 
 
 async def _install_scope_route(page, allowed_hosts: list[str], public_only=False) -> None:
@@ -1267,7 +1310,7 @@ async def _get_drive_state(browser, body: DriveRequest) -> tuple[dict, bool]:
 
 
 def _events_since_start(events: dict[str, deque]) -> dict[str, list]:
-    return {name: list(items) for name, items in events.items()}
+    return {name: list(items) for name, items in events.items() if not name.startswith("_")}
 
 
 async def _locator_diagnostics(page, locator) -> dict:
@@ -1425,30 +1468,56 @@ async def _snapshot(page, selector: str, limit: int) -> list[dict]:
              "interactive": INTERACTIVE_SELECTOR})
 
 
+def _title_origin(title: str, url: str, server_titles) -> str:
+    """script: the live title differs from the one the server sent for this document;
+    server: it is the server's; unknown: no server copy was readable."""
+    sent = [entry["title"] for entry in server_titles
+            if entry["url"] == _without_fragment(url)]
+    if not sent:
+        return "unknown"
+    return "server" if _normal_title(title) == sent[-1] else "script"
+
+
 async def _canary_matches(page, events: dict[str, deque], canaries: list[str]) -> list[dict]:
+    """Where each canary showed up, and whether that is reflection (the page, its URL or
+    a server-sent title echoing it) or a sign that script ran with it (a dialog, the
+    console, a page error, or a title script changed). A signal, not proof: the site's
+    own scripts can log or retitle with input too."""
     if not canaries:
         return []
+    pending = [task for task in events.get("_title_reads", ()) if not task.done()]
+    if pending:
+        await asyncio.wait(pending, timeout=1.5)
     title = await page.title()
     url = page.url
     try:
         body_text = (await page.locator("body").inner_text(timeout=1000))[:16000]
     except Exception:
         body_text = ""
-    event_text = {name: str(list(items)) for name, items in events.items()}
+    event_text = {name: str(list(events[name])) for name in EVENT_CHANNELS if name in events}
     found = []
     for canary in canaries:
-        channels = []
+        reflection, execution = [], []
+        title_origin = None
         if canary in title:
-            channels.append("title")
+            title_origin = _title_origin(title, url, events.get("_server_titles", ()))
+            (execution if title_origin == "script" else reflection).append("title")
         if canary in url:
-            channels.append("url")
+            reflection.append("url")
         if canary in body_text:
-            channels.append("visible_text")
-        channels.extend(name for name, text in event_text.items() if canary in text)
+            reflection.append("visible_text")
+        for name, text in event_text.items():
+            if canary in text:
+                (execution if name in EXECUTION_CHANNELS else reflection).append(name)
+        channels = [c for c in ("title", "url", "visible_text", *EVENT_CHANNELS)
+                    if c in reflection or c in execution]
         if channels:
-            found.append({"canary": canary, "channels": channels,
-                          "execution_signal": any(c in channels for c in
-                                                  ("title", "dialogs", "console", "page_errors"))})
+            match = {"canary": canary, "channels": channels,
+                     "reflection_channels": reflection, "execution_channels": execution,
+                     "execution_signal": bool(execution)}
+            if title_origin:
+                match["title_origin"] = title_origin
+            found.append(match)
     return found
 
 

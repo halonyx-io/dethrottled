@@ -163,21 +163,6 @@
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },
     {
-      "path": "docling-worker/Dockerfile",
-      "lifecycle": "source-contract",
-      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
-    },
-    {
-      "path": "docling-worker/convert.py",
-      "lifecycle": "source-contract",
-      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
-    },
-    {
-      "path": "docling-worker/service.py",
-      "lifecycle": "source-contract",
-      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
-    },
-    {
       "path": "docs/ADBLOCK.md",
       "lifecycle": "current-guide",
       "review": "Change author: reconcile current behaviour, examples and navigation."
@@ -603,6 +588,11 @@
       "review": "Evidence maintainer: preserve observations; append explicit corrections."
     },
     {
+      "path": "evaluations/mcp-tool-cost/README.md",
+      "lifecycle": "harness-guide",
+      "review": "Harness maintainer: check runnable commands and label dated assumptions."
+    },
+    {
       "path": "evaluations/module-refactor/README.md",
       "lifecycle": "historical-evidence",
       "review": "Evidence maintainer: preserve observations; append explicit corrections."
@@ -754,6 +744,31 @@
     },
     {
       "path": "evaluations/search-policy/results/2026-11-03/REPORT.md",
+      "lifecycle": "historical-evidence",
+      "review": "Evidence maintainer: preserve observations; append explicit corrections."
+    },
+    {
+      "path": "evaluations/speed-2026-12/README.md",
+      "lifecycle": "harness-guide",
+      "review": "Harness maintainer: check runnable commands and label dated assumptions."
+    },
+    {
+      "path": "evaluations/speed-2026-12/results/2026-12-20-epub-images.txt",
+      "lifecycle": "historical-evidence",
+      "review": "Evidence maintainer: preserve observations; append explicit corrections."
+    },
+    {
+      "path": "evaluations/speed-2026-12/results/2026-12-20-extract-big-pages.txt",
+      "lifecycle": "historical-evidence",
+      "review": "Evidence maintainer: preserve observations; append explicit corrections."
+    },
+    {
+      "path": "evaluations/speed-2026-12/results/2026-12-20-shell-corpus-offline.txt",
+      "lifecycle": "historical-evidence",
+      "review": "Evidence maintainer: preserve observations; append explicit corrections."
+    },
+    {
+      "path": "evaluations/speed-2026-12/results/2026-12-20-site-readers.txt",
       "lifecycle": "historical-evidence",
       "review": "Evidence maintainer: preserve observations; append explicit corrections."
     },
@@ -1733,6 +1748,11 @@
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },
     {
+      "path": "experiments/dnb/test_canary.py",
+      "lifecycle": "source-contract",
+      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
+    },
+    {
       "path": "experiments/dnb/test_dnb.py",
       "lifecycle": "source-contract",
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
@@ -1924,6 +1944,11 @@
     },
     {
       "path": "scripts/live_smoke.py",
+      "lifecycle": "source-contract",
+      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
+    },
+    {
+      "path": "scripts/mcp_tool_cost.py",
       "lifecycle": "source-contract",
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },

@@ -37,8 +37,8 @@ async def run(url, query):
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         info = await session.initialize()
         tools = sorted(tool.name for tool in (await session.list_tools()).tools)
-        capabilities = _json(await session.call_tool("capabilities", {}))
-        ready = _json(await session.call_tool("ready", {}))
+        capabilities = _json(await session.call_tool("server_info", {"section": "capabilities"}))
+        ready = _json(await session.call_tool("server_info", {"section": "ready"}))
         report = {"server": info.serverInfo.name, "server_version": info.serverInfo.version,
                   "tools": len(tools), "capabilities_version": capabilities.get("version"),
                   "ready": ready.get("status")}
@@ -57,8 +57,8 @@ async def run(url, query):
         problems.append(f"MCP server reports {report['server_version']}")
     if report["capabilities_version"] != dethrottled.__version__:
         problems.append(f"the API behind it is {report['capabilities_version']}")
-    if report["tools"] < 21:
-        problems.append(f"only {report['tools']} tools")
+    if report["tools"] != 10:  # the default (full) profile since 1.12
+        problems.append(f"{report['tools']} tools, not the full profile's 10")
     if problems:
         raise SystemExit(f"not {dethrottled.__version__}: " + "; ".join(problems))
 

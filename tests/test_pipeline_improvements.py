@@ -298,3 +298,22 @@ def test_thorough_waits_for_the_web_chain_in_full(monkeypatch):
         {"url": "https://example.net/supplement", "title": "From Yandex", "engine": "yandex"}])
     rows, _ = search.search("a question", profile="thorough")
     assert "https://example.org/chain" in [r["url"] for r in rows]
+
+
+def test_link_density_is_judged_on_the_main_content_when_there_is_one():
+    """MDN's status pages: a short article inside thousands of sidebar links was
+    labelled navigation_only and rendered again for the same article."""
+    sidebar = "<nav>" + "".join(f"<a href='/r/{n}'>Reference entry {n}</a>"
+                                for n in range(800)) + "</nav>"
+    article = ("The teapot status code means the server refuses to brew coffee. " * 15)
+    page = f"<html><body>{sidebar}<main><article><p>{article}</p></article></main></body></html>"
+    assert page_details(page, "https://docs.example/418")["content_status"] == "complete"
+    # An index page keeps its links inside <main>: still navigation.
+    index = ("<html><body><main>" + "".join(
+        f"<a href='/p/{n}'>Topic page number {n}</a> " for n in range(60))
+        + "</main></body></html>")
+    assert page_details(index, "https://docs.example/")["content_status"] == "navigation_only"
+    # No <main>: the whole page decides, as before.
+    bare = "<html><body>" + "".join(f"<a href='/p/{n}'>Topic page number {n}</a> "
+                                    for n in range(60)) + "<p>Short note.</p></body></html>"
+    assert page_details(bare, "https://docs.example/")["content_status"] == "navigation_only"
