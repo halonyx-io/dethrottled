@@ -73,6 +73,8 @@ def main():
         readme = (ROOT / "README.md").read_text()
         if f"This checkout is **{__version__}**" not in readme:
             errors.append("README.md: checkout version does not match the package")
+        if f'badge/PyPI-v{__version__}-22d3ee" alt="PyPI version {__version__}"' not in readme:
+            errors.append("README.md: PyPI badge version does not match the package")
 
         models = {
             route.path: get_type_hints(route.endpoint)[route.dependant.body_params[0].name]
