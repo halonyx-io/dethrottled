@@ -1376,6 +1376,42 @@ async def _locator_diagnostics(page, locator) -> dict:
     return diagnostics
 
 
+async def _act_allowing_navigation(page, act, load_ms: int):
+    """Run a click or key press that may start a page load.
+
+    Playwright counts the wait for a navigation the action started inside the
+    action's own timeout (one second by default). A login form whose next page took
+    longer was reported as `click_actionability_timeout:detached` although the click
+    landed and the user was signed in. A main-frame navigation that started after
+    the action began, or Playwright's own "click action done", means the action
+    landed: wait for the new page instead of failing the step.
+    """
+    started = []
+
+    def on_request(request):
+        try:
+            if request.is_navigation_request() and request.frame == page.main_frame:
+                started.append(True)
+        except Exception:
+            pass
+
+    page.on("request", on_request)
+    try:
+        await act()
+        return True
+    except Exception as exc:
+        landed = started or "click action done" in str(exc)
+        if type(exc).__name__ != "TimeoutError" or not landed:
+            raise
+        try:
+            await page.wait_for_load_state("domcontentloaded", timeout=load_ms)
+        except Exception:
+            pass  # the next step, or the final page state, shows what loaded
+        return True
+    finally:
+        page.remove_listener("request", on_request)
+
+
 def _actionability_reason(diagnostics: dict, browser_error: str = "") -> str:
     message = browser_error.lower()
     for fragment, reason in (
@@ -1789,7 +1825,9 @@ async def _drive(state: dict, body: DriveRequest) -> dict:
                     # A popup can leave this headed tab in the background. Activate it
                     # before waiting for stable animation frames during actionability.
                     await page.bring_to_front()
-                    await target.click(timeout=s.ms or 8000)
+                    await _act_allowing_navigation(
+                        page, lambda: target.click(timeout=s.ms or 8000),
+                        min(30000, body.timeout_ms))
                 except Exception as exc:
                     await diagnosed_failure("click", target, exc, "actionability")
                 return True
@@ -1810,8 +1848,9 @@ async def _drive(state: dict, body: DriveRequest) -> dict:
         elif action == "press":
             async def call(s=s, scope=scope):
                 target = locator(s) if s.selector else scope.locator("body")
-                await target.press(s.value or "Enter", timeout=s.ms or 8000)
-                return True
+                return await _act_allowing_navigation(
+                    page, lambda: target.press(s.value or "Enter", timeout=s.ms or 8000),
+                    min(30000, body.timeout_ms))
         elif action == "select":
             async def call(s=s, scope=scope):
                 return await locator(s).select_option(s.value, timeout=s.ms or 8000)

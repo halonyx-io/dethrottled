@@ -21,6 +21,18 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.13.3", "date": "2026-12-21", "changes": [
+        _c("fixed", "drive",
+           "A `click` or `press` that submitted a form was reported failed "
+           "(`click_actionability_timeout:detached`) when the next page took longer "
+           "than the step's timeout, one second by default, and the remaining steps "
+           "were skipped, although the action had landed: on a login form the user "
+           "was signed in. The browser counted the wait for the new page inside the "
+           "action's own timeout. A main-frame navigation that starts after the action, "
+           "or the browser's own record that the click was performed, now means the "
+           "step succeeded; the next step waits for the new page's document. A timeout "
+           "with no navigation still fails."),
+    ]},
     {"version": "1.13.2", "date": "2026-12-21", "changes": [
         _c("fixed", "content_status",
            "A gated page (login, paywall, access denied, maintenance) kept the "
