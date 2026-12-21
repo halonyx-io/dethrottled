@@ -178,6 +178,9 @@ async def run(output):
     async with async_playwright() as p:
         browser = await p.chromium.launch(
             headless=False,
+            # Debian's Chromium on arm64 images (1.14.0); amd64 uses the default.
+            **({"executable_path": "/usr/bin/chromium"}
+               if os.path.exists("/usr/bin/chromium") else {}),
             args=[
                 "--no-sandbox",
                 "--disable-dev-shm-usage",

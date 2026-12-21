@@ -224,6 +224,21 @@ jobs:
           digest="${{ steps.build.outputs.digest }}"
           touch "/tmp/digests/${digest#sha256:}"
 
+      # Before anything is tagged: what the image holds, for its corresponding
+      # source, and a refusal if it holds software we may not redistribute.
+      - name: Inventory the image, and refuse what may not be redistributed
+        run: |
+          mkdir -p /tmp/inventory
+          python3 scripts/collect_sources.py inventory "$NAME@${{ steps.build.outputs.digest }}" \
+            --out "/tmp/inventory/${{ matrix.image }}-${{ matrix.arch }}.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: inventory-${{ matrix.image }}-${{ matrix.arch }}
+          path: /tmp/inventory/*
+          if-no-files-found: error
+          retention-days: 7
+
       - uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.image }}-${{ matrix.arch }}
@@ -231,8 +246,59 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  image-tags:
+  # The corresponding source of everything in the images (Debian and Alpine
+  # packages, copyleft Python packages), published beside them before they are
+  # tagged: an image is never offered without its source.
+  sources:
     needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    env:
+      NAME: ghcr.io/${{ github.repository_owner }}/dethrottled-sources
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: inventory-*
+          path: /tmp/inventory
+          merge-multiple: true
+
+      - uses: oras-project/setup-oras@v1
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Collect and verify the sources
+        run: python3 scripts/collect_sources.py fetch /tmp/inventory/*.json --out /tmp/sources
+
+      - name: Publish them as dethrottled-sources, never replacing a version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          if oras manifest fetch "$NAME:$version" > /dev/null 2>&1; then
+            echo "$NAME:$version is already published; a published version is never replaced" >&2
+            exit 1
+          fi
+          cd /tmp/sources
+          # One layer per file: a source package unchanged since an earlier
+          # release is stored once and not uploaded again.
+          find . -type f -printf '%P\n' | sort > /tmp/files
+          oras push "$NAME:$version" \
+            --artifact-type application/vnd.halonyx.dethrottled.sources.v1 \
+            --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "org.opencontainers.image.description=Corresponding source for the dethrottled $version images" \
+            --annotation "org.opencontainers.image.version=$version" \
+            $(cat /tmp/files)
+          oras manifest fetch "$NAME:$version" | python3 -c 'import json,sys; m=json.load(sys.stdin); n=len(open("/tmp/files").read().split()); assert len(m["layers"]) == n, (len(m["layers"]), n); print(n, "files")'
+
+  image-tags:
+    needs: [images, sources]
     runs-on: ubuntu-latest
     permissions:
       contents: read

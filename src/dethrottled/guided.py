@@ -13,6 +13,27 @@ from pathlib import Path
 GIB = 1024**3
 PLAN_KEY = "x-dethrottled-guided"
 DISK_GIB = {"default": 12, "media": 15}
+# Lite (called Light before 1.14): the same API and MCP surface, without the optional
+# background work. One definition for Guided Setup, `stack up --lite` and the
+# docker-compose.lite.yml overlay (tests/test_stack.py keeps the three identical).
+LITE_SETTINGS = {"DETHROTTLED_RERANK": "0", "DETHROTTLED_CORPUS_AUTOINDEX": "0",
+                 "DETHROTTLED_MULTILINGUAL_CORPUS": "0", "DETHROTTLED_TOR": "0"}
+SHAPES = {"lite", "full"}
+# What each shape is, in the words Guided Setup, `stack up --help` and the docs use.
+# Memory: the whole default stack, measured fresh on x86-64 and ARM64 (docs/REQUIREMENTS.md).
+SHAPE_TEXT = {
+    "lite": "Search, page reads with the browser, documents and OCR, research, crawls and "
+            "batch jobs. No background corpus indexing, multilingual embeddings, reranker "
+            "or Tor. Measured on 1.14.0: 1.0-1.3 GiB idle, 1.4-2.2 GiB after reads.",
+    "full": "Everything in Lite, plus background corpus indexing with multilingual "
+            "embeddings, search over Tor as a last fallback, and optional speech "
+            "transcription. Measured on 1.14.0: 1.0-1.4 GiB idle, 2.2-3.4 GiB after reads.",
+}
+
+
+def shape_name(shape):
+    """A saved plan's shape: "light", from plans saved before 1.14, is Lite."""
+    return "lite" if shape == "light" else shape
 
 
 _TIMEZONE = re.compile(r"[A-Za-z][A-Za-z0-9_+\-]*(?:/[A-Za-z0-9_+\-]+){0,2}")
@@ -240,8 +261,8 @@ def load(path):
             or (ocr_threads is not None and not 1 <= ocr_threads <= 8)):
         raise ValueError("Guided Setup port, profile, concurrency or thread count is invalid.")
     shape = meta.get("shape")
-    if shape not in {None, "light", "full"}:
-        raise ValueError("Guided Setup shape must be light or full.")
+    if shape not in {None, "light", *SHAPES}:
+        raise ValueError("Guided Setup shape must be lite or full.")
     flags = {}
     for key, name in (("DETHROTTLED_MULTILINGUAL_CORPUS", "multilingual"),
                       ("DETHROTTLED_TOR", "tor")):
@@ -306,14 +327,13 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
     def pick(title, explanation, options, recommended):
         return choose(title, explanation, options, recommended, ask)
 
-    shape = pick("Light or full?",
-                 "Light runs search, page reads (browser included), documents, research and "
-                 "batch jobs, with no reranker, no background corpus indexing, no multilingual "
-                 "embeddings and no Tor search: the lowest idle memory. Full adds them. The API "
-                 "is the same either way; run setup again to switch, nothing is migrated.",
-                 {"light": "Light", "full": "Full"},
-                 previous.get("guided", {}).get(PLAN_KEY, {}).get("shape")
-                 or ("light" if (machine["docker_ram"] or 0) < 8 * GIB else "full"))
+    shape = pick("Lite or Full?",
+                 f"Lite: {SHAPE_TEXT['lite']}\nFull: {SHAPE_TEXT['full']}\nThe API and MCP "
+                 "tools are the same either way. `stack up --lite` or `--full` switches later; "
+                 "nothing is migrated. Under 8 GiB of Docker memory, Lite is recommended.",
+                 {"lite": "Lite", "full": "Full"},
+                 shape_name(previous.get("guided", {}).get(PLAN_KEY, {}).get("shape"))
+                 or ("lite" if (machine["docker_ram"] or 0) < 8 * GIB else "full"))
     usage = pick("How will you use Dethrottled?",
                  "More clients may benefit from parallel reads. Remote clients need authenticated "
                  "REST or MCP. This plan keeps the raw API on loopback.",
@@ -323,7 +343,7 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                 "Leave room for local models, other services or everyday desktop work.",
                 {"shared": "Yes, leave headroom", "dedicated": "Mostly dedicated to Dethrottled"},
                 "shared")
-    if shape == "light":
+    if shape == "lite":
         profile = "default"
     else:
         profile = pick("Which readers do you need?",
@@ -348,8 +368,8 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                    "Fewer threads leave CPU for other requests.",
                    {1: "One thread", 2: "Two threads", 4: "Four threads", 8: "Eight threads"},
                    advice["threads"])
-    light = shape == "light"
-    rerank = False if light else pick(
+    lite = shape == "lite"
+    rerank = False if lite else pick(
         "Use the local search reranker?",
         "Ettin reorders search results two and three and adds local inference work and "
         "about 290 MB of memory. In a blind test it picked the better page no more often "
@@ -366,17 +386,17 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                        "Half the visible CPUs, up to eight, leaves room for overlapping work.",
                        {n: f"{n} threads" for n in sorted({1, 2, 4, 8, advice["ocr_threads"]})
                         if n <= (machine["cpus"] or 1)}, advice["ocr_threads"])
-    index = False if light else pick(
+    index = False if lite else pick(
         "Automatically add eligible public reads to the corpus?",
         "This adds background indexing after reads. Turning it off preserves the existing "
         "corpus and its normal retention policy.",
         {True: "Index eligible reads", False: "Pause automatic indexing"}, advice["index"])
-    multilingual = False if light else pick(
+    multilingual = False if lite else pick(
         "Index the corpus with multilingual E5 as well as English MiniLM?",
         "E5 found far more answers in testing, across languages too (evaluations/corpus-v2). "
         "It roughly triples indexing work and adds a 465 MB model.",
         {True: "MiniLM and E5", False: "MiniLM only"}, True)
-    tor = False if light else pick(
+    tor = False if lite else pick(
         "Keep search over Tor as a last fallback?",
         "It is used only when every direct search route fails; its container idles at about "
         "50 MB.", {True: "Keep the Tor fallback", False: "No Tor"}, True)
@@ -413,24 +433,36 @@ def run_guided(args, engine, previous, existing, run, check_port, ask=input):
                     rerank_threads=rerank_threads, ocr_threads=ocr_threads,
                     network=network, shape=shape, multilingual=multilingual, tor=tor,
                     **identity)
-    if previous.get("guided"):
-        print("\nCurrent saved settings:")
-        print(json.dumps(previous["guided"], indent=2))
-    print("\nProposed Compose override:")
-    print(json.dumps(plan, indent=2))
+    left_out = [name for name, on in (("background corpus indexing", index),
+                                      ("multilingual E5", multilingual),
+                                      ("the reranker", rerank), ("Tor", tor)) if not on]
+    print(f"\nPlan: {shape.capitalize()}, "
+          f"{'speech included' if profile == 'media' else 'no speech'}, "
+          f"{concurrency} render slot{'s' if concurrency > 1 else ''}, "
+          f"{threads} embedding thread{'s' if threads > 1 else ''}, "
+          f"{ocr_threads} OCR threads, {network} browser network, "
+          f"{'GPU' if gpu else 'software'} rendering, port {port}.")
+    if left_out:
+        print("Left out: " + ", ".join(left_out) + ".")
     output = args.output or Path("dethrottled.guided.json")
-    if ask(f"Save to {output}? [y/N] ").strip().lower() not in {"y", "yes"}:
+    if ask(f"Save the plan to {output}? [y/N] ").strip().lower() not in {"y", "yes"}:
         print("No configuration saved.")
         return 0
-    with output.open("x", encoding="utf-8") as stream:
+    if output.exists() and ask(f"{output} exists. Replace it? [y/N] ").strip().lower() not in {
+            "y", "yes"}:
+        print("No configuration saved; choose another file with --output.")
+        return 0
+    with output.open("w", encoding="utf-8") as stream:
         json.dump(plan, stream, indent=2)
         stream.write("\n")
-    print("Saved. To apply the plan to the managed stack:")
-    print(f"dethrottled stack up --config {shlex.quote(str(output))}")
+    print(f"Saved. The managed stack applies it with: dethrottled stack up --config "
+          f"{shlex.quote(str(output))}")
     print("From a GitHub checkout, using a POSIX shell:")
     profiles = f" --profile {profile}" if profile != "default" else ""
     print(f"DETHROTTLED_BIND=127.0.0.1 DETHROTTLED_PORT={port} docker compose -p {args.project}"
           f" -f docker-compose.yml -f {shlex.quote(str(output.resolve()))}{profiles} up -d")
     if usage == "remote":
         print("Set up authenticated REST/MCP separately using docs/PUBLIC-ACCESS.md.")
+    if ask("Start the managed stack with this plan now? [y/N] ").strip().lower() in {"y", "yes"}:
+        args.start_config = output
     return 0

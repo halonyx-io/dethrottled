@@ -226,6 +226,26 @@ jobs:
           docker build -f format-worker/Dockerfile -t dethrottled-formats:one-zero-candidate .
           docker tag dethrottled-tor:ci dethrottled-tor:one-zero-candidate
           python3 evaluations/release/compose-check.py --no-build --out /tmp/release-gates
+      - name: Browser-worker tests in the DNB image, real browser included
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" --entrypoint sh dethrottled-dnb:one-zero-candidate -c \
+            'cp -r /app /tmp/w && cp /repo/experiments/dnb/*.py /repo/browser-search/*.py /tmp/w/ &&
+             cd /tmp/w && pip install -q --target /tmp/p pytest &&
+             PYTHONPATH=/tmp/p:/tmp/w:/repo/src python -m pytest -q -rs test_*.py'
+      # What release.yml checks before it tags anything: every image it would
+      # publish holds no Google browser, no Widevine and no unreviewed library
+      # bundled in a wheel. On AMD64 the browser image holds Chrome and is never
+      # published, so only ARM64 checks it.
+      - name: The images may be published
+        run: |
+          for image in dethrottled:ci dethrottled-tor:ci dethrottled-media:ci \
+                       dethrottled-adapters:ci dethrottled-formats:one-zero-candidate; do
+            python3 scripts/collect_sources.py inventory "$image" --out /tmp/inventory.json
+          done
+          if [ "$(uname -m)" = aarch64 ]; then
+            python3 scripts/collect_sources.py inventory dethrottled-dnb:one-zero-candidate \
+              --out /tmp/inventory.json
+          fi
       - name: Boot a fresh installed wheel with DNB
         run: |
           python3 -m venv /tmp/dethrottled-wheel

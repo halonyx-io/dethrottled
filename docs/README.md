@@ -44,7 +44,7 @@ support for its answer.
 The raw API is local and unauthenticated. REST/MCP adapters add public identity,
 policy and shared admission; they are optional services, not built-in API
 routes. Base Compose includes the API, DNB, SearXNG, the format reader and Tor
-(the last search fallback, left out by the Light setup). Speech uses an
+(the last search fallback, left out by Lite). Speech uses an
 automatically connected profile; public adapters use an overlay.
 
 [Benchmarks](BENCHMARKS.md) collects the comparison, speed and two-device measurements.

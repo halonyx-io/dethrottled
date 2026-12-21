@@ -121,8 +121,14 @@ reciprocal-rank fusion. It is not the default web ranking policy. Negative terms
 such as `-deprecated` exclude matching passages. `domains` is a comma-separated
 exact-host/subdomain filter. HTTP/MCP return at most ten results.
 
-Model weights, 384-dimensional vectors, pooling, E5 query/passage prefixes and
-model-specific floors are unchanged. With no caller override, MiniLM uses 0.22
+384-dimensional vectors, pooling, E5 query/passage prefixes and model-specific
+floors are unchanged. Since 1.14.0 the image's E5 weights are int8; their
+vectors form a separate index (`e5-<revision>-int8`). When the models change, the
+worker re-embeds earlier sources from their retained text in the background,
+between new reads, and `/corpus/stats` reports `index.maintenance.model_refresh:
+true` until every source is requeued; a source whose retained text has expired
+is not re-embedded. The 0.77 floor was rechecked against the corpus evaluations
+([report](../evaluations/efficiency/results/2026-12-21-embeddings/REPORT.md)). With no caller override, MiniLM uses 0.22
 and E5 0.77. The request `floor` overrides MiniLM; E5 keeps its separately
 configured `DETHROTTLED_E5_FLOOR`, as in the v1 dual retriever. One model's
 cosine score is never treated as the other's.

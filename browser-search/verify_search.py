@@ -64,9 +64,8 @@ async def verify(base):
     # network policy has its own tests.
     os.environ['DETHROTTLED_ADBLOCK'] = '0'
     async with async_playwright() as playwright:
-        channel = service.browser_channel()  # Chrome on amd64 images (1.9.0)
-        browser = await playwright.chromium.launch(
-            headless=False, **({"channel": channel} if channel else {}))
+        # Chrome's channel on amd64, Debian's Chromium path on arm64 (1.14.0).
+        browser = await playwright.chromium.launch(headless=False, **service.browser_target())
         try:
             service.ENGINES = {name: (f'{base}/{name}?q=', 'a.result-link', '.result-snippet')
                                for name in service.ENGINES}

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Memory of a whole Light stack, freshly started: what a new install idles at.
+"""Memory of a whole stack, freshly started: what a new install idles at.
 
-Starts the repository's Compose file under a throwaway project with the override
-Guided Setup writes for "Light" (built by guided.override itself), existing
-images and empty volumes, and an empty env file so no local .env leaks in. It
-records each container's memory once the stack is ready and quiet, again after a
-small burst of reads, and removes the project, volumes included.
+Starts the repository's Compose file under a throwaway project with existing
+images, empty volumes and an empty env file so no local .env leaks in. --shape
+lite (the default) adds the override Guided Setup writes for Lite (built by
+guided.override itself); --shape full adds nothing, which is the Full stack that
+`docker compose up` and `dethrottled stack up` start. It records each
+container's memory once the stack is ready and quiet, again after a small burst
+of reads, and removes the project, volumes included.
 
-  python3 evaluations/efficiency/light_stack.py --out evaluations/efficiency/results/DATE-light
+  python3 evaluations/efficiency/stack_memory.py --shape lite --out RESULTS_DIR
+  python3 evaluations/efficiency/stack_memory.py --shape full --out RESULTS_DIR
 """
 from __future__ import annotations
 
@@ -25,10 +28,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from dethrottled import guided  # noqa: E402
+from dethrottled import __version__, guided  # noqa: E402
 
-PROJECT, PORT = "dethrottled-efflight", 19192
-VERSION = "1.11.3"
+PROJECT, PORT = "dethrottled-effstack", 19192
+VERSION = __version__  # the checkout's own images unless --version says otherwise
 QUERIES = ["glacier mass balance measurement methods", "tcp keepalive linux tuning guide",
            "medieval bookbinding techniques overview"]
 PDF = "https://arxiv.org/pdf/1706.03762v7"
@@ -39,9 +42,12 @@ def compose(env_file, override, *args, check=True):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("COMPOSE_", "DETHROTTLED_"))}
     env.update(DETHROTTLED_VERSION=VERSION, DETHROTTLED_PORT=str(PORT))
-    return subprocess.run(["docker", "compose", "--env-file", env_file, "-p", PROJECT,
-                           "-f", str(ROOT / "docker-compose.yml"), "-f", override, *args],
-                          cwd=ROOT, env=env, capture_output=True, text=True, check=check)
+    result = subprocess.run(["docker", "compose", "--env-file", env_file, "-p", PROJECT,
+                             "-f", str(ROOT / "docker-compose.yml"), "-f", override, *args],
+                            cwd=ROOT, env=env, capture_output=True, text=True)
+    if check and result.returncode:
+        raise SystemExit("docker compose " + " ".join(args) + " failed:\n" + result.stderr[-2000:])
+    return result
 
 
 def call(path, body=None, timeout=300):
@@ -76,19 +82,21 @@ def main():
     global VERSION
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", required=True)
-    parser.add_argument("--version", default="1.11.3")
+    parser.add_argument("--version", default=VERSION)
     parser.add_argument("--settle", type=int, default=180)
+    parser.add_argument("--shape", choices=("lite", "full"), default="lite")
     args = parser.parse_args()
     VERSION = args.version
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    plan = guided.override(PROJECT, PORT, "default", 1, 2, False, False, None,
-                           rerank_threads=4, shape="light", multilingual=False, tor=False)
-    work = Path(tempfile.mkdtemp(prefix="efflight-"))
-    override, env_file = work / "light.yml", work / "empty.env"
+    plan = (guided.override(PROJECT, PORT, "default", 1, 2, False, False, None,
+                            rerank_threads=4, shape="lite", multilingual=False, tor=False)
+            if args.shape == "lite" else {"services": {}})
+    work = Path(tempfile.mkdtemp(prefix="effstack-"))
+    override, env_file = work / f"{args.shape}.yml", work / "empty.env"
     override.write_text(json.dumps(plan))
     env_file.write_text("")
-    record = {"version": VERSION, "plan": plan, "services": compose(
+    record = {"version": VERSION, "shape": args.shape, "plan": plan, "services": compose(
         str(env_file), str(override), "config", "--services").stdout.split()}
     try:
         compose(str(env_file), str(override), "up", "-d", "--no-build")
@@ -120,9 +128,11 @@ def main():
         record["after_300s"] = memory()
     finally:
         compose(str(env_file), str(override), "down", "-v", "--remove-orphans", check=False)
-    (out / "light-stack.json").write_text(json.dumps(record, indent=1) + "\n")
-    digest = hashlib.sha256((out / "light-stack.json").read_bytes()).hexdigest()
-    (out / "SHA256SUMS").write_text(f"{digest}  light-stack.json\n")
+    name = f"{args.shape}-stack.json"
+    (out / name).write_text(json.dumps(record, indent=1) + "\n")
+    digest = hashlib.sha256((out / name).read_bytes()).hexdigest()
+    with open(out / "SHA256SUMS", "a") as sums:
+        sums.write(f"{digest}  {name}\n")
     print(json.dumps({k: record[k] for k in ("services", "idle", "burst", "after_300s")
                       if k in record}, indent=1))
 

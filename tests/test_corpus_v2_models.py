@@ -2,15 +2,15 @@
 
 import pytest
 
-from dethrottled.corpus import MODELS
+from dethrottled.corpus import MODELS, e5_model_file
 from dethrottled.corpus_chunks import chunks
 from dethrottled.corpus_v2 import CorpusV2
 from dethrottled.evidence import Documents
 
 available = all(
-    (MODELS / directory / name).is_file()
-    for directory in ("emb-minilm", "emb-e5")
-    for name in ("model.onnx", "tokenizer.json")
+    path.is_file()
+    for path in (MODELS / "emb-minilm" / "model.onnx", MODELS / "emb-minilm" / "tokenizer.json",
+                 e5_model_file(), MODELS / "emb-e5" / "tokenizer.json")
 )
 
 

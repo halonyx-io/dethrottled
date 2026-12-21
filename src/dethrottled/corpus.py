@@ -37,6 +37,16 @@ MODELS = _paths.model_dir()
 ENGLISH_MODEL = str(MODELS / "emb-minilm")
 
 
+def e5_model_file():
+    """The E5 weights present: the image's int8 file, or fp32 from fetch-models.sh."""
+    quantized = MODELS / "emb-e5" / "model-int8.onnx"
+    return quantized if quantized.is_file() else MODELS / "emb-e5" / "model.onnx"
+
+
+# Vectors from int8 and fp32 E5 differ slightly, so they are indexed apart.
+E5_VARIANT = "-int8" if e5_model_file().name == "model-int8.onnx" else ""
+
+
 # Preserve the existing candidate floor. Its original small calibration did
 # not establish general answerability: later multilingual/negative tests found
 # above-floor irrelevant matches. V2 additionally checks retrieval support and
@@ -95,7 +105,7 @@ def _model(name="minilm"):
             # which is why setting it here never suppressed it. See _quiet.py.
             options.log_severity_level = 3
             session = onnxruntime.InferenceSession(
-                (ENGLISH_MODEL if name == "minilm" else str(MODELS / "emb-e5")) + "/model.onnx",
+                ENGLISH_MODEL + "/model.onnx" if name == "minilm" else str(e5_model_file()),
                 options,
                 providers=["CPUExecutionProvider"])
             tokenizer = Tokenizer.from_file((ENGLISH_MODEL if name == "minilm"
@@ -465,7 +475,7 @@ class Corpus:
 
 
 class MultilingualCorpus(Corpus):
-    model_name = "e5-" + os.getenv("DETHROTTLED_E5_REVISION", "v1")[:12]
+    model_name = "e5-" + os.getenv("DETHROTTLED_E5_REVISION", "v1")[:12] + E5_VARIANT
     floor = float(os.getenv("DETHROTTLED_E5_FLOOR", ".77"))
 
     def _embed(self, texts, *, query=False):

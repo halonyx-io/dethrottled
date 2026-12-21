@@ -25,7 +25,11 @@ MCP serves ten tools by default. `document` and `fetch_job` take an `action`, an
 `server_info` a `section`; each refuses an argument that belongs to one of its
 other actions rather than dropping it. `MCP_TOOL_PROFILE=core` (or
 `dethrottled mcp --tools core`) keeps `search`, `fetch`, `research`, `document`,
-`drive` and `server_info`.
+`drive` and `server_info`. `search`, `fetch` and `document` carry
+`_meta: {"anthropic/alwaysLoad": true}`: a client that defers tool definitions
+until the model searches for them (Claude Code's tool search) loads those three
+at once and the rest on demand, which measured cheaper per task than deferring
+all ten ([agent legwork](../evaluations/agent-legwork-2026-12/README.md)).
 `workflow.next_actions` names the 1.12 tool; MCP folds a merged tool's action
 into `arguments` so the entry can be called as it stands, and REST keeps it as a
 separate `action` field so `arguments` stays a valid body for `endpoint`.
@@ -135,7 +139,9 @@ addresses lists them under `duplicates`. They also expose `engines_consensus` an
 `consensus_score`; `DETHROTTLED_SEARCH_FANOUT=1` adds `fanout_queries`.
 The first row and `/v2/search` carry `dated_results`, `date_coverage`,
 `deduplication`, `freshness_note`,
-`decoy_buckets` and, when enabled, `semantic_cache` hit provenance. `date_source="snippet"` means the date was
+`decoy_buckets` and, when enabled, `semantic_cache` hit provenance. Over MCP,
+search rows leave out empty fields and the per-engine `search_attempts` log
+(about 40% fewer characters); `diagnostics=true` returns the full envelope. `date_source="snippet"` means the date was
 parsed from result text, not supplied by the engine; treat it as a lead. A
 nonempty `decoy_buckets` report means a low-coherence source was dropped only
 because another source proved the query could be echoed.

@@ -1847,6 +1847,10 @@ def read_document(body: DocumentReadBody):
                    focus_status="term_matches" if evidence else "no_term_matches",
                    truncated=len(selected) < len(text), next_offset=None)
     else:
+        # The stored metadata keeps the original read's focus and excerpts; they do
+        # not describe this unfocused range, and repeating them costs every reader.
+        for key in ("evidence", "focus", "focus_status"):
+            row.pop(key, None)
         end = min(len(text), body.offset + body.max_chars)
         row.update(content=text[body.offset:end], offset=body.offset,
                    truncated=end < len(text), next_offset=end if end < len(text) else None)

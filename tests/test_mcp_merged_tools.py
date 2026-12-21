@@ -108,3 +108,20 @@ def test_job_reads_come_three_at_a_time_unless_asked(backend):
     assert calls[-1] == ("/jobs/read", {"job_id": "job_1", "cursor": 3, "limit": 10})
     with pytest.raises(ValueError, match="does not take: limit"):
         run(m.fetch_job(action="cancel", job_id="job_1", limit=2))
+
+
+def test_mcp_search_rows_leave_out_empty_fields_and_attempt_logs():
+    from dethrottled.mcp_adapter import _concise_search_rows
+
+    rows = [{"url": "https://example.org/a", "title": "A", "snippet": "s", "score": None,
+             "date_hint": None, "engines": ["web"], "decoy_buckets": [], "deduplication": {},
+             "freshness_note": "Most results are undated.", "search_attempts": [{"engine": "web"}],
+             "date_engines": {"yahoo": {}}, "engines_consensus": 1, "cached": False},
+            {"url": "https://example.org/b", "title": "B", "snippet": "", "published_age_days": 0}]
+    slim = _concise_search_rows(rows)
+    assert slim[0] == {"url": "https://example.org/a", "title": "A", "snippet": "s",
+                       "engines": ["web"], "freshness_note": "Most results are undated.",
+                       "date_engines": {"yahoo": {}}, "engines_consensus": 1, "cached": False}
+    # False and 0 are information, not emptiness.
+    assert slim[1] == {"url": "https://example.org/b", "title": "B", "published_age_days": 0}
+    assert _concise_search_rows({"detail": "error"}) == {"detail": "error"}

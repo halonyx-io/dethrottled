@@ -52,17 +52,28 @@ RUN if [ "$WITH_MODELS" = "1" ]; then \
     fi
 
 # Separate multilingual index; the model revision is part of stored vector IDs.
+# E5 ships quantized to int8 (scripts/quantize_e5.py): about 1% lower retrieval
+# MRR than fp32, 28% faster indexing, about 320 MiB less memory and a 350 MB
+# smaller image. The fp32 download and the onnx package used to quantize it stay
+# out of the image, and the output must match the pinned hash (it is identical
+# on AMD64 and ARM64).
 ENV DETHROTTLED_E5_REVISION=$E5_REVISION
+ARG E5_INT8_SHA256=d5686467c5fb586017227d943430faf129d3d22353bbd5979150a70534b635cd
+COPY scripts/quantize_e5.py /tmp/quantize_e5.py
 RUN if [ "$WITH_MODELS" = "1" ]; then \
         mkdir -p /opt/dethrottled/models/emb-e5 \
      && base=https://huggingface.co/intfloat/multilingual-e5-small/resolve/$E5_REVISION \
-     && curl -fsSL --retry 6 --retry-max-time 600 -o /opt/dethrottled/models/emb-e5/model.onnx "$base/onnx/model.onnx" \
-     && curl -fsSL --retry 6 --retry-max-time 600 -o /opt/dethrottled/models/emb-e5/tokenizer.json "$base/tokenizer.json"; \
-    fi
+     && curl -fsSL --retry 6 --retry-max-time 600 -o /tmp/e5-fp32.onnx "$base/onnx/model.onnx" \
+     && curl -fsSL --retry 6 --retry-max-time 600 -o /opt/dethrottled/models/emb-e5/tokenizer.json "$base/tokenizer.json" \
+     && pip install --no-cache-dir --target /tmp/onnx-build onnx==1.20.1 \
+     && PYTHONPATH=/tmp/onnx-build python /tmp/quantize_e5.py /tmp/e5-fp32.onnx \
+          /opt/dethrottled/models/emb-e5/model-int8.onnx --expect "$E5_INT8_SHA256" \
+     && rm -rf /tmp/e5-fp32.onnx /tmp/onnx-build; \
+    fi; rm -f /tmp/quantize_e5.py
 
 # Source-only updates reuse dependency and model layers. Freeze the deployed
 # runtime independently of Python source-install compatibility ranges.
-COPY Dockerfile pyproject.toml setup.py MANIFEST.in README.md AGENTS.md SKILL-dethrottled.md SECURITY.md ROADMAP.md LICENSE THIRD-PARTY-NOTICES.md .dockerignore docker-compose.yml docker-compose.agents.yml docker-compose.gpu.yml docker-compose.pdf-worker.yml ./
+COPY Dockerfile pyproject.toml setup.py MANIFEST.in README.md AGENTS.md SKILL-dethrottled.md SECURITY.md ROADMAP.md LICENSE THIRD-PARTY-NOTICES.md .dockerignore docker-compose.yml docker-compose.agents.yml docker-compose.gpu.yml docker-compose.lite.yml docker-compose.pdf-worker.yml ./
 COPY docker/ ./docker/
 COPY browser-search/ ./browser-search/
 COPY experiments/dnb/*.py experiments/dnb/start.sh ./experiments/dnb/

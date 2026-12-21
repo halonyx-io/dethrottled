@@ -164,7 +164,7 @@ def browser_refusal(container_id):
     return ' | '.join(lines[-2:])[:300]
 
 
-def inspect_status(project, port, profile):
+def inspect_status(project, port, profile, tor=True, shape=None):
     active = containers(project)
     services = {}
     for c in active:
@@ -177,7 +177,8 @@ def inspect_status(project, port, profile):
                          'starting': 'initializing'}.get(health, 'unavailable')
         services[name] = {'state': readiness, 'container_state': state['Status'],
                           'health': health}
-    expected = BASE + (['media-worker'] if profile == 'media' else [])
+    expected = (BASE + (['tor'] if tor else [])
+                + (['media-worker'] if profile == 'media' else []))
     for name in expected:
         services.setdefault(name, {'state': 'unavailable', 'container_state': 'missing'})
     api = next((c for c in active if c['Config']['Labels'][
@@ -223,10 +224,19 @@ def inspect_status(project, port, profile):
                 'The browser worker would not start without its egress firewall. Allow it '
                 'NET_ADMIN (the Compose file asks for it), or run `dethrottled stack configure` '
                 'and choose the Gate network lane.'))
+    # Tor has no health check: a running container is as ready as it reports.
     return {'project': project, 'package_version': __version__, 'profile': profile,
+            **({'shape': shape} if shape else {}),
             'endpoint': f'http://127.0.0.1:{port}', 'services': services,
-            'ready': all(services[n]['state'] == 'ready' for n in expected),
+            'ready': all(services[n]['state'] == 'ready'
+                         or (n == 'tor' and services[n]['state'] == 'running')
+                         for n in expected),
             'volumes_preserved_on_down': True, 'selected_services': expected}
+
+
+def guided_text(shape):
+    from .guided import SHAPE_TEXT
+    return SHAPE_TEXT[shape].replace('%', '%%')
 
 
 def main(argv=None):
@@ -240,6 +250,11 @@ def main(argv=None):
     parser.add_argument('--build', action='store_true',
                         help='Build every image from the bundled sources instead of '
                              'downloading the prebuilt ones (stack up)')
+    shape = parser.add_mutually_exclusive_group()
+    shape.add_argument('--lite', action='store_true',
+                       help='Start Lite (stack up). ' + guided_text('lite'))
+    shape.add_argument('--full', action='store_true',
+                       help='Start Full, the default (stack up). ' + guided_text('full'))
     parser.add_argument('--json', action='store_true', help='Machine-readable final report')
     parser.add_argument('--output', type=Path, help='Save a Guided Setup override here')
     parser.add_argument('--config', type=Path, help='Apply a saved Guided Setup override')
@@ -251,6 +266,11 @@ def main(argv=None):
             raise StackError('--config is supported by stack up.')
         if args.build and args.action != 'up':
             raise StackError('--build is supported by stack up.')
+        if (args.lite or args.full) and args.action != 'up':
+            raise StackError('--lite and --full are supported by stack up.')
+        if (args.lite or args.full) and args.config:
+            raise StackError('--lite and --full choose a shape themselves; a Guided Setup '
+                             'override already holds one. Use one or the other.')
         if args.output and args.action != 'configure':
             raise StackError('--output is supported by stack configure.')
         plan = guided.load(args.config) if args.config else None
@@ -274,11 +294,28 @@ def main(argv=None):
         if args.action == 'configure':
             if args.json:
                 raise StackError('Guided Setup requires interactive choices.')
-            return guided.run_guided(args, engine, previous,
+            code = guided.run_guided(args, engine, previous,
                                      containers(args.project, managed=False), run, check_port)
-        plan = plan or previous.get('guided')
+            if code or not getattr(args, 'start_config', None):
+                return code
+            return main(['up', '--config', str(args.start_config),
+                         '--timeout', str(args.timeout)])
+        if args.lite or args.full:
+            # A one-word choice replaces any Guided Setup plan applied before.
+            shape = 'lite' if args.lite else 'full'
+            plan = None
+        else:
+            plan = plan or previous.get('guided')
+            shape = (guided.shape_name(plan[guided.PLAN_KEY].get('shape')) if plan
+                     else previous.get('shape')) or 'full'
         port = args.port or previous.get('port', 8787)
-        profile = args.profile or previous.get('profile', 'default')
+        profile = args.profile or ('default' if args.lite else None) or previous.get(
+            'profile', 'default')
+        tor = (shape != 'lite' and not (plan and plan['services'].get('tor', {}).get(
+            'profiles')))
+        if shape == 'lite' and profile != 'default' and not plan:
+            raise StackError('Lite runs the default reader profile; speech '
+                             '(--profile media) needs Full.')
         existing = containers(args.project)
         if args.action == 'up':
             port_is_ours = any(
@@ -305,9 +342,14 @@ def main(argv=None):
                 detected = guided.automatic(engine or {}, run)
                 if detected:
                     override['services']['dnb'].update(detected)
+                if shape == 'lite':
+                    override['services']['dethrottled']['environment'] = dict(
+                        guided.LITE_SETTINGS)
+                    # Tor is off, so its container is not started (`--profile tor` would).
+                    override['services']['tor']['profiles'] = ['tor']
             (context / 'managed.json').write_text(json.dumps(override, indent=2))
             settings.write_text(json.dumps({'port': port, 'profile': profile,
-                                           'version': __version__,
+                                           'shape': shape, 'version': __version__,
                                            **({'guided': plan} if plan else {})}, indent=2))
             if engine:
                 print(f'Docker host: {engine["Architecture"]}, {engine["NCPU"]} CPUs, '
@@ -355,15 +397,16 @@ def main(argv=None):
                             cwd=context)
                     run([*cmd, 'up', '-d'], capture=False, env=environment, cwd=context)
             except StackError as exc:
-                report = inspect_status(args.project, port, profile)
+                report = inspect_status(args.project, port, profile, tor, shape)
                 report.update(started=False, error=str(exc),
                               startup_seconds=round(time.monotonic() - started, 2))
                 print(json.dumps(report, indent=2))
                 return 1
             deadline = time.monotonic() + args.timeout
             while True:
-                report = inspect_status(args.project, port, profile)
+                report = inspect_status(args.project, port, profile, tor, shape)
                 accepted = all(s['state'] == 'ready' or (
+                    n == 'tor' and s['state'] == 'running') or (
                     n == 'media-worker' and s['state'] == 'initializing'
                     and s.get('probe', {}).get('initialization') == 'first_use_download')
                     for n, s in report['services'].items() if n in report['selected_services'])
@@ -376,7 +419,7 @@ def main(argv=None):
             if not accepted:
                 return 1
         elif args.action == 'status':
-            print(json.dumps(inspect_status(args.project, port, profile), indent=2))
+            print(json.dumps(inspect_status(args.project, port, profile, tor, shape), indent=2))
         else:
             if not existing:
                 print(json.dumps({'project': args.project, 'state': 'stopped',

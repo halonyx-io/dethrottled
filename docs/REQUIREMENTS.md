@@ -6,8 +6,8 @@ supply Docker workers, the browser, Tesseract or legacy system converters.
 
 | Route | Prerequisites | Capabilities |
 |---|---|---|
-| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Five default services from the release's prebuilt images (four with the Light setup, which leaves out Tor); sources bundled in the distribution build any image that cannot be downloaded, and on AMD64 always build the browser image |
-| GitHub clone then `docker compose up -d` | Git, Linux Docker Engine and Compose | The same five default services from the prebuilt images; `--build` builds them from the checkout |
+| `pip install dethrottled` then `dethrottled stack up` | Python 3.10+, running Linux Docker Engine and Compose plugin v2+; native AMD64 or ARM64 | Five default services from the release's prebuilt images (four with `--lite`, which leaves out Tor); sources bundled in the distribution build any image that cannot be downloaded, and on AMD64 always build the browser image |
+| GitHub clone then `docker compose up -d` | Git, Linux Docker Engine and Compose | The same five default services from the prebuilt images (add `-f docker-compose.lite.yml` after `-f docker-compose.yml` for Lite); `--build` builds them from the checkout |
 | Standalone `dethrottled` or direct library calls | Python 3.10+; optional libraries/system tools/workers as needed | Available features depend on what is installed and configured |
 
 Docker Desktop must use Linux containers. Native Linux AMD64/ARM64 stacks were
@@ -21,6 +21,49 @@ weights) and builds any it cannot download. First use of speech downloads its mo
 Network access and free disk space are required for these steps. The CLI checks
 Docker, Compose, platform and the requested port, reports host CPU/RAM, and never
 installs system packages, elevates privileges or changes firewall settings.
+
+## Full and Lite
+
+`docker compose up` and `dethrottled stack up` start **Full**. `dethrottled stack up
+--lite` starts **Lite**, and a later `stack up` keeps the shape; from a checkout,
+`docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d` does the
+same. Guided Setup (`dethrottled stack configure`) offers both. Both expose the
+same API routes and MCP tools.
+
+| | Full | Lite |
+|---|---|---|
+| Containers | API, DNB browser, SearXNG, format worker, Tor | The same without Tor |
+| Background corpus indexing; multilingual E5 | On; on (int8) | Off; off |
+| Search over Tor | On (last fallback) | Off |
+| Ettin reranker | Off unless enabled | Off |
+| Images (1.14.0, uncompressed), AMD64 | API 1.42 GB, DNB 1.91 GB, format worker 0.63 GB, SearXNG 0.39 GB, Tor 0.05 GB: about 4.4 GB | The same less Tor |
+| Images, ARM64 | API 1.43 GB, DNB 1.65 GB, format worker 0.66 GB, SearXNG 0.39 GB, Tor 0.06 GB: about 4.2 GB | The same less Tor |
+| Optional speech (`media`) | Adds a 1.27 GB image (1.12 GB on ARM64) and a model downloaded on first use | Not offered |
+
+Memory of whole fresh 1.14.0 stacks, idle, then after four concurrent searches
+with reads and a PDF, and five minutes later, on an x86-64 mini PC (8 cores, 16
+threads, 30 GiB) and an ARM64 board (8 cores, 11 GiB)
+([x86-64](../evaluations/efficiency/results/2026-12-21-stack-x86_64/),
+[ARM64](../evaluations/efficiency/results/2026-12-21-stack-arm64/)):
+
+| | Idle | After reads | Five minutes later |
+|---|---|---|---|
+| Full, x86-64 | 1,416 MiB | 2,818 MiB | 3,078 MiB |
+| Full, ARM64 | 1,038 MiB | 3,507 MiB | 2,274 MiB |
+| Lite, x86-64 | 1,345 MiB | 2,050 MiB | 2,156 MiB |
+| Lite, ARM64 | 995 MiB | 2,254 MiB | 1,391 MiB |
+
+The browser is most of the idle figure and most of the swing after reads. Full's
+API holds about 1 GiB after reads (the MiniLM and int8 E5 embedding models), Lite's
+about 0.2 GiB. These are observations of that test, not minimum requirements:
+more pages at once, large documents and long sessions use more. Guided Setup
+recommends Lite when Docker has less than 8 GiB of memory and plans for 12 GiB of
+free disk (15 with speech), which leaves room for builds, caches and retained
+data.
+
+On AMD64 the DNB browser image is built locally, because it contains Google
+Chrome, which is not redistributed; every other image, and on ARM64 the DNB image
+too (with Debian's Chromium), is downloaded prebuilt from GHCR.
 
 ## Historical 1.4.0 measurements
 
@@ -49,11 +92,12 @@ source data, corpus growth and optional model caches change actual disk use.
 A named volume surviving shutdown is expected; `stack down` does not reclaim it.
 
 The default DNB worker runs one browser installation through Patchright for
-search, rendering and browser interaction: Google Chrome on amd64, Chromium on
-arm64. It runs two headed instances of it: the drive browser, and a
+search, rendering and browser interaction: Google Chrome on amd64, Debian's
+Chromium on arm64. It runs two headed instances of it: the drive browser, and a
 render browser with default graphics that starts on demand and closes when idle.
 Rendered pages are extracted by the API; the worker carries no extraction
-library. The 1.12.0 worker image is 1.89 GB logical (amd64, Chrome). Compose
+library. The 1.14.0 worker image is 1.91 GB logical on amd64 (Chrome) and
+1.65 GB on arm64 (Chromium). Compose
 limits it to 4 GB of memory,
 4 CPUs and 2,048 tasks (threads count: a full benchmark load peaked at 1,124)
 and grants `NET_ADMIN` for its egress firewall at start.

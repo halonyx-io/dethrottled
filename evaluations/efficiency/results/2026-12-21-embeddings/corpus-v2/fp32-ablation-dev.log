@@ -1,0 +1,6 @@
+{"models": "both", "support": "standard", "positive_questions": 22, "recall_at_5": 0.6363636363636364, "negative_questions_with_hits": 0, "negative_questions": 24, "warm_median_ms": 7.393274951027706}
+{"models": "both-broad", "support": "broad", "positive_questions": 22, "recall_at_5": 0.9545454545454546, "negative_questions_with_hits": 10, "negative_questions": 24, "warm_median_ms": 7.682303985347971}
+{"models": "minilm", "support": "standard", "positive_questions": 22, "recall_at_5": 0.45454545454545453, "negative_questions_with_hits": 0, "negative_questions": 24, "warm_median_ms": 2.100126992445439}
+{"models": "minilm-broad", "support": "broad", "positive_questions": 22, "recall_at_5": 0.6363636363636364, "negative_questions_with_hits": 6, "negative_questions": 24, "warm_median_ms": 2.4643100041430444}
+{"models": "e5", "support": "standard", "positive_questions": 22, "recall_at_5": 0.45454545454545453, "negative_questions_with_hits": 0, "negative_questions": 24, "warm_median_ms": 4.4078635110054165}
+{"models": "e5-broad", "support": "broad", "positive_questions": 22, "recall_at_5": 0.9545454545454546, "negative_questions_with_hits": 5, "negative_questions": 24, "warm_median_ms": 4.536307533271611}

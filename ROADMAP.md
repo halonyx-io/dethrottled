@@ -6,10 +6,11 @@ dates: each step ships when its measurements and checks pass. The
 
 ## Near term
 
-1. **Light measured on ARM64.** The Light memory figure was measured on AMD64.
-2. **The comparison repeated.** The [1.12.0 scorecard](docs/COMPARISON.md) is
-   one host, one network and one window; a second host and a repeat of the
-   agent comparison with more runs per task would show how much of it holds.
+1. **The comparison repeated.** The [1.12.0 read benchmark](docs/COMPARISON.md)
+   is one host, one network and one window; a rerun on the current version and a
+   second host would show how much of it holds. The 1.14.0
+   [agent legwork rounds](evaluations/agent-legwork-2026-12/README.md) used one or
+   two runs per task; more runs would narrow their run-to-run spread.
 
 ## Not planned
 

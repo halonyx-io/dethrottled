@@ -847,3 +847,27 @@ def test_a_read_that_raises_in_a_crawl_says_so():
     entry = out["sources"][0]
     assert entry["failure_kind"] == "internal_error"
     assert entry["warnings"][0].startswith("internal_error:")
+
+
+def test_an_unfocused_document_read_does_not_repeat_the_original_focus(monkeypatch, tmp_path):
+    """A range read describes itself: the stored focus and excerpts belong to the
+    read that made the document, and repeating them cost every continuation."""
+    from fastapi.testclient import TestClient
+
+    from dethrottled import server
+    from dethrottled.evidence import Documents
+
+    docs = Documents(tmp_path / "evidence.sqlite")
+    monkeypatch.setattr(server, "documents", lambda: docs)
+    text = "Opening text. " * 200 + "ANSWER_MARKER forty-seven. " + "Closing text. " * 200
+    record = docs.put("local", "https://example.org/r", text, {
+        "quality": "ok", "warnings": [], "focus": "ANSWER_MARKER",
+        "focus_status": "term_matches", "evidence": [{"excerpt": "ANSWER_MARKER forty-seven"}]})
+    client = TestClient(server.app)
+    ranged = client.post("/documents/read", json={
+        "document_id": record["document_id"], "max_chars": 200, "offset": 100}).json()
+    assert ranged["content"] == text[100:300]
+    assert not {"evidence", "focus", "focus_status"} & set(ranged)
+    focused = client.post("/documents/read", json={
+        "document_id": record["document_id"], "focus": "ANSWER_MARKER", "max_chars": 500}).json()
+    assert focused["focus"] == "ANSWER_MARKER" and focused["evidence"]

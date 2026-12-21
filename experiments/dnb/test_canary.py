@@ -174,9 +174,10 @@ def test_real_browser_classification():
     async def run():
         async with async_playwright() as playwright:
             try:
-                # The worker's own browser: installed Chrome, as browser_channel() picks.
+                # The worker's own browser: Chrome when installed (AMD64), else
+                # Debian's Chromium (ARM64), as browser_target() picks.
                 browser = await playwright.chromium.launch(
-                    channel=service.browser_channel() or "chrome", headless=True)
+                    headless=True, **service.browser_target())
             except Exception as exc:  # no browser binary in this environment
                 pytest.skip(f"browser unavailable: {exc}")
             results = {}

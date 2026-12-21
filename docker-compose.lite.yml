@@ -1,0 +1,22 @@
+# Lite: the same API, MCP tools and REST surface as the default (Full) stack,
+# without the optional background work. Start it from a checkout with
+#
+#   docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d
+#
+# or, from the Python package, `dethrottled stack up --lite`. Both apply exactly
+# these settings (guided.LITE_SETTINGS; tests/test_stack.py keeps them equal).
+#
+# Left out: background corpus indexing (corpus_search then finds only what was
+# indexed before), multilingual embeddings, the reranker and search over Tor
+# (its container is not started; `--profile tor` brings it back). Search, page
+# reads with the browser, documents, OCR, research, crawls and batch jobs work
+# the same. See docs/REQUIREMENTS.md#full-and-lite for measured sizes and memory.
+services:
+  dethrottled:
+    environment:
+      DETHROTTLED_RERANK: "0"
+      DETHROTTLED_CORPUS_AUTOINDEX: "0"
+      DETHROTTLED_MULTILINGUAL_CORPUS: "0"
+      DETHROTTLED_TOR: "0"
+  tor:
+    profiles: ["tor"]

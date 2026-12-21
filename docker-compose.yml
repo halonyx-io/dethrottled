@@ -32,7 +32,7 @@ name: dethrottled
 services:
   dethrottled:
     build: .
-    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-api:${DETHROTTLED_VERSION:-1.13.3}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-api:${DETHROTTLED_VERSION:-1.14.0}
     ulimits:
       core: 0
     restart: unless-stopped
@@ -132,7 +132,7 @@ services:
       context: .
       dockerfile: browser-search/Dockerfile
       target: dnb
-    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-dnb:${DETHROTTLED_VERSION:-1.13.3}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-dnb:${DETHROTTLED_VERSION:-1.14.0}
     group_add: ["10001"]
     init: true
     restart: unless-stopped
@@ -218,7 +218,7 @@ services:
     build:
       context: .
       dockerfile: docker/tor/Dockerfile
-    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-tor:${DETHROTTLED_VERSION:-1.13.3}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-tor:${DETHROTTLED_VERSION:-1.14.0}
     restart: unless-stopped
     init: true
     read_only: true
@@ -239,7 +239,7 @@ services:
     build:
       context: .
       dockerfile: format-worker/Dockerfile
-    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-formats:${DETHROTTLED_VERSION:-1.13.3}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-formats:${DETHROTTLED_VERSION:-1.14.0}
     ulimits:
       core: 0
     init: true
@@ -253,7 +253,7 @@ services:
     build:
       context: .
       dockerfile: media-worker/Dockerfile
-    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-media:${DETHROTTLED_VERSION:-1.13.3}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-media:${DETHROTTLED_VERSION:-1.14.0}
     ulimits:
       core: 0
     init: true

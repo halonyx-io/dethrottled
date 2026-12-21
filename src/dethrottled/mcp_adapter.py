@@ -341,6 +341,25 @@ async def _backend_post(
 
 
 
+# The per-engine attempt log: search with diagnostics=true returns it in full.
+# date_engines stays: it is how a reader tells "no date source answered" from
+# "the page is undated".
+_SEARCH_DIAGNOSTIC_KEYS = ("search_attempts",)
+
+
+def _concise_search_rows(result):
+    """Search rows without empty fields or the per-engine attempt log.
+
+    An empty field says nothing a missing one does not, and the attempt log is what
+    diagnostics=true is for; every populated field stays. About 40% smaller.
+    """
+    if not isinstance(result, list):
+        return result
+    return [{key: value for key, value in row.items()
+             if key not in _SEARCH_DIAGNOSTIC_KEYS and value not in (None, "", [], {})}
+            if isinstance(row, dict) else row for row in result]
+
+
 def _compact_tool_result(result):
     """Keep every content block and structured payload; compact JSON text only."""
     def blocks(items):
@@ -457,7 +476,19 @@ async def search(
     back across engines by itself. diagnostics=true adds outcome/degraded and attempts.
     domains/exclude_domains restrict hosts; prefer_domains only reorders.
     """
-    return await _backend_post("/v2/search" if diagnostics else "/search", {
+    if diagnostics:
+        return await _backend_post("/v2/search", _search_body(
+            query, limit, fresh, rank, corpus, recency, categories, language, profile,
+            engines, cache_mode, max_age, ranking, prefer_domains, domains, exclude_domains))
+    return _concise_search_rows(await _backend_post("/search", _search_body(
+        query, limit, fresh, rank, corpus, recency, categories, language, profile,
+        engines, cache_mode, max_age, ranking, prefer_domains, domains, exclude_domains)))
+
+
+def _search_body(query, limit, fresh, rank, corpus, recency, categories, language, profile,
+                 engines, cache_mode, max_age, ranking, prefer_domains, domains,
+                 exclude_domains):
+    return {
         "query": query,
         "limit": _bounded_int(limit, 1, MAX_RESULTS),
         "fresh": fresh,
@@ -469,7 +500,7 @@ async def search(
         "profile": profile, "engines": engines, "cache_mode": cache_mode, "max_age": max_age,
         "ranking": ranking, "prefer_domains": prefer_domains or [],
         "domains": domains or [], "exclude_domains": exclude_domains or [],
-    })
+    }
 
 
 @mcp.resource("dethrottled://skill", name="skill", mime_type="text/markdown",
@@ -1065,9 +1096,15 @@ _PROFILES = {
     "full": list(_TOOLS),
     "core": ["search", "fetch", "research", "document", "drive", "server_info"],
 }
+# Clients that defer MCP tool definitions until the model searches for them
+# (Claude Code's tool search) load these three at once: nearly every task needs
+# them, and deferring them cost an extra model turn per task, 31% more per task in
+# evaluations/agent-legwork-2026-12. The rest stay behind search until needed.
+ALWAYS_LOAD = ("search", "fetch", "document")
 for _name in _PROFILES[MCP_TOOL_PROFILE]:
     _fn, _annotations = _TOOLS[_name]
-    mcp.add_tool(_fn, name=_name, annotations=_annotations)
+    mcp.add_tool(_fn, name=_name, annotations=_annotations,
+                 meta={"anthropic/alwaysLoad": True} if _name in ALWAYS_LOAD else None)
 
 
 async def _served_version():

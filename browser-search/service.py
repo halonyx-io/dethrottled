@@ -38,6 +38,11 @@ import patchright.async_api as browser_api
 browser_filter.install(browser_api)
 
 CHROME_PATH = Path("/opt/google/chrome/chrome")
+# Debian's open-source Chromium: the browser of every image that may be published
+# (ARM64, or DNB_BROWSER=chromium). Patchright's own "chromium" download is
+# Google's Chrome for Testing, which carries the proprietary Widevine module and
+# may not be redistributed, so no image installs it (1.14.0).
+CHROMIUM_PATH = Path("/usr/bin/chromium")
 # WebRTC may not send UDP outside a proxy. On the native lane there is no
 # proxy, so this closes the one browser path that could reach an address
 # without DNS or a request the guard sees (a STUN/TURN server at a private
@@ -97,7 +102,9 @@ async def start_browser(playwright, options, identity="public"):
     if not endpoint:
         return await playwright.chromium.launch(**options)
     remote = {key: value for key, value in options.items()
-              if key not in {"downloads_path", "ignore_default_args"}}
+              if key not in {"downloads_path", "ignore_default_args", "executable_path"}}
+    if options.get("executable_path"):
+        remote["executablePath"] = options["executable_path"]
     if options.get("ignore_default_args"):
         remote["ignoreDefaultArgs"] = options["ignore_default_args"]
     browser = await playwright.chromium.connect(
@@ -108,12 +115,13 @@ async def start_browser(playwright, options, identity="public"):
 
 
 def browser_channel():
-    """Google Chrome when the image has it, else Patchright's bundled Chromium.
+    """Google Chrome when the image has it, else None (Chromium).
 
     DETHROTTLED_BROWSER_CHANNEL: auto (default), chrome or chromium. Chrome
     read Google search 8 times in 8 where Chromium got 1 in 15, with the same
     accuracy and latency elsewhere (web-bench browser-settings-ab, rounds 3-4).
-    The arm64 image ships Chromium where Google ships no Chrome build.
+    Only the locally built AMD64 image has Chrome; the published ARM64 image has
+    Debian's Chromium.
     """
     wanted = os.environ.get("DETHROTTLED_BROWSER_CHANNEL", "auto").strip().lower()
     if wanted not in {"auto", "chrome", "chromium"}:
@@ -121,6 +129,14 @@ def browser_channel():
     if wanted == "chromium" or not CHROME_PATH.exists():
         return None
     return "chrome"
+
+def browser_target():
+    """Launch options that name the browser: Chrome's channel or Chromium's path."""
+    channel = browser_channel()
+    if channel:
+        return {"channel": channel}
+    return {"executable_path": str(CHROMIUM_PATH)} if CHROMIUM_PATH.exists() else {}
+
 
 ENGINES = {
     "ddg-lite": ("https://lite.duckduckgo.com/lite/?q=", "a.result-link", ".result-snippet"),
@@ -606,8 +622,7 @@ async def lifespan(app):
                        "args": [*args, *NETWORK_ARGS, *features.get("args", [])]}
             if features:
                 options["ignore_default_args"] = features["ignore_default_args"]
-            if channel:
-                options["channel"] = channel
+            options.update(browser_target())
             return options
 
         launch_fallback = False
@@ -1385,31 +1400,55 @@ async def _act_allowing_navigation(page, act, load_ms: int):
     landed and the user was signed in. A main-frame navigation that started after
     the action began, or Playwright's own "click action done", means the action
     landed: wait for the new page instead of failing the step.
+
+    "The new page" means the navigation has committed, not just that a document is
+    loaded: until commit, the old page is still the loaded document, and a load-state
+    wait alone returns at once (1.13.3 did that, so the next step ran against a page
+    still on its way and timed out). A redirect is followed to its final request; a
+    navigation that ends without committing (a download, a 204, a failure) ends the
+    wait too.
     """
-    started = []
+    state = {"request": None}
+    settled = asyncio.Event()
 
     def on_request(request):
         try:
             if request.is_navigation_request() and request.frame == page.main_frame:
-                started.append(True)
+                state["request"] = request  # the latest: a redirect replaces its origin
         except Exception:
             pass
 
-    page.on("request", on_request)
+    def on_navigated(frame):
+        if frame == page.main_frame:
+            settled.set()
+
+    def on_done(request):
+        try:
+            if request is state["request"] and request.redirected_to is None:
+                settled.set()
+        except Exception:
+            pass
+
+    listeners = (("request", on_request), ("framenavigated", on_navigated),
+                 ("requestfinished", on_done), ("requestfailed", on_done))
+    for event, handler in listeners:
+        page.on(event, handler)
     try:
         await act()
         return True
     except Exception as exc:
-        landed = started or "click action done" in str(exc)
+        landed = state["request"] is not None or "click action done" in str(exc)
         if type(exc).__name__ != "TimeoutError" or not landed:
             raise
         try:
+            await asyncio.wait_for(settled.wait(), load_ms / 1000)
             await page.wait_for_load_state("domcontentloaded", timeout=load_ms)
         except Exception:
             pass  # the next step, or the final page state, shows what loaded
         return True
     finally:
-        page.remove_listener("request", on_request)
+        for event, handler in listeners:
+            page.remove_listener(event, handler)
 
 
 def _actionability_reason(diagnostics: dict, browser_error: str = "") -> str:

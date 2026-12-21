@@ -1,0 +1,114 @@
+{
+  "builtin": {
+    "runs": 19,
+    "correct": 16,
+    "partial": 1,
+    "wrong": 0,
+    "declined": 2,
+    "failed_runs": 0,
+    "total_cost_usd": 1.777,
+    "cost_per_correct_usd": 0.111,
+    "context_tokens_per_correct": 31516,
+    "median_wall_seconds": 14.9,
+    "tool_calls": 73,
+    "failed_reads": 4,
+    "repeated_calls": 0,
+    "by_category": {
+      "heavy-news": {
+        "runs": 4,
+        "correct": 4,
+        "cost_usd": 0.335,
+        "failed_reads": 4
+      },
+      "js-app": {
+        "runs": 4,
+        "correct": 4,
+        "cost_usd": 0.172,
+        "failed_reads": 0
+      },
+      "long-page": {
+        "runs": 3,
+        "correct": 3,
+        "cost_usd": 0.163,
+        "failed_reads": 0
+      },
+      "lookup": {
+        "runs": 4,
+        "correct": 4,
+        "cost_usd": 0.185,
+        "failed_reads": 0
+      },
+      "office": {
+        "runs": 2,
+        "correct": 1,
+        "cost_usd": 0.274,
+        "failed_reads": 0
+      },
+      "pdf-deep": {
+        "runs": 2,
+        "correct": 0,
+        "cost_usd": 0.649,
+        "failed_reads": 0
+      }
+    }
+  },
+  "dethrottled": {
+    "runs": 21,
+    "correct": 21,
+    "partial": 0,
+    "wrong": 0,
+    "declined": 0,
+    "failed_runs": 0,
+    "total_cost_usd": 2.062,
+    "cost_per_correct_usd": 0.0982,
+    "context_tokens_per_correct": 30703,
+    "median_wall_seconds": 7.2,
+    "tool_calls": 32,
+    "failed_reads": 0,
+    "repeated_calls": 0,
+    "by_category": {
+      "challenge": {
+        "runs": 2,
+        "correct": 2,
+        "cost_usd": 0.158,
+        "failed_reads": 0
+      },
+      "heavy-news": {
+        "runs": 3,
+        "correct": 3,
+        "cost_usd": 0.193,
+        "failed_reads": 0
+      },
+      "js-app": {
+        "runs": 4,
+        "correct": 4,
+        "cost_usd": 0.358,
+        "failed_reads": 0
+      },
+      "long-page": {
+        "runs": 3,
+        "correct": 3,
+        "cost_usd": 0.553,
+        "failed_reads": 0
+      },
+      "lookup": {
+        "runs": 4,
+        "correct": 4,
+        "cost_usd": 0.335,
+        "failed_reads": 0
+      },
+      "office": {
+        "runs": 3,
+        "correct": 3,
+        "cost_usd": 0.246,
+        "failed_reads": 0
+      },
+      "pdf-deep": {
+        "runs": 2,
+        "correct": 2,
+        "cost_usd": 0.218,
+        "failed_reads": 0
+      }
+    }
+  }
+}

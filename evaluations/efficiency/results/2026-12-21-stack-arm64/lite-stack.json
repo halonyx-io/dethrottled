@@ -1,0 +1,124 @@
+{
+ "version": "1.14.0",
+ "shape": "lite",
+ "plan": {
+  "x-dethrottled-guided": {
+   "version": 1,
+   "project": "dethrottled-effstack",
+   "port": 19192,
+   "profile": "default",
+   "shape": "lite"
+  },
+  "services": {
+   "dethrottled": {
+    "environment": {
+     "DETHROTTLED_RENDER_CONCURRENCY": "1",
+     "DETHROTTLED_RERANK": "0",
+     "DETHROTTLED_RERANK_THREADS": "4",
+     "DETHROTTLED_EMBED_THREADS": "2",
+     "DETHROTTLED_CORPUS_AUTOINDEX": "0",
+     "DETHROTTLED_MULTILINGUAL_CORPUS": "0",
+     "DETHROTTLED_TOR": "0"
+    }
+   },
+   "dnb": {
+    "environment": {
+     "DETHROTTLED_RENDER_CONCURRENCY": "1",
+     "DETHROTTLED_BROWSER_GRAPHICS": "mesa",
+     "DETHROTTLED_BROWSER_NETWORK": "native"
+    }
+   },
+   "media-worker": {
+    "environment": {
+     "OMP_NUM_THREADS": "2"
+    }
+   },
+   "tor": {
+    "profiles": [
+     "tor"
+    ]
+   }
+  }
+ },
+ "services": [
+  "searxng",
+  "dethrottled",
+  "dnb",
+  "format-worker"
+ ],
+ "idle": {
+  "dnb": {
+   "memory_mib": 666,
+   "anon_mib": 623
+  },
+  "dethrottled": {
+   "memory_mib": 107,
+   "anon_mib": 81
+  },
+  "format-worker": {
+   "memory_mib": 41,
+   "anon_mib": 30
+  },
+  "searxng": {
+   "memory_mib": 181,
+   "anon_mib": 148
+  },
+  "total": {
+   "memory_mib": 995,
+   "anon_mib": 882
+  }
+ },
+ "burst": {
+  "seconds": 30.1,
+  "outcomes": [
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ "after_burst": {
+  "dnb": {
+   "memory_mib": 1784,
+   "anon_mib": 1462
+  },
+  "dethrottled": {
+   "memory_mib": 231,
+   "anon_mib": 198
+  },
+  "format-worker": {
+   "memory_mib": 40,
+   "anon_mib": 30
+  },
+  "searxng": {
+   "memory_mib": 199,
+   "anon_mib": 164
+  },
+  "total": {
+   "memory_mib": 2254,
+   "anon_mib": 1854
+  }
+ },
+ "after_300s": {
+  "dnb": {
+   "memory_mib": 920,
+   "anon_mib": 692
+  },
+  "dethrottled": {
+   "memory_mib": 231,
+   "anon_mib": 198
+  },
+  "format-worker": {
+   "memory_mib": 41,
+   "anon_mib": 31
+  },
+  "searxng": {
+   "memory_mib": 199,
+   "anon_mib": 163
+  },
+  "total": {
+   "memory_mib": 1391,
+   "anon_mib": 1084
+  }
+ }
+}

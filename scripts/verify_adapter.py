@@ -71,6 +71,8 @@ class Backend(BaseHTTPRequestHandler):
                           'echo_domains': payload.get('domains', []),
                           'echo_excluded': payload.get('exclude_domains', []),
                           'echo_namespace': payload.get('evidence_namespace'),
+                          'score': None, 'search_attempts': [{'engine': 'web', 'count': 1}],
+                          'date_engines': {'yahoo': {'status': 'resting', 'count': 0}},
                           'snippet': 'Known fact: 7341 tonnes.\nQuoted "evidence" — café.'}
                          for i in range(payload['limit'])])
         elif self.path == '/v2/search':
@@ -143,6 +145,10 @@ async def verify(url, rest_url, token, registry):
                 assert json.loads(changes.contents[0].text)['path'] == '/v2/changelog'
                 listing = await client.list_tools()
                 assert {t.name for t in listing.tools} == PROFILES['full']
+                # Clients that defer tool definitions load these three at once (1.14).
+                always = {t.name for t in listing.tools
+                          if (t.meta or {}).get('anthropic/alwaysLoad') is True}
+                assert always == {'search', 'fetch', 'document'}, always
                 for name in ('fetch', 'research'):
                     tool = next(t for t in listing.tools if t.name == name)
                     assert tool.inputSchema['properties']['response_format']['default'] == 'concise'
@@ -158,6 +164,10 @@ async def verify(url, rest_url, token, registry):
                 assert dead.isError and 'host does not resolve' in str(dead.content)
                 rows = await client.call_tool('search', {'query': 'fixture', 'limit': 15})
                 assert not rows.isError and len(rows.content) == 15
+                # MCP rows drop empty fields and the attempt log, keep date_engines (1.14).
+                row = json.loads(rows.content[0].text)
+                assert 'search_attempts' not in row and 'score' not in row
+                assert row['date_engines']['yahoo']['status'] == 'resting'
                 assert rows.structuredContent is None  # Preserve the legacy list contract.
                 for query, expected, degraded in [
                         ('partial', 'partial_results', True), ('empty', 'no_results', False),
@@ -291,6 +301,7 @@ async def verify(url, rest_url, token, registry):
         async with httpx.AsyncClient(base_url=rest_url, headers=headers) as rest:
             search = await rest.post('/search', json={'query': 'fixture', 'limit': 15})
             assert search.status_code == 200 and len(search.json()) == 15
+            assert 'search_attempts' in search.json()[0]  # REST is unchanged.
             # Searches carry the caller's namespace, so the caller's own
             # retained pages can date its results (1.10).
             namespace = search.json()[0]['echo_namespace']
