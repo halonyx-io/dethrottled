@@ -21,6 +21,17 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.14.1", "date": "2026-12-21", "changes": [
+        _c("fixed", "release",
+           "1.14.0's prebuilt images were never tagged: collecting the Tor image's Alpine "
+           "sources failed because Alpine's GitLab answers CI runners with HTTP 418, and "
+           "images are tagged only after their sources are published. The sources are "
+           "now fetched from Alpine's official GitHub mirror when GitLab refuses. "
+           "1.14.0 on PyPI still works; `stack up` built every image locally."),
+        _c("fixed", "ci",
+           "The browser image's search check launched Patchright's own Chromium download, "
+           "which the ARM64 image no longer contains; it now launches the image's browser."),
+    ]},
     {"version": "1.14.0", "date": "2026-12-21", "changes": [
         _c("added", "stack up",
            "`dethrottled stack up --lite` and `--full` choose the stack's shape in one "

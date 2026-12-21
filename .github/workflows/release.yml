@@ -276,6 +276,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Collect and verify the sources
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # the aports mirror's API, when GitLab refuses
         run: python3 scripts/collect_sources.py fetch /tmp/inventory/*.json --out /tmp/sources
 
       - name: Publish them as dethrottled-sources, never replacing a version

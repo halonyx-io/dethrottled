@@ -14,7 +14,7 @@ It works over MCP (the tool names below) or plain HTTP (the routes beside them).
 The connected schemas, MCP `tools/list` or HTTP `/openapi.json`, describe the
 version that is actually running. Trust them over this file when they differ.
 
-Reviewed for: 1.14.0
+Reviewed for: 1.14.1
 
 ## Pick the tool
 
