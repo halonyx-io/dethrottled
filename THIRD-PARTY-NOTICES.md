@@ -123,7 +123,7 @@ modify SearXNG itself.
 ## Everything else
 
 The remaining Python packages in every image use permissive licences: MIT,
-BSD, Apache-2.0, ISC, PSF or similar. The 1.13.3 API, browser, format, speech
+BSD, Apache-2.0, ISC, PSF or similar. The 1.14.0 API, browser, format, speech
 and adapter images were inventoried on 21 December 2026 with
 `scripts/license_inventory.py`: 196 package entries, 103 distinct packages. The
 only ones not plainly permissive are certifi, tqdm, tld and odfpy, each listed
