@@ -33,6 +33,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -156,15 +157,21 @@ def inventory(image):
 
 # ---- fetching -------------------------------------------------------------------------
 
-def get(url, attempts=4):
+REFUSED = object()  # a site that turned the request away (a bot shield), not a 404
+
+
+def get(url, attempts=4, refusal=False, headers=None):
     for attempt in range(attempts):
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            request = urllib.request.Request(
+                url, headers={"User-Agent": USER_AGENT, **(headers or {})})
             with urllib.request.urlopen(request, timeout=300) as response:
                 return response.read()
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
                 return None
+            if refusal and exc.code in (403, 418, 429):
+                return REFUSED
             error = exc
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             error = exc
@@ -227,6 +234,45 @@ def _expand(directory):
          ALPINE, "sh", "-c", script], capture_output=True, text=True, check=True).stdout
 
 
+def _github(url):
+    token = os.environ.get("GITHUB_TOKEN")
+    return get(url, headers={"Authorization": f"Bearer {token}"} if token else None)
+
+
+def _aports_archive(ref, repo, origin):
+    """The aports directory as a tarball: from Alpine's GitLab, or, when GitLab turns
+    the request away (it answers CI runners 418), from its official GitHub mirror."""
+    archive = get(f"https://gitlab.alpinelinux.org/alpine/aports/-/archive/{ref}/"
+                  f"aports-{ref}.tar.gz?path={repo}/{origin}", refusal=True)
+    if archive is not REFUSED:
+        return archive
+    listing = _github(f"https://api.github.com/repos/alpinelinux/aports/contents/"
+                      f"{repo}/{origin}?ref={ref}")
+    if listing is None:
+        return None
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as packed:
+        for entry in json.loads(listing):
+            if entry.get("type") != "file":
+                continue
+            data = get(entry["download_url"])
+            info = tarfile.TarInfo(f"aports-{ref}/{repo}/{origin}/{entry['name']}")
+            info.size = len(data)
+            packed.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def _aports_history(repo, origin, stable):
+    history = get("https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/"
+                  f"repository/commits?path={repo}/{origin}&ref_name={stable}&per_page=30",
+                  refusal=True)
+    if history is not REFUSED:
+        return [commit["id"] for commit in json.loads(history or "[]")]
+    history = _github(f"https://api.github.com/repos/alpinelinux/aports/commits?"
+                      f"path={repo}/{origin}&sha={stable}&per_page=30")
+    return [commit["sha"] for commit in json.loads(history or "[]")]
+
+
 def alpine_source(origin, version, release, out):
     """The aports directory that built this exact version, and its upstream files.
 
@@ -243,16 +289,11 @@ def alpine_source(origin, version, release, out):
         yield "v" + release
         yield stable
         for repo in ("main", "community"):
-            history = get("https://gitlab.alpinelinux.org/api/v4/projects/alpine%2Faports/"
-                          f"repository/commits?path={repo}/{origin}&ref_name={stable}"
-                          "&per_page=30")
-            for commit in json.loads(history or "[]")[1:]:
-                yield commit["id"]
+            yield from _aports_history(repo, origin, stable)[1:]
 
     for ref in refs():
         for repo in ("main", "community"):
-            archive = get(f"https://gitlab.alpinelinux.org/alpine/aports/-/archive/{ref}/"
-                          f"aports-{ref}.tar.gz?path={repo}/{origin}")
+            archive = _aports_archive(ref, repo, origin)
             if archive is None:
                 continue
             with tempfile.TemporaryDirectory() as work:

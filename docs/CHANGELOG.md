@@ -4,6 +4,11 @@
 
 What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
 
+## 1.14.1 (2026-12-21)
+
+- **Fixed** `release`: 1.14.0's prebuilt images were never tagged: collecting the Tor image's Alpine sources failed because Alpine's GitLab answers CI runners with HTTP 418, and images are tagged only after their sources are published. The sources are now fetched from Alpine's official GitHub mirror when GitLab refuses. 1.14.0 on PyPI still works; `stack up` built every image locally.
+- **Fixed** `ci`: The browser image's search check launched Patchright's own Chromium download, which the ARM64 image no longer contains; it now launches the image's browser.
+
 ## 1.14.0 (2026-12-21)
 
 - **Added** `stack up`: `dethrottled stack up --lite` and `--full` choose the stack's shape in one word; a later `stack up` keeps it. From a checkout, `docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d` starts the same Lite stack. Lite leaves out background corpus indexing, multilingual embeddings, the reranker and Tor; the API and MCP tools are the same. `stack status` reports the shape and expects the Tor container only when it runs.
