@@ -2,6 +2,9 @@ FROM python:3.12-slim@sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da52
 
 # auto: Google Chrome on amd64, Chromium elsewhere. chromium: Chromium anywhere
 # (for example to redistribute the image; see THIRD-PARTY-NOTICES.md).
+# "Chromium" is Debian's open-source package. Patchright's own chromium download
+# is Google's Chrome for Testing, with the proprietary Widevine module: it may not
+# be redistributed, so it is never installed (1.14.0).
 ARG DNB_BROWSER=auto
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -11,8 +14,9 @@ WORKDIR /app
 COPY browser-search/requirements.txt ./
 # Google Chrome on amd64: it read Google search 8 times in 8 where Chromium got
 # 1 in 15, with the same accuracy and latency elsewhere (web-bench
-# browser-settings-ab, rounds 3-4). Chromium on arm64, where Patchright installs
-# no Chrome build. One browser per image: Chrome is 452 MB, Chromium 393 MB.
+# browser-settings-ab, rounds 3-4). Chromium on arm64, where Google ships no
+# Chrome build. One browser per image. `patchright install-deps` adds only the
+# system libraries and fonts Patchright's browsers expect, never a browser.
 RUN python -m pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
     && apt-get update \
@@ -21,20 +25,21 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
     && if [ "$DNB_BROWSER" != "chromium" ] && [ "$(dpkg --print-architecture)" = "amd64" ]; then \
          python -m patchright install --with-deps chrome; \
        else \
-         python -m patchright install --with-deps --no-shell chromium; \
+         python -m patchright install-deps chromium \
+         && apt-get install -y --no-install-recommends chromium \
+         && [ -z "$(ls -A /ms-playwright 2>/dev/null)" ] ; \
        fi \
     && rm -rf /ms-playwright/ffmpeg-* \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10002 browsersearch \
     && mkdir -p /ms-playwright && chmod -R a+rX /ms-playwright \
     && mkdir /state && chown browsersearch:browsersearch /state \
-    && for d in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed \
-                /etc/opt/chrome_for_testing/policies/managed; do mkdir -p "$d"; done
+    && for d in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed; do \
+         mkdir -p "$d"; done
 # Secure DNS off: the worker's DNS filter must be the only resolver Chrome uses
 # (adblock and public-only addressing on the native lane; see browser_guard).
 COPY browser-search/chrome-policy.json /etc/opt/chrome/policies/managed/dethrottled.json
 COPY browser-search/chrome-policy.json /etc/chromium/policies/managed/dethrottled.json
-COPY browser-search/chrome-policy.json /etc/opt/chrome_for_testing/policies/managed/dethrottled.json
 
 COPY browser-search/service.py browser-search/recovery.py browser-search/verify_search.py ./
 COPY src/dethrottled/licenses/ ./licenses/

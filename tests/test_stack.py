@@ -198,7 +198,7 @@ def test_guided_setup_saves_portable_plan_without_starting(tmp_path, monkeypatch
     monkeypatch.setattr(guided, "inspect", lambda *a: edge)
     original = guided.run_guided
     # The reranker is recommended off (1.11.4), so its thread question is not asked.
-    responses = iter(["", "3", "", "", "", "", "", "", "", "", "", "", "y"])
+    responses = iter(["", "3", "", "", "", "", "", "", "", "", "", "", "y", "n"])
     monkeypatch.setattr(guided, "run_guided",
                         lambda *a: original(*a, ask=lambda _: next(responses)))
     output = tmp_path / "plan.json"
@@ -228,8 +228,8 @@ def test_guided_setup_saves_portable_plan_without_starting(tmp_path, monkeypatch
     assert settings["port"] == 19096 and settings["guided"] == plan
 
 
-def test_a_light_plan_turns_off_optional_work_and_round_trips(tmp_path, monkeypatch):
-    """1.11.4: Light is one answer; the API surface is unchanged, only work is skipped."""
+def test_a_lite_plan_turns_off_optional_work_and_round_trips(tmp_path, monkeypatch):
+    """1.11.4: Lite is one answer; the API surface is unchanged, only work is skipped."""
     from dethrottled import guided
 
     small = {"cpus": 4, "docker_ram": 6 * guided.GIB, "host_ram": 6 * guided.GIB,
@@ -241,20 +241,88 @@ def test_a_light_plan_turns_off_optional_work_and_round_trips(tmp_path, monkeypa
     monkeypatch.setattr(stack, "check_port", lambda _: None)
     monkeypatch.setattr(guided, "inspect", lambda *a: small)
     original = guided.run_guided
-    # Light is recommended under 8 GiB: Enter accepts it; then usage, host,
+    # Lite is recommended under 8 GiB: Enter accepts it; then usage, host,
     # render slots, threads, OCR threads, network, save.
-    responses = iter(["", "", "", "", "", "", "", "y"])
+    responses = iter(["", "", "", "", "", "", "", "y", "n"])
     monkeypatch.setattr(guided, "run_guided",
                         lambda *a: original(*a, ask=lambda _: next(responses)))
-    output = tmp_path / "light.json"
-    assert stack.main(["configure", "--project", "light-test", "--output", str(output)]) == 0
+    output = tmp_path / "lite.json"
+    assert stack.main(["configure", "--project", "lite-test", "--output", str(output)]) == 0
     plan = guided.load(output)
     api = plan["services"]["dethrottled"]["environment"]
-    assert plan[guided.PLAN_KEY]["shape"] == "light"
+    assert plan[guided.PLAN_KEY]["shape"] == "lite"
     assert plan[guided.PLAN_KEY]["profile"] == "default"
     assert (api["DETHROTTLED_RERANK"], api["DETHROTTLED_CORPUS_AUTOINDEX"],
             api["DETHROTTLED_MULTILINGUAL_CORPUS"], api["DETHROTTLED_TOR"]) == ("0",) * 4
     assert plan["services"]["tor"] == {"profiles": ["tor"]}
+    # The three ways to choose Lite apply the same settings.
+    assert {k: api[k] for k in guided.LITE_SETTINGS} == guided.LITE_SETTINGS
+
+
+def test_a_plan_saved_as_light_before_1_14_still_loads_as_lite(tmp_path):
+    from dethrottled import guided
+
+    old = guided.override("p", 8787, "default", 1, 2, False, False, None, rerank_threads=4,
+                          shape="light", multilingual=False, tor=False)
+    path = tmp_path / "light.json"
+    path.write_text(json.dumps(old))
+    assert guided.load(path) == old
+    assert guided.shape_name(old[guided.PLAN_KEY]["shape"]) == "lite"
+
+
+def test_the_lite_overlay_matches_stack_up_lite():
+    """docker-compose.lite.yml and `stack up --lite` must stay the same shape."""
+    import re
+    from pathlib import Path
+
+    from dethrottled import guided
+    text = (Path(__file__).parents[1] / "docker-compose.lite.yml").read_text()
+    body = [line for line in text.splitlines() if line and not line.startswith("#")]
+    # No YAML parser in the test dependencies: the overlay is small and flat.
+    settings = dict(re.findall(r'^      (DETHROTTLED_\w+): "(\d)"$', text, re.M))
+    assert settings == guided.LITE_SETTINGS
+    assert body == ["services:", "  dethrottled:", "    environment:",
+                    *[f'      {k}: "{v}"' for k, v in guided.LITE_SETTINGS.items()],
+                    "  tor:", '    profiles: ["tor"]']
+
+
+def test_stack_up_lite_and_full(monkeypatch, tmp_path):
+    from dethrottled import guided
+    monkeypatch.setattr(guided, 'automatic', lambda *a: {})
+    calls, context = _up_with(monkeypatch, tmp_path, ['--lite'])
+    managed = json.loads((context / 'managed.json').read_text())['services']
+    assert managed['dethrottled']['environment'] == guided.LITE_SETTINGS
+    assert managed['tor']['profiles'] == ['tor']
+    saved = json.loads((tmp_path / 'test' / 'project.json').read_text())
+    assert saved['shape'] == 'lite' and saved['profile'] == 'default'
+    # A later `stack up` with no flag keeps Lite; --full switches back.
+    _up_with(monkeypatch, tmp_path, [], reuse=True)
+    managed = json.loads((context / 'managed.json').read_text())['services']
+    assert managed['dethrottled'].get('environment') == guided.LITE_SETTINGS
+    _up_with(monkeypatch, tmp_path, ['--full'], reuse=True)
+    managed = json.loads((context / 'managed.json').read_text())['services']
+    assert 'environment' not in managed['dethrottled'] and 'profiles' not in managed['tor']
+    saved = json.loads((tmp_path / 'test' / 'project.json').read_text())
+    assert saved['shape'] == 'full'
+
+
+def test_lite_refuses_speech_and_other_actions(monkeypatch, tmp_path, capsys):
+    from dethrottled import guided
+    monkeypatch.setattr(guided, 'automatic', lambda *a: {})
+    with pytest.raises(AssertionError):
+        _up_with(monkeypatch, tmp_path, ['--lite', '--profile', 'media'])
+    assert 'speech' in capsys.readouterr().err
+    monkeypatch.setattr(stack, 'prerequisites', lambda: None)
+    assert stack.main(['status', '--lite']) == 1
+    assert '--lite and --full are supported by stack up' in capsys.readouterr().err
+
+
+def test_status_expects_tor_only_when_it_runs(monkeypatch):
+    monkeypatch.setattr(stack, 'containers', lambda p: [])
+    full = stack.inspect_status('p', 19087, 'default', tor=True, shape='full')
+    lite = stack.inspect_status('p', 19087, 'default', tor=False, shape='lite')
+    assert 'tor' in full['selected_services'] and 'tor' not in lite['selected_services']
+    assert full['shape'] == 'full' and lite['shape'] == 'lite'
 
 
 def test_a_plan_saved_before_light_existed_still_loads(tmp_path):
@@ -328,14 +396,14 @@ def test_stack_up_without_a_plan_applies_only_what_is_true_of_the_machine(monkey
 
 
 def _up_with(monkeypatch, tmp_path, argv, images='', engine=None,
-             services='dethrottled\ndnb\nsearxng\nformat-worker\ntor\n'):
+             services='dethrottled\ndnb\nsearxng\nformat-worker\ntor\n', reuse=False):
     """Run `stack up` with Docker stubbed; return every command it ran."""
     monkeypatch.setenv('DETHROTTLED_STACK_HOME', str(tmp_path))
     monkeypatch.setattr(stack, 'prerequisites', lambda: engine)
     monkeypatch.setattr(stack, 'containers', lambda *a, **k: [])
     monkeypatch.setattr(stack, 'check_port', lambda port: None)
     context = tmp_path / 'test' / stack.__version__
-    context.mkdir(parents=True)
+    context.mkdir(parents=True, exist_ok=reuse)
     monkeypatch.setattr(stack, 'prepare_context', lambda root: context)
     monkeypatch.setattr(stack, 'inspect_status', lambda *a: {
         'selected_services': ['dnb'], 'services': {'dnb': {'state': 'ready'}}})
@@ -414,3 +482,28 @@ def test_amd64_builds_the_browser_image_instead_of_asking_the_registry(monkeypat
     compose = [c for c in calls if c[:2] == ['docker', 'compose']]
     assert compose[0][-2:] == ['pull', '--ignore-pull-failures']
     assert not any('build' in c for c in compose)
+
+
+def test_guided_setup_can_start_the_stack_it_planned(tmp_path, monkeypatch):
+    from dethrottled import guided
+
+    small = {"cpus": 4, "docker_ram": 6 * guided.GIB, "host_ram": 6 * guided.GIB,
+             "available_ram": 5 * guided.GIB, "disk_free": 100 * guided.GIB,
+             "native": True, "gpu_nodes": []}
+    monkeypatch.setenv("DETHROTTLED_STACK_HOME", str(tmp_path / "state"))
+    monkeypatch.setattr(stack, "prerequisites", dict)
+    monkeypatch.setattr(stack, "containers", lambda *a, **k: [])
+    monkeypatch.setattr(stack, "check_port", lambda _: None)
+    monkeypatch.setattr(guided, "inspect", lambda *a: small)
+    output = tmp_path / "plan.json"
+    output.write_text("{}")  # an older file: replaced only after a yes
+    original = guided.run_guided
+    responses = iter(["", "", "", "", "", "", "", "y", "y", "y"])
+    monkeypatch.setattr(guided, "run_guided",
+                        lambda *a: original(*a, ask=lambda _: next(responses)))
+    started = []
+    real_main = stack.main
+    monkeypatch.setattr(stack, "main", lambda argv: started.append(argv) or 0)
+    assert real_main(["configure", "--project", "start-test", "--output", str(output)]) == 0
+    assert started == [["up", "--config", str(output), "--timeout", "180"]]
+    assert guided.load(output)[guided.PLAN_KEY]["shape"] == "lite"

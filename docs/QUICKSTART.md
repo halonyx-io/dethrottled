@@ -38,12 +38,23 @@ Installation alone starts nothing and downloads no models. Explicit startup
 downloads the release's prebuilt images (about 5 GB on disk; any that cannot be
 downloaded are built, which takes longer, and on AMD64 the browser image, which
 contains Google Chrome, is always built locally). The default starts the API, DNB
-browser, SearXNG, the format reader and Tor (the last search fallback; the Light
-setup leaves it out). The first start needs network/disk/time;
+browser, SearXNG, the format reader and Tor (the last search fallback; Lite
+leaves it out). The first start needs network/disk/time;
 read the reported failure or initialization state rather than assuming a hang.
 
-Use [Guided Setup](GUIDED-SETUP.md) if you want a machine-specific recommendation
-before starting. For lists of public URLs, use [DPR](DPR.md) to submit a durable
+This is the **Full** stack: background corpus indexing (MiniLM and multilingual
+E5) and the Tor fallback are on, and the reranker is off. **Lite** leaves out
+indexing, E5, the reranker and Tor to save memory, and keeps the same API and
+MCP tools:
+
+```sh
+dethrottled stack up --lite
+```
+
+A later `stack up` keeps the shape; `stack up --full` switches back.
+[Requirements](REQUIREMENTS.md#full-and-lite) compares the two with measured
+figures. To size either to your machine (render slots, threads, GPU, browser
+network), run [Guided Setup](GUIDED-SETUP.md): `dethrottled stack configure`. For lists of public URLs, use [DPR](DPR.md) to submit a durable
 batch and export its evidence.
 
 Add speech-to-text for audio and video:

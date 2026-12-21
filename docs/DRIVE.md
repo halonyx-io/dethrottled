@@ -7,7 +7,7 @@ structured inspection for planning and actual pixels when appearance is evidence
 
 ## Navigation recovery and access evidence
 
-The browser keeps Patchright, headed Google Chrome (Chromium on arm64) and optional real GPU. For
+The browser keeps Patchright, headed Google Chrome (Debian's Chromium on ARM64) and optional real GPU. For
 Reddit HTTP/S navigation, it seeds a host-scoped `cookiesEnabled=true` preference
 only when absent, then waits up to five seconds within the navigation budget for
 posts, and comments on thread URLs. Existing cookie values are preserved. Initial
@@ -36,8 +36,10 @@ curl -sS http://127.0.0.1:8787/drive \
 
 Discover controls with a snapshot, perform the smallest justified interaction,
 then inspect its result. A `click` or `press` that starts a page load succeeds once
-the load starts, and the next step runs after the new page's document has loaded;
-a step's `ms` bounds the action itself, not the page it opens. Reuse `session` without a URL to continue the same live
+the load starts, and the next step runs only after the new page has replaced the
+old one (redirects followed) and its document has loaded, up to the call's
+`timeout_ms` or 30 seconds, whichever is shorter; a step's `ms` bounds the action itself, not the page
+it opens. Reuse `session` without a URL to continue the same live
 DOM and browser state. Calls for a session are serialized. An unnamed navigation
 returns a persistent `auto-*` session; reuse the returned ID. For one-shot work,
 set `close_session=true`. A stateful call without navigation/session returns 422;

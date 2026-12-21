@@ -41,6 +41,7 @@ report explicitly before adding it to Git or a packaged deployment context.
 | Package/CLI/installation | CLI/stack, setup/manifest, project metadata, release workflow | Quick start, Python, README, requirements, operations and package metadata |
 | Version or release | Package metadata, runtime version, Compose/example user agent | Current version statements, adapter companion identity and release notes; leave dated evidence dated |
 | Architecture, hardware or performance claim | Retained protocol/results and chart generator/source | README, evidence/benchmarks, requirements and SVG labels/units/sample sizes |
+| Image contents, base packages or licences | Dockerfiles, `requirements/`, `scripts/collect_sources.py` (`VENDORED`, `FORBIDDEN`), `release.yml` `sources` job | Third-party notices, README licence paragraph, operations (publishing), requirements image sizes |
 | Feature removal | Every caller, flag/env mapping, probe, test, script, package context | All current guides, diagrams, references and historical editorial policy; scan actual built artifacts |
 
 The root `SKILL-dethrottled.md` is the agent client entrypoint. Reconcile its workflow when

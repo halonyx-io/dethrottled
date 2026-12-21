@@ -39,7 +39,8 @@ def render(html: str, fmt: str) -> bytes:
             # Headless on purpose: Chrome prints PDFs only headless, and this
             # worker never reads a site.
             headless=True,
-            **({"channel": "chrome"} if os.path.exists("/opt/google/chrome/chrome") else {}),
+            **({"channel": "chrome"} if os.path.exists("/opt/google/chrome/chrome")
+               else {"executable_path": "/usr/bin/chromium"}),
             args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
         )
         try:

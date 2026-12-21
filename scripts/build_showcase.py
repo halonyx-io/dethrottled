@@ -132,7 +132,7 @@ s += box(
         "DNB browser (search, rendering, drive) + SearXNG",
         "Format reader for MSG / XLSB + Tor search fallback",
         "No GPU, worker URL or API key required",
-        "Light setup: the same, without Tor",
+        "Lite (stack up --lite): the same, without Tor",
     ],
     True,
 )

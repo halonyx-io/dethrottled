@@ -14,7 +14,7 @@ It works over MCP (the tool names below) or plain HTTP (the routes beside them).
 The connected schemas, MCP `tools/list` or HTTP `/openapi.json`, describe the
 version that is actually running. Trust them over this file when they differ.
 
-Reviewed for: 1.13.3
+Reviewed for: 1.14.0
 
 ## Pick the tool
 
@@ -60,7 +60,8 @@ and `server_info`. On the client's own machine,
 - Corpus search is `query` over MCP and `q` over HTTP.
 - Search diagnostics: MCP `search` with `diagnostics=true`, or HTTP
   `POST /v2/search`. The older `POST /search` returns a bare array and takes no
-  `diagnostics`.
+  `diagnostics`. Plain MCP search rows leave out empty fields and the
+  per-engine attempt log; a missing field means it had no value.
 - The raw HTTP API has no authentication and normally listens only on the
   server itself. Remote clients reach it through the authenticated MCP
   (`/mcp`) or REST adapters with a bearer token.
@@ -208,7 +209,8 @@ authorised, or content behind interaction.
    or `read_state` to see the real controls.
 2. Act on observed selectors with small `steps` lists (`click`, `fill`, `press`,
    `select`, `scroll`, `wait_for`, `settle`, `text` and others), then check the
-   result.
+   result. A `click` or `press` that opens a page waits for the new page before
+   the next step runs.
 3. Reuse the returned `session` for the next call; the page keeps its state.
 4. `screenshot` is a top-level option, not a step: `never`, `failure` (default),
    `canary` (only when a canary matched) or `always`.

@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/dethrottled/"><img src="https://img.shields.io/badge/PyPI-v1.13.3-22d3ee" alt="PyPI version 1.13.3"></a>
+  <a href="https://pypi.org/project/dethrottled/"><img src="https://img.shields.io/badge/PyPI-v1.14.0-22d3ee" alt="PyPI version 1.14.0"></a>
   <a href="https://github.com/halonyx-io/dethrottled/actions/workflows/ci.yml"><img src="https://github.com/halonyx-io/dethrottled/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <img src="https://img.shields.io/badge/API%20keys-none-22d3ee" alt="No API keys required">
   <img src="https://img.shields.io/badge/runs%20on-AMD64%20%7C%20ARM64-334155" alt="Runs on AMD64 and ARM64">
@@ -16,11 +16,14 @@
 **The web, self-hosted, for AI agents.**
 **Search it. Read it. Drive it. Keep it. No API keys.**
 
-dethrottled gives an agent, or your own scripts, the web: it searches several
-engines, reads whatever the results point to (pages, PDFs, spreadsheets, slide
-decks, scans, audio and video), opens pages in a real browser when they need one,
-and keeps what it read so the next question starts where the last one stopped.
-It runs in Docker on your own hardware, AMD64 or ARM64.
+dethrottled is a self-hosted web research stack for AI agents and scripts. In
+one service it searches several engines, reads whatever the results point to
+(pages, PDFs, spreadsheets, slide decks, scans, audio and video), operates a real
+browser when a page needs clicks or forms, and keeps what it read so the next
+question starts where the last one stopped. Agents reach it over MCP, programs
+over REST or Python. It runs in Docker on your own hardware, AMD64 or ARM64,
+with no API keys: in place of a search API, a scraping service, a hosted
+browser and a document parser wired together.
 
 Every answer says how good it is. Results carry their quality, warnings,
 completeness, dates and provenance, and when something is missing, the exact
@@ -44,8 +47,8 @@ as a success.
   through it, with the normal read behind it.
 - **Honest results.** `quality`, `warnings`, partial and truncated flags, attempt
   history, date sources and source hashes travel with the text. In a blind test
-  of five free tools on 50 fixed pages, it read the most pages correctly and
-  passed off the fewest failures as successes
+  of five free tools on 50 fixed pages (dethrottled 1.12.0, December 2026), it
+  read the most pages correctly and passed off the fewest failures as successes
   ([comparison](https://github.com/halonyx-io/dethrottled/blob/main/docs/COMPARISON.md)).
 - **Built for agents and scripts.** An MCP server and REST gateway with per-client
   tokens and scopes, an installable agent skill, a CLI, and responses sized for
@@ -100,21 +103,89 @@ why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
 
 ## Quick start
 
-You need Docker Engine with Compose.
+You need Docker Engine with the Compose plugin (v2) on Linux, AMD64 or ARM64.
+Docker Desktop must use Linux containers; it was not evaluated as a full stack.
+
+### 1. Choose Full or Lite
+
+Both run the same API and MCP server, with every route and tool. Lite switches
+off background work to save memory; a call that would use it still answers
+(corpus search, for example, still searches whatever was indexed before).
+
+| | Full (the default) | Lite |
+|---|---|---|
+| Start it with | `dethrottled stack up` (or `--full`) | `dethrottled stack up --lite` |
+| Containers | API, browser, SearXNG, format reader, Tor search fallback | The same, without Tor |
+| Background corpus indexing | On, with English MiniLM and multilingual E5 embeddings | Off |
+| Search over Tor | On, as the last fallback | Off |
+| Local search reranker | Off (opt-in) | Off |
+| Speech-to-text (optional `media` profile) | Available: a 1.1–1.3 GB image, plus a model downloaded on first use | Not offered |
+| Images on disk | About 4.4 GB (AMD64), 4.2 GB (ARM64) | The same, less the 55 MB Tor image |
+| Memory, idle | 1.0–1.4 GiB | 1.0–1.3 GiB |
+| Memory after a burst of reads | 2.2–3.4 GiB | 1.4–2.2 GiB |
+
+The memory figures are whole fresh 1.14.0 stacks, measured on an x86-64 mini PC
+(8 cores, 30 GiB) and an ARM64 board (8 cores, 11 GiB): idle, then after four
+concurrent searches with reads and a PDF
+([x86-64](https://github.com/halonyx-io/dethrottled/tree/main/evaluations/efficiency/results/2026-12-21-stack-x86_64),
+[ARM64](https://github.com/halonyx-io/dethrottled/tree/main/evaluations/efficiency/results/2026-12-21-stack-arm64)).
+The browser is most of the idle figure; Full's extra memory after reads is the
+corpus embedding models in the API. They describe that test, not a minimum: more
+pages at once, large documents and long sessions use more. Plan for 12 GiB of
+free disk (15 with speech) to leave room for retained data; under 8 GiB of Docker
+memory, use Lite.
+
+Every image is published prebuilt for both architectures except one: **on AMD64
+the browser image is built on your machine**, because it contains Google Chrome,
+which is not ours to redistribute. That adds a few minutes and a Chrome download
+to the first start. On ARM64 the browser image uses Debian's Chromium and is
+downloaded like the rest.
+
+### 2. Start it
+
+**Managed from Python (no clone needed):** with Python 3.10+ and Docker,
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install dethrottled
+dethrottled stack up            # Full; or: dethrottled stack up --lite
+dethrottled stack status
+```
+
+The package carries the deployment files. `stack up` checks Docker, the port
+and the machine, passes your timezone and language (and, on native Linux, an
+accessible GPU) to the browser, downloads the images and waits until the stack
+is ready. It remembers the shape: a later plain `stack up` keeps it, and
+`--full` or `--lite` switches (nothing is migrated). `stack down` stops it and
+keeps its data.
+
+**From a clone, with Docker Compose:**
 
 ```sh
 git clone https://github.com/halonyx-io/dethrottled.git
 cd dethrottled
-docker compose up -d --wait
+docker compose up -d --wait                                            # Full
+docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d --wait   # Lite
 curl -fsS http://127.0.0.1:8787/health
 ```
 
-The first start downloads the release's prebuilt images for AMD64 or ARM64
-(about 5 GB on disk) and builds any it cannot download. On AMD64 the browser
-image is always built on your machine, because it contains Google Chrome, which
-is not ours to redistribute; that takes a few minutes.
-To run your own changes, add `--build` to build every image from your
-checkout. Then search:
+Compose pulls the release's prebuilt images and builds any it cannot pull. Add
+`--build` to build every image from your checkout instead, for example to run
+your own changes.
+
+**Guided Setup (a stack sized for your machine):**
+
+```sh
+dethrottled stack configure
+```
+
+It asks Lite or Full, then about clients, CPU budgets, the GPU and the browser's
+network mode, shows the plan in plain words, saves it when you confirm and offers
+to start it ([Guided Setup](https://github.com/halonyx-io/dethrottled/blob/main/docs/GUIDED-SETUP.md)).
+
+### 3. Try it
+
+Search:
 
 ```sh
 curl -sS http://127.0.0.1:8787/v2/search \
@@ -122,7 +193,7 @@ curl -sS http://127.0.0.1:8787/v2/search \
   -d '{"query":"sqlite write-ahead logging","limit":5}'
 ```
 
-and read a page, keeping only the passages about one topic:
+Read a page, keeping only the passages about one topic:
 
 ```sh
 curl -sS http://127.0.0.1:8787/fetch \
@@ -132,8 +203,11 @@ curl -sS http://127.0.0.1:8787/fetch \
 
 `/fetch` takes one page as `url` or up to ten as `urls`.
 
-To give an MCP client on the same machine (Claude Code, Claude Desktop, Codex,
-Cursor and others) its ten tools, add the stdio server, for example:
+### 4. Connect an agent
+
+An MCP client on the same machine (Claude Code, Claude Desktop, Codex, Cursor
+and others) gets the ten tools from the stdio server, which talks to the local
+API:
 
 ```sh
 claude mcp add dethrottled -- uvx dethrottled mcp
@@ -141,30 +215,14 @@ claude mcp add dethrottled -- uvx dethrottled mcp
 
 Other clients take the same command in their JSON configuration
 ([examples](https://github.com/halonyx-io/dethrottled/blob/main/docs/QUICKSTART.md#connect-an-mcp-client)).
-
-Prefer not to clone? With Python 3.10+ and Docker:
-
-```sh
-python3 -m venv .venv && . .venv/bin/activate
-python -m pip install dethrottled
-dethrottled stack up
-dethrottled stack status
-```
-
-`dethrottled stack up` detects your CPU, memory, GPU, timezone and language, and
-[Guided Setup](https://github.com/halonyx-io/dethrottled/blob/main/docs/GUIDED-SETUP.md) shows the plan before applying it.
-
-**Start light; the full stack is already inside.** Guided Setup's first question
-is Light or Full. Light leaves out background corpus indexing, multilingual
-embeddings and Tor, and keeps the opt-in reranker off: a fresh Light stack idled at about 1.1 GB across
-its four containers and held about 2 GB after a few reads
-([measured](https://github.com/halonyx-io/dethrottled/blob/main/evaluations/efficiency/results/2026-12-19/REPORT.md)). The API is the same
-either way, so switching is a re-run of setup, with nothing to migrate.
+`--tools core` keeps six tools for a smaller context.
 
 > [!IMPORTANT]
-> The raw API on `127.0.0.1:8787` has no authentication and is meant for the
-> same machine. To serve other devices or a hosted agent, put the
-> [authenticated REST and MCP adapters](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md) in front of it.
+> The raw API on `127.0.0.1:8787` has **no authentication** and is meant for the
+> same machine only. Do not publish it to a network, a tunnel or a reverse
+> proxy. To serve other devices or a hosted agent, run the
+> [authenticated REST and MCP adapters](https://github.com/halonyx-io/dethrottled/blob/main/docs/PUBLIC-ACCESS.md)
+> (per-client bearer tokens and scopes) and publish only those, behind TLS.
 
 ## What it does
 
@@ -238,8 +296,8 @@ The same `fetch` call reads:
 When reading isn't enough, `/drive` hands your agent a real browser session:
 snapshot the page's controls, click, fill and submit forms, switch tabs and
 frames, capture network responses, download files and take screenshots. Sessions
-persist across calls, survive worker restarts through checkpoints, and stay
-inside the hosts you allow.
+persist across calls, can be restored after a worker restart from a checkpoint
+you save, and stay inside the hosts you allow.
 
 ```sh
 curl -sS http://127.0.0.1:8787/drive \
@@ -363,21 +421,31 @@ self-hosted stack, with every result reporting how good it is.
 
 On 50 fixed public pages (articles, JavaScript apps, PDFs, Office files,
 blocked and walled sites), each read twice by every tool in its free form and
-graded blind:
+graded blind on 20 December 2026. This measured **dethrottled 1.12.0**; it has
+not been rerun since.
 
 | Tool | Correct reads | False successes | Median time |
 |---|---|---|---|
-| dethrottled | 74 of 100 | 2 | 1.0 s |
+| dethrottled 1.12.0, after the wall fix (rerun) | 74 of 100 | 2 | 1.0 s |
+| dethrottled 1.12.0, original run | 74 of 100 | 6 | 1.0 s |
 | Firecrawl, self-hosted | 55 | 12 | 0.9 s |
 | Jina Reader, keyless | 50 | 21 | 2.7 s |
 | Crawl4AI | 36 | 20 | 0.7 s |
 | Playwright MCP | 36 | 32 | 0.5 s |
 
 A false success is a tool saying it read a page when it returned a block, a
-wall, an error or nothing useful. Claude Code given dethrottled instead of its
-own web tools answered all 17 checkable tasks of 20 correctly, against 15, in
-less total time, at a higher token cost. The losses, the method, what each
-tool can and cannot do, and everything not tested are in
+wall, an error or nothing useful. The benchmark found two kinds of wall that
+1.12.0 passed off as content; they were fixed the same day and dethrottled's 50
+pages rerun, which is the first row. The other tools keep their original runs.
+
+Claude Code given dethrottled instead of its own web tools answered more
+questions correctly at a lower cost per correct answer. On 16 fixed tasks
+weighted toward real legwork (long PDFs, office files, heavy news pages), its
+first round with 1.14.0 answered 16 of 16 against 13, at $0.097 per correct
+answer against $0.116, in 10.3 s median against 17.0 s, with 27 tool calls
+against 64. Built-in tools stay about half the price on easy lookups, where a
+small model's short extract is enough. The losses, the method and its limits,
+what each tool can and cannot do, and everything not tested are in
 [How dethrottled compares](https://github.com/halonyx-io/dethrottled/blob/main/docs/COMPARISON.md).
 
 ## Responsible use
@@ -419,7 +487,7 @@ contributors (human or AI) follow here, and the checks a change must pass.
 What comes next is in the [roadmap](https://github.com/halonyx-io/dethrottled/blob/main/ROADMAP.md);
 bugs and ideas go in [issues](https://github.com/halonyx-io/dethrottled/issues).
 
-This checkout is **1.13.3**. A running service reports its own version at `/health`.
+This checkout is **1.14.0**. A running service reports its own version at `/health`.
 
 ## License
 
@@ -428,8 +496,10 @@ third-party software under its own licences. Nothing under the AGPL runs inside
 dethrottled's own process: SearXNG (AGPL-3.0) runs unmodified in its own
 container, and on AMD64 the browser worker runs Google Chrome, which is
 proprietary and downloaded from Google when the image is built on your machine
-(no published image contains Chrome). Running it for yourself adds no
-obligations. If you modify it and let other people use it over a network, or
-redistribute the images, read [third-party notices](https://github.com/halonyx-io/dethrottled/blob/main/THIRD-PARTY-NOTICES.md) first.
+(no published image contains Chrome; the published ARM64 browser image uses
+Debian's open-source Chromium). Each release publishes the corresponding source
+of everything in its images beside them, as `dethrottled-sources`. Running it
+for yourself adds no obligations. If you modify it and let
+other people use it over a network, or mirror or redistribute the images, read [third-party notices](https://github.com/halonyx-io/dethrottled/blob/main/THIRD-PARTY-NOTICES.md) first.
 
 Maintained by [Halonyx](https://github.com/halonyx-io)

@@ -106,12 +106,25 @@ Each is built natively on an AMD64 and an ARM64 runner, pushed by digest, and
 joined under the version tag with a signed build-provenance attestation. The
 browser image (`dnb`) is published for ARM64 only: on AMD64 it contains Google
 Chrome, which is not ours to redistribute (THIRD-PARTY-NOTICES.md), so AMD64
-hosts build it themselves. Only the
+hosts build it themselves; the ARM64 one holds Debian's Chromium. Only the
 exact version is tagged (no `latest`), and the job fails rather than replace a
-version that is already published. CI builds all six on both architectures for
+version that is already published.
+
+Before anything is tagged, each pushed image is inventoried
+(`scripts/collect_sources.py inventory`), and the job fails if it holds Google
+Chrome, Chrome for Testing, Widevine, or a library bundled inside a Python wheel
+that is missing from the script's `VENDORED` review. The `sources` job then
+downloads, and checks against each archive's own hashes, the source package of
+every Debian and Alpine package in every published image and the source
+distribution of every Python package whose licence is not plainly permissive,
+and pushes them with [ORAS](https://oras.land/) as
+`ghcr.io/halonyx-io/dethrottled-sources:<version>`, one layer per file, so a
+source package unchanged since an earlier release is stored once. It refuses to
+replace a published version too. Only then does `image-tags` tag the images. CI builds all six on both architectures for
 every pull request, so a release cannot be the first build. New packages on
 GHCR start private: after the first release that publishes an image, set each
-package's visibility to public in the organization's package settings, once.
+package's visibility to public in the organization's package settings, once
+(`dethrottled-sources` included).
 Verify each image after the release:
 
 ```sh
@@ -123,7 +136,8 @@ done
 ```
 
 Each image must list `linux/amd64` and `linux/arm64` (`dnb`: `linux/arm64`
-only), and each attestation must verify. Then
+only), and each attestation must verify. `oras manifest fetch
+ghcr.io/halonyx-io/dethrottled-sources:$version` must succeed anonymously. Then
 start a fresh managed stack from the published wheel in an empty directory and
 confirm that `stack up` downloads every image and builds none (on AMD64,
 all but `dnb`).
@@ -149,6 +163,7 @@ It checks the GitHub release and its tag on `main`, the README on `main` (checko
 line and badge), the GitHub link card against `docs/assets/social-preview.png`,
 PyPI (wheel and source archive), the MCP registry's latest version, every GHCR
 image (anonymously pullable, the platforms `release.yml` publishes, attested), the
+`dethrottled-sources` artifact (anonymously readable, with `SOURCES.json`), the
 product page, the deployed API and adapters, and each skill copy against the
 skill the API serves. If the link card changed, upload the PNG under the
 repository's Settings > General > Social preview; `scripts/build_readme_art.py

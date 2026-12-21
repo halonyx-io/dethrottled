@@ -87,9 +87,15 @@ for sets the task; this file sets the house rules.
   dethrottled's process. Anything copyleft, or anything with an
   attribution clause, goes into [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
   in the same change; `scripts/license_inventory.py` lists what the built
-  images actually contain. A published image must not contain software we may
-  not redistribute: the AMD64 browser image holds Google Chrome, so it is never
-  published (the `images` job in `release.yml` excludes it).
+  images actually contain, and `scripts/collect_sources.py` (run by CI and by
+  the release before it tags an image) refuses an image holding a Google
+  browser, Widevine or a wheel-bundled library missing from its `VENDORED`
+  review, and publishes every image's corresponding source as
+  `dethrottled-sources`. Patchright's own "chromium" download is Google's Chrome
+  for Testing with Widevine: never install it in an image. A published image
+  must not contain software we may not redistribute: the AMD64 browser image
+  holds Google Chrome, so it is never published (the `images` job in
+  `release.yml` excludes it).
 - **No private infrastructure in the tree.** No credentials, browser storage,
   private hostnames or private addresses in code, tests, fixtures or docs. CI
   rejects private IPv4 addresses anywhere in the tree, tests included (see the
@@ -119,7 +125,8 @@ docker run --rm --network none -v "$PWD/scripts/verify_adapter.py:/app/verify_ad
   dethrottled-adapters:dev python /app/verify_adapter.py
 ```
 
-The DNB and browser-worker tests need the DNB image's dependencies:
+The DNB and browser-worker tests need the DNB image's dependencies (CI runs them
+in the image it builds, on AMD64 with Chrome and ARM64 with Chromium):
 
 ```sh
 docker build -f browser-search/Dockerfile --target dnb -t dethrottled-dnb:dev .

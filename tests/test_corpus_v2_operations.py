@@ -580,3 +580,57 @@ def test_document_capacity_eviction_preserves_passages_and_reports_unavailabilit
     hit = store.search("EVICTION-FACT-7349213", mode="lexical")[0]
     assert not hit["document_available"] and "retained evidence" in hit["text"]
     assert store.status()["retained_documents"]["unavailable"] == 1
+
+
+def test_a_changed_model_reembeds_earlier_sources_by_itself(store, tmp_path):
+    """E5 int8 replacing fp32 must not leave earlier pages without vectors."""
+    for index in range(3):
+        admit(store, ("Model refresh source %d with stable facts. " % index) * 10,
+              url="https://example.org/refresh-%d" % index)
+        finish(store)
+    assert not store.status()["maintenance"]["model_refresh"]
+    assert set(store.stats()) == {"minilm", "e5-test"}
+
+    passages = store.stats()["e5-test"]["passages"]
+    # Retained documents expire long before corpus entries: re-embedding must not
+    # need them.
+    with store.documents.db:
+        store.documents.db.execute("DELETE FROM documents")
+    upgraded = CorpusV2(tmp_path / "v2.sqlite", documents=store.documents,
+                        models=["minilm", "e5-test-int8"])
+    assert upgraded.status()["maintenance"]["model_refresh"]
+    calls = 0
+    while upgraded.refresh_models(batch=2):
+        calls += 1
+    assert calls >= 2
+    maintenance = upgraded.status()["maintenance"]
+    assert not maintenance["model_refresh"] and maintenance["model_refresh_error"] is None
+    assert upgraded.stats()["e5-test-int8"] == {"passages": passages, "pages": 3}
+    assert "e5-test" not in upgraded.stats()
+    assert upgraded.stats()["minilm"]["passages"] == passages
+    # Reopening with the same models starts no second campaign.
+    again = CorpusV2(tmp_path / "v2.sqlite", documents=store.documents,
+                     models=["minilm", "e5-test-int8"])
+    assert not again.status()["maintenance"]["model_refresh"]
+
+
+def test_a_new_corpus_starts_no_model_refresh(tmp_path):
+    fresh = CorpusV2(tmp_path / "new.sqlite", documents=Documents(tmp_path / "e.sqlite"),
+                     models=["minilm"])
+    assert not fresh.status()["maintenance"]["model_refresh"]
+    assert fresh.refresh_models() is False
+
+
+def test_a_store_from_before_signatures_refreshes_only_a_missing_model(store, tmp_path):
+    admit(store, "Signature source with stable facts. " * 10, url="https://example.org/sig")
+    finish(store)
+    with store.db:
+        store.db.execute("DELETE FROM metadata WHERE key IN ('index_models','model_refresh')")
+    same = CorpusV2(tmp_path / "v2.sqlite", documents=store.documents,
+                    models=["minilm", "e5-test"])
+    assert not same.status()["maintenance"]["model_refresh"]
+    with same.db:
+        same.db.execute("DELETE FROM metadata WHERE key='index_models'")
+    changed = CorpusV2(tmp_path / "v2.sqlite", documents=store.documents,
+                       models=["minilm", "e5-test-int8"])
+    assert changed.status()["maintenance"]["model_refresh"]

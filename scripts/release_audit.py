@@ -744,6 +744,18 @@ def check_published(version: str, api: str | None, adapters: list[str],
         if not attested.get("attestations"):
             problems.append(f"ghcr.io/{repo}:{version} has no provenance attestation")
 
+    def sources():
+        """The images' corresponding source, published beside them (1.14.0)."""
+        repo = f"{REPOSITORY.split('/')[0]}/dethrottled-sources"
+        token = json.loads(_get(f"https://ghcr.io/token?scope=repository:{repo}:pull")[0])["token"]
+        body, _ = _get(f"https://ghcr.io/v2/{repo}/manifests/{version}", {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.oci.image.manifest.v1+json"})
+        titles = {layer.get("annotations", {}).get("org.opencontainers.image.title")
+                  for layer in json.loads(body).get("layers", [])}
+        if "SOURCES.json" not in titles:
+            problems.append(f"ghcr.io/{repo}:{version} has no SOURCES.json")
+
     def product_page():
         text = _get(page)[0].decode()
         if f"version {version}" not in text:
@@ -773,6 +785,7 @@ def check_published(version: str, api: str | None, adapters: list[str],
     for name, platforms in sorted(images.items()):
         attempt(f"ghcr.io image {name}", lambda name=name, platforms=platforms:
                 image(name, platforms))
+    attempt("ghcr.io dethrottled-sources", sources)
     attempt("product page", product_page)
     if api:
         attempt("deployed API", lambda: problems.extend(check_live(api, version)))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from pathlib import Path
 
 from .corpus_chunks import chunks, distributed, representative
 from .corpus_config import integer
@@ -14,17 +15,13 @@ from .corpus_jobs import inference
 class IndexWorker:
     def _token_chunks(self, items):
         """Split lexical blocks until EVERY model admits their complete text."""
-        from .corpus import _model
+        from .corpus import ENGLISH_MODEL, _model, e5_model_file
 
         tokenizers = []
         for model in self.models:
             name = "minilm" if model == "minilm" else "e5"
-            from .corpus import MODELS
-
-            root = MODELS / ("emb-minilm" if name == "minilm" else "emb-e5")
-            if not all(
-                (root / filename).is_file() for filename in ("model.onnx", "tokenizer.json")
-            ):
+            weights = Path(ENGLISH_MODEL) / "model.onnx" if name == "minilm" else e5_model_file()
+            if not (weights.is_file() and (weights.parent / "tokenizer.json").is_file()):
                 raise FileNotFoundError("embedding weights unavailable: " + name)
             # Existing tokenizers are read-only here. Their overflow records
             # reveal truncation without cloning E5's large vocabulary or
@@ -131,6 +128,70 @@ class IndexWorker:
         if coverage["embedded_chars"] < coverage["lexical_chars"]:
             coverage["omissions"].append("semantic_selection")
         return lexical, vectors, coverage
+
+    def _model_refresh_pending(self):
+        with self.lock:
+            return bool(self.db.execute(
+                "SELECT 1 FROM metadata WHERE key='model_refresh'").fetchone())
+
+    def refresh_models(self, batch=32):
+        """Embed the next passages that lack the current models' vectors.
+
+        Only passages that were embedded before (by an earlier model or revision)
+        qualify, so the selection of semantic passages is unchanged. The worker
+        calls this when no read is queued; it returns False once nothing is left,
+        then drops the vectors of earlier E5 models.
+        """
+        from .corpus import _pack, embed
+
+        if not self._model_refresh_pending():
+            return False
+        try:
+            for model in self.models:
+                revision = self.revisions[model]
+                with self.lock:
+                    rows = self.db.execute(
+                        "SELECT p.id, p.text FROM passages p "
+                        "JOIN sources s ON s.id=p.source_id WHERE s.active=1 "
+                        "AND EXISTS (SELECT 1 FROM embeddings o WHERE o.passage_id=p.id) "
+                        "AND NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.passage_id=p.id "
+                        "AND e.model=? AND e.revision=?) ORDER BY p.id LIMIT ?",
+                        (model, revision, max(1, batch)),
+                    ).fetchall()
+                if not rows:
+                    continue
+                with inference(background=True):
+                    encoded = embed([row[1] for row in rows], batch=8,
+                                    model_name="minilm" if model == "minilm" else "e5")
+                if len(encoded) != len(rows):
+                    raise ValueError("embedding batch length mismatch")
+                with self.lock, self.db:
+                    self.db.executemany(
+                        "INSERT OR REPLACE INTO embeddings VALUES(?,?,?,?,?)",
+                        [(row[0], model, len(vector) // 4, vector, revision)
+                         for row, vector in ((row, _pack(v)) for row, v in zip(rows, encoded))],
+                    )
+                    self.db.execute("UPDATE metadata SET value=CAST(value AS INTEGER)+1 "
+                                    "WHERE key='generation'")
+                return True
+            current = [model for model in self.models if model != "minilm"]
+            with self.lock, self.db:
+                self.db.execute(
+                    "DELETE FROM embeddings WHERE model LIKE 'e5-%' AND model NOT IN ("
+                    + ",".join("?" * len(current)) + ")" if current else
+                    "DELETE FROM embeddings WHERE 0", current)
+                self.db.execute("DELETE FROM metadata WHERE key='model_refresh'")
+                self.db.execute("UPDATE metadata SET value=CAST(value AS INTEGER)+1 "
+                                "WHERE key='generation'")
+            return False
+        except (ImportError, FileNotFoundError, ValueError) as exc:
+            # No model weights, or a broken batch: stop the campaign and say why,
+            # rather than retry it on every idle second.
+            with self.lock, self.db:
+                self.db.execute("DELETE FROM metadata WHERE key='model_refresh'")
+                self.db.execute("INSERT OR REPLACE INTO metadata VALUES('model_refresh_error',?)",
+                                (type(exc).__name__ + ": " + str(exc)[:200],))
+            return False
 
     def run_one(self):
         claimed = self._claim()

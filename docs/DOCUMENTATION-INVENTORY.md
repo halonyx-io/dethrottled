@@ -12,10 +12,10 @@ must be classified; unknown paths fail generation/checking.
 | current-guide | 32 |
 | dependency-input | 4 |
 | generated | 5 |
-| harness-guide | 28 |
-| historical-evidence | 227 |
+| harness-guide | 29 |
+| historical-evidence | 228 |
 | planned-work | 3 |
-| source-contract | 185 |
+| source-contract | 188 |
 | third-party-notice | 4 |
 | visual | 7 |
 
@@ -88,6 +88,7 @@ Harness maintainer: check runnable commands and label dated assumptions.
 | File |
 |---|
 | [evaluations/adblock/README.md](../evaluations/adblock/README.md) |
+| [evaluations/agent-legwork-2026-12/README.md](../evaluations/agent-legwork-2026-12/README.md) |
 | [evaluations/agent-search/README.md](../evaluations/agent-search/README.md) |
 | [evaluations/agent-workflow/README.md](../evaluations/agent-workflow/README.md) |
 | [evaluations/benchmarks-2026-12/README.md](../evaluations/benchmarks-2026-12/README.md) |
@@ -146,6 +147,7 @@ Evidence maintainer: preserve observations; append explicit corrections.
 | [evaluations/dependable/results/2026-11-01/REPORT.md](../evaluations/dependable/results/2026-11-01/REPORT.md) |
 | [evaluations/drive-recovery/results/2026-11-02/REPORT.md](../evaluations/drive-recovery/results/2026-11-02/REPORT.md) |
 | [evaluations/efficiency/results/2026-12-19/REPORT.md](../evaluations/efficiency/results/2026-12-19/REPORT.md) |
+| [evaluations/efficiency/results/2026-12-21-embeddings/REPORT.md](../evaluations/efficiency/results/2026-12-21-embeddings/REPORT.md) |
 | [evaluations/fetch-edge-cases/results/2026-11-06/REPORT.md](../evaluations/fetch-edge-cases/results/2026-11-06/REPORT.md) |
 | [evaluations/install-showcase/results/2026-11-04/ISSUES.md](../evaluations/install-showcase/results/2026-11-04/ISSUES.md) |
 | [evaluations/install-showcase/results/2026-11-04/PUBLICATION.md](../evaluations/install-showcase/results/2026-11-04/PUBLICATION.md) |
@@ -380,6 +382,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [browser-search/verify_search.py](https://github.com/halonyx-io/dethrottled/blob/main/browser-search/verify_search.py) |
 | [docker-compose.agents.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.agents.yml) |
 | [docker-compose.gpu.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.gpu.yml) |
+| [docker-compose.lite.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.lite.yml) |
 | [docker-compose.pdf-worker.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.pdf-worker.yml) |
 | [docker-compose.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.yml) |
 | [docker/pdf-worker/worker.py](https://github.com/halonyx-io/dethrottled/blob/main/docker/pdf-worker/worker.py) |
@@ -443,6 +446,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/bump_version.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/bump_version.py) |
 | [scripts/check_agent_docs.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/check_agent_docs.py) |
 | [scripts/check_docs.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/check_docs.py) |
+| [scripts/collect_sources.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/collect_sources.py) |
 | [scripts/compose-auto.sh](https://github.com/halonyx-io/dethrottled/blob/main/scripts/compose-auto.sh) |
 | [scripts/docs_reference.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/docs_reference.py) |
 | [scripts/documentation_inventory.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/documentation_inventory.py) |
@@ -461,6 +465,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [scripts/probe_search.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_search.py) |
 | [scripts/probe_session.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_session.py) |
 | [scripts/probe_wayback.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/probe_wayback.py) |
+| [scripts/quantize_e5.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/quantize_e5.py) |
 | [scripts/release_audit.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/release_audit.py) |
 | [scripts/stress_server.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/stress_server.py) |
 | [scripts/stress_state.py](https://github.com/halonyx-io/dethrottled/blob/main/scripts/stress_state.py) |

@@ -167,6 +167,26 @@ class CorpusV2(IndexWorker):
             for model in self.models
         }
         self.db.execute("INSERT OR IGNORE INTO metadata VALUES('generation','0')")
+        # A changed model set (a new revision, or E5 int8 replacing fp32) leaves
+        # earlier passages without vectors for the new model. The worker re-embeds
+        # them from their stored text (refresh_models) rather than search an empty
+        # index; retained documents are not needed, so expired ones are covered too.
+        signature = "|".join(model + "@" + self.revisions[model] for model in self.models)
+        stored = self.db.execute("SELECT value FROM metadata WHERE key='index_models'").fetchone()
+        if stored is None or stored[0] != signature:
+            has_sources = self.db.execute(
+                "SELECT 1 FROM sources WHERE active=1 LIMIT 1").fetchone()
+            # A store from before 1.14 has no signature: refresh only if one of the
+            # current models has no vectors at all.
+            unembedded = any(
+                not self.db.execute(
+                    "SELECT 1 FROM embeddings WHERE model=? AND revision=? LIMIT 1",
+                    (model, self.revisions[model])).fetchone()
+                for model in self.models)
+            if has_sources and (stored is not None or unembedded):
+                self.db.execute("INSERT OR REPLACE INTO metadata VALUES('model_refresh','1')")
+            self.db.execute("INSERT OR REPLACE INTO metadata VALUES('index_models',?)",
+                            (signature,))
         self.db.commit()
         self.matrices = {}
         self.matrix_generation = None
@@ -396,6 +416,8 @@ class CorpusV2(IndexWorker):
                         if self.run_one():
                             self.prune()
                             continue
+                        if self.refresh_models():
+                            continue
                     except (sqlite3.Error, OSError):
                         pass
                     self.wake.wait(1)
@@ -484,6 +506,11 @@ class CorpusV2(IndexWorker):
                 (identifier, time.time()),
             ).fetchone()
         return self.documents.available(row[0], identifier) if row else False
+
+    def _metadata(self, key):
+        with self.lock:
+            row = self.db.execute("SELECT value FROM metadata WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
 
     def reindex(self, *, limit=32, failed_only=False):
         """Resume a bounded repair campaign without cancelling in-flight work."""
@@ -582,6 +609,8 @@ class CorpusV2(IndexWorker):
             "coverage_chars": totals,
             "recent_job_errors": recent_errors,
             "maintenance": {"pending": self.maintenance_pending,
+                            "model_refresh": self._model_refresh_pending(),
+                            "model_refresh_error": self._metadata("model_refresh_error"),
                             "source_batch": 32, "registry_batch": 256},
             "resident_vector_bytes": vector_bytes,
             "scan_block_rows": 1024,

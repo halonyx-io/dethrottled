@@ -107,7 +107,7 @@ application settings need an `environment` entry in a local override. Inspect
 | `DETHROTTLED_RENDER_TABS_PER_CONTEXT` | `3` | DNB: concurrent renders of one site for one caller share a browser context as tabs (up to this many) instead of being refused |
 | `DETHROTTLED_RENDER_BUSY_RETRY_MAX`, `DETHROTTLED_RENDER_BUSY_REST` | `2`, `15` | When the renderer refuses a read for capacity (memory, queue, slots) and asks to retry within this many seconds, retry once; if still refused, pause rendering this many seconds without the escalating cooldown. Unnamed 429/503 and connection failures keep `DETHROTTLED_TIER_COOLDOWN` |
 | `DETHROTTLED_BROWSER_GRAPHICS` | `auto` in Compose | Drive browser: verify exposed hardware through GL EGL, fall back to software; `mesa` retains GL, `default` retains original args. The render browser always uses default graphics (half the CPU per page) |
-| `DETHROTTLED_BROWSER_CHANNEL` | `auto` | DNB: `auto` uses Google Chrome when the image has it (amd64) and Patchright's Chromium otherwise (arm64). The image holds one browser, chosen at build time with `--build-arg DNB_BROWSER=chromium`; `chromium` here is for such an image. The published (ARM64) image holds Chromium; on AMD64 the image is built locally with Chrome. Always headed |
+| `DETHROTTLED_BROWSER_CHANNEL` | `auto` | DNB: `auto` uses Google Chrome when the image has it (AMD64, built locally) and Debian's Chromium (`/usr/bin/chromium`) otherwise. The image holds one browser, chosen at build time; `--build-arg DNB_BROWSER=chromium` builds a Chromium image on AMD64 too, and `chromium` here selects it. The published (ARM64) image holds Debian's Chromium. Always headed |
 | `DETHROTTLED_BROWSER_NETWORK` | `native` in Compose | DNB: `native` lets public pages connect directly (HTTP/3 included). Their Chrome runs as its own UID, which an nftables egress firewall (loaded and verified at start; needs `cap_add: NET_ADMIN`) confines to public addresses and the worker's DNS filter; the filter applies the HaGeZi list and never returns a private address. Private-network reads and host allowlists run in a second Chrome whose UID can reach only the CONNECT gate. If the firewall cannot be loaded or verified, the worker refuses to start. `gate` is the 1.8 arrangement, chosen explicitly: every context through the gate, no firewall. `/health` reports `network_lane` |
 | `DETHROTTLED_BROWSER_TIMEZONE`, `DETHROTTLED_BROWSER_LANG` | empty (UTC); `scripts/compose-auto.sh` and Guided Setup fill them from the host | DNB: the browser's timezone (IANA name, e.g. `Asia/Kuala_Lumpur`) and language (e.g. `en_GB.UTF-8`), so it reports the machine's own settings instead of UTC. The language is also set as each browser context's locale, so the `Accept-Language` header and `navigator.language(s)` agree (`en-GB`) |
 | `DETHROTTLED_BROWSER_DISABLE_FEATURES` | `JXLImageFormat` | DNB: Chrome features turned off, comma separated, merged into Patchright's own `--disable-features` list (Chrome keeps only one such switch). JPEG XL is off because DataDome on forbes.com refuses Chrome 157 advertising it with an en-US language. Empty turns nothing off |
@@ -187,6 +187,12 @@ does not certify arbitrary documents, longer audio or every graphics profile.
 MiniLM and E5 are corpus retrievers, not live-web neural rerankers. E5 uses a
 separate model-versioned index and reciprocal-rank fusion. MiniLM's floor is
 0.22; E5's is 0.77. These are calibrated retrieval cutoffs, not truth scores.
+The API image carries E5 quantized to int8 (`model-int8.onnx`, indexed as
+`e5-<revision>-int8`): about 1% lower retrieval MRR than fp32, 28% faster
+indexing and about 300 MiB less memory
+([measurement](../evaluations/efficiency/results/2026-12-21-embeddings/REPORT.md)).
+An fp32 `model.onnx` from `fetch-models.sh` is used when no int8 file is present,
+and indexed under its own name; the two are never mixed.
 `DETHROTTLED_EMBED_THREADS` defaults to 4. A supervised backfill resumes committed
 progress on schema 1; check `/v2/status.multilingual_backfill`. [Corpus v2](CORPUS.md) uses its durable queue instead and exposes it
 under `/corpus/stats.index`. Disabling E5 preserves MiniLM. Schema 2 supports
@@ -195,7 +201,8 @@ the latter retains useful single-model multilingual matches at a precision cost.
 
 For source installs, use `pip install '.[all]'` and
 `./scripts/fetch-models.sh --multilingual`, then set the printed model/revision
-variables. Optional extras do not start Docker workers. See [Python](PYTHON.md).
+variables. With the `onnx` package installed, the script quantizes E5 as the image
+does. Optional extras do not start Docker workers. See [Python](PYTHON.md).
 
 ## Application workload controls
 

@@ -1,0 +1,101 @@
+{
+ "version": "1.14.0",
+ "shape": "full",
+ "plan": {
+  "services": {}
+ },
+ "services": [
+  "searxng",
+  "dethrottled",
+  "dnb",
+  "format-worker",
+  "tor"
+ ],
+ "idle": {
+  "dnb": {
+   "memory_mib": 694,
+   "anon_mib": 618
+  },
+  "dethrottled": {
+   "memory_mib": 95,
+   "anon_mib": 81
+  },
+  "format-worker": {
+   "memory_mib": 32,
+   "anon_mib": 30
+  },
+  "tor": {
+   "memory_mib": 66,
+   "anon_mib": 56
+  },
+  "searxng": {
+   "memory_mib": 151,
+   "anon_mib": 148
+  },
+  "total": {
+   "memory_mib": 1038,
+   "anon_mib": 933
+  }
+ },
+ "burst": {
+  "seconds": 59.1,
+  "outcomes": [
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ "after_burst": {
+  "dnb": {
+   "memory_mib": 2285,
+   "anon_mib": 2037
+  },
+  "dethrottled": {
+   "memory_mib": 956,
+   "anon_mib": 908
+  },
+  "format-worker": {
+   "memory_mib": 32,
+   "anon_mib": 30
+  },
+  "tor": {
+   "memory_mib": 57,
+   "anon_mib": 56
+  },
+  "searxng": {
+   "memory_mib": 177,
+   "anon_mib": 167
+  },
+  "total": {
+   "memory_mib": 3507,
+   "anon_mib": 3198
+  }
+ },
+ "after_300s": {
+  "dnb": {
+   "memory_mib": 987,
+   "anon_mib": 701
+  },
+  "dethrottled": {
+   "memory_mib": 1023,
+   "anon_mib": 987
+  },
+  "format-worker": {
+   "memory_mib": 32,
+   "anon_mib": 31
+  },
+  "tor": {
+   "memory_mib": 58,
+   "anon_mib": 56
+  },
+  "searxng": {
+   "memory_mib": 174,
+   "anon_mib": 166
+  },
+  "total": {
+   "memory_mib": 2274,
+   "anon_mib": 1941
+  }
+ }
+}

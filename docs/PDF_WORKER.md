@@ -1,7 +1,7 @@
 # Optional HTML-to-PDF worker
 
 This is a separate service that prints HTML you supply to a PDF. It runs on
-the dethrottled browser image (Google Chrome on amd64, Chromium on arm64); it is
+the dethrottled browser image (Google Chrome on AMD64, Debian's Chromium on ARM64); it is
 not a route on the
 Dethrottled API. The worker starts a browser for each request, prints with
 CSS page size honored, and closes the browser afterward. Its browser context

@@ -1,0 +1,6 @@
+{"models": "both", "support": "standard", "positive_questions": 8, "recall_at_5": 0.75, "negative_questions_with_hits": 0, "negative_questions": 12, "warm_median_ms": 7.502332009607926}
+{"models": "both-broad", "support": "broad", "positive_questions": 8, "recall_at_5": 1.0, "negative_questions_with_hits": 6, "negative_questions": 12, "warm_median_ms": 7.5321839831303805}
+{"models": "minilm", "support": "standard", "positive_questions": 8, "recall_at_5": 0.75, "negative_questions_with_hits": 0, "negative_questions": 12, "warm_median_ms": 2.1384794963523746}
+{"models": "minilm-broad", "support": "broad", "positive_questions": 8, "recall_at_5": 0.75, "negative_questions_with_hits": 5, "negative_questions": 12, "warm_median_ms": 2.133250003680587}
+{"models": "e5", "support": "standard", "positive_questions": 8, "recall_at_5": 0.75, "negative_questions_with_hits": 0, "negative_questions": 12, "warm_median_ms": 4.115506977541372}
+{"models": "e5-broad", "support": "broad", "positive_questions": 8, "recall_at_5": 1.0, "negative_questions_with_hits": 2, "negative_questions": 12, "warm_median_ms": 4.199912975309417}

@@ -1,11 +1,11 @@
 # Optional overlay: an HTML-to-PDF worker. See docs/PDF_WORKER.md.
 # Enable with COMPOSE_FILE=docker-compose.yml:docker-compose.pdf-worker.yml in .env.
 # Runs on the dethrottled browser image (1.9.0): Patchright with Google Chrome on
-# amd64, Chromium on arm64. Until 1.9.0 it borrowed an upstream Crawl4AI image.
+# AMD64, Debian's Chromium on ARM64. Until 1.9.0 it borrowed an upstream Crawl4AI image.
 
 services:
   pdf-worker:
-    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-dnb:${DETHROTTLED_VERSION:-1.13.3}
+    image: ${DETHROTTLED_IMAGE_REGISTRY-ghcr.io/halonyx-io/}dethrottled-dnb:${DETHROTTLED_VERSION:-1.14.0}
     user: "10002:10002"
     restart: unless-stopped
     # PID 1 here is Python, which does not reap children. Without an init process every browser helper that

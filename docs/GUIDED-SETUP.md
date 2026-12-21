@@ -1,29 +1,37 @@
 # Guided Setup
 
 Guided Setup is an interactive command in the Dethrottled Python CLI. It
-checks the Docker host, recommends settings, and saves a Compose override only
-after confirmation. Start the stack separately when you are ready.
+checks the Docker host, recommends settings, saves a plan (a Compose override)
+only after confirmation, and offers to start the stack with it.
 
 ```sh
 dethrottled stack configure --project my-web-tools --output guided.json
-dethrottled stack up --config guided.json
 dethrottled stack status --project my-web-tools
 ```
 
-The prompts explain each choice. Press Enter for the recommendation or select
-another numbered option. At the end, review the whole plan before saving.
-Choose a new output path when revising a plan. The managed stack reuses its
-applied plan on subsequent starts.
+If you decline to start it there, apply the plan later with
+`dethrottled stack up --config guided.json`. You only need Guided Setup to size
+a stack to your machine: `dethrottled stack up --lite` or `--full` starts either
+shape with the defaults.
 
-- **Light or full.** The first question. Light runs search, page reads (the
-  browser included), documents, research and batch jobs, and turns off the
-  optional work: the Ettin reranker, background corpus indexing, multilingual
-  E5 embeddings and search over Tor (whose container is then not started). It
-  uses the default reader profile. Full asks about each of those instead, plus
-  optional speech transcription. The API and MCP surface is identical
-  in both: a light stack answers every route, and corpus search still reads
-  whatever was indexed before. Run setup again to switch; nothing is migrated.
-  Light is recommended when Docker has less than 8 GiB of memory.
+The prompts explain each choice. Press Enter for the recommendation or select
+another numbered option. At the end the plan is shown as one summary line (and
+what it leaves out); it is saved only when you say yes, and an existing file is
+replaced only after a second yes. The managed stack reuses its applied plan on
+subsequent starts.
+
+- **Lite or Full.** The first question, with what each contains and its
+  measured memory ([Full and Lite](REQUIREMENTS.md#full-and-lite)). Lite runs
+  search, page reads (the browser included), documents, research and batch
+  jobs, and turns off the optional work: the Ettin reranker, background corpus
+  indexing, multilingual E5 embeddings and search over Tor (whose container is
+  then not started). It uses the default reader profile. Full asks about each
+  of those instead, plus optional speech transcription. The API and MCP surface
+  is identical in both: a Lite stack answers every route, and corpus search
+  still reads whatever was indexed before. `stack up --lite` or `--full`
+  switches later; nothing is migrated. Lite is recommended when Docker has less
+  than 8 GiB of memory. (Until 1.14.0 Lite was called Light; a plan saved as
+  `light` still loads.)
 - **Clients and host use.** One local agent, several local clients, and remote
   clients have different concurrency needs. Separately say whether this host
   also runs important workloads. Remote clients use the [authenticated adapters](PUBLIC-ACCESS.md).
@@ -82,6 +90,8 @@ DETHROTTLED_BIND=127.0.0.1 DETHROTTLED_PORT=8787 docker compose -p my-web-tools 
 ```
 
 Add `--profile media` before `up` if the plan selected speech transcription.
+For Lite with the defaults and no plan, a checkout has its own overlay:
+`docker compose -f docker-compose.yml -f docker-compose.lite.yml up -d`.
 Use the same Compose project as the existing deployment to retain its volumes.
 Applying a plan can recreate services. Switching to a smaller profile does not
 stop workers already running under a previous profile. See [operations](OPERATIONS.md) for shutdown and
