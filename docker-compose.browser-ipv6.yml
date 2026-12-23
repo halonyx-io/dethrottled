@@ -1,0 +1,12 @@
+# Optional IPv6 egress for DNB on a host with working public IPv6.
+services:
+  dnb:
+    networks:
+      default: {}
+      browser_ipv6: {}
+
+networks:
+  browser_ipv6:
+    driver: bridge
+    enable_ipv4: false
+    enable_ipv6: true

@@ -11,6 +11,8 @@ Base Compose runs the API, DNB browser, SearXNG and the MSG/XLSB format reader.
 DNB handles browser discovery, JavaScript rendering and interaction. The optional `media` profile adds local speech-to-text.
 Authenticated remote adapters are a separate overlay. The API image already contains native readers, Tesseract and
 corpus weights; a source install requires explicit dependencies and setup.
+For Compose deployments with working host IPv6, see the
+[optional browser IPv6 overlay](OPERATIONS.md#optional-browser-ipv6).
 
 Ettin is off by default (since 1.11.4). In a blind test on 60 fresh queries it
 picked the better of results two and three no more often than the search

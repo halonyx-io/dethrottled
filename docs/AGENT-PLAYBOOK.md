@@ -310,6 +310,11 @@ Start with an observed URL, then `snapshot` or `read_state`; inspect real select
 frames, tabs or same-host application responses before choosing actions. `ok` reports
 execution; `access.status` separately describes observed content, challenges or login
 walls. A successful click does not establish that the desired page data loaded.
+If navigation returns a challenge, keep its HTTP status and inspect the
+screenshot. The default failure mode captures the access failure even if the
+steps ran. On a same-URL reload, use the final access result for the current
+document. A refused iframe's hostname and reason appear in the network policy
+events. [Browser operation](DRIVE.md#pixels-events-and-canaries)
 
 | Action family | Current actions |
 |---|---|

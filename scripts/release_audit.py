@@ -435,12 +435,49 @@ def record_scenarios() -> dict:
                                                  "limit": 5}).json()
         release.set()
         responses["search__capped_chain"] = sorted(shape(result))
+        responses["corpus_search__indexed"] = record_corpus_scenario(client)
     finally:
         for (module, name), value in saved.items():
             setattr(module, name, value)
     for name, paths in responses.items():
         print(f"recorded {name}: {len(paths)} paths", file=sys.stderr)
     return responses
+
+
+def record_corpus_scenario(client) -> list[str]:
+    """Exercise retained extraction provenance even when live sources are unavailable."""
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+
+    from dethrottled import server
+    from dethrottled.corpus_v2 import CorpusV2
+    from dethrottled.evidence import Documents
+
+    with TemporaryDirectory(prefix="release-corpus-") as path:
+        root = Path(path)
+        documents = Documents(root / "evidence.sqlite")
+        corpus = CorpusV2(root / "corpus.sqlite", documents=documents)
+        try:
+            text = "The audit fixture describes dataclass decorator semantics. " * 20
+            admitted = corpus.enqueue("https://example.org/release-corpus", "Audit fixture", text, {
+                "corpus_visibility": "public",
+                "extraction": {"method": "html", "completeness": {
+                    "status": "suspected_incomplete", "assessment": "structural_samples",
+                    "sampled_anchors": 12, "missing_samples": 3,
+                }},
+            })
+            with (patch.object(corpus, "_token_chunks", side_effect=FileNotFoundError),
+                  patch.object(server, "shared_corpus", return_value=corpus)):
+                if not admitted["accepted"] or not corpus.run_one():
+                    raise ValueError("release corpus fixture was not indexed")
+                result = client.get("/corpus/search", params={
+                    "q": "dataclass decorator", "mode": "lexical",
+                }).json()
+            if not result.get("results"):
+                raise ValueError("release corpus fixture returned no search hits")
+            return sorted(shape(result))
+        finally:
+            corpus.db.close()
 
 
 # ── MCP and REST, through the adapters ───────────────────────────────────────
@@ -472,8 +509,18 @@ def record_adapters(mcp: str, rest: str, token: str) -> dict:
     called, _ = _mcp(mcp, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
         "name": "fetch", "arguments": {"url": "https://example.com/"}}}, session)
     responses["mcp_tool_call"] = sorted(shape(called.get("result", {})))
+    drive = {"url": "https://example.com/", "steps": [{"action": "title"}],
+             "screenshot": "always", "close_session": True}
+    called, _ = _mcp(mcp, token, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+        "name": "drive", "arguments": drive}}, session)
+    result = called.get("result", {})
+    images = [item for item in result.get("content", []) if item.get("type") == "image"]
+    if result.get("isError") or not images:
+        detail = called.get("error") or result.get("content", [])
+        raise ValueError(f"candidate MCP drive returned no screenshot: {str(detail)[:500]}")
+    responses["mcp_drive"] = sorted(shape(result))
     # The candidate adapter allows few calls a minute, so admission refuses one.
-    for number in range(3, 15):
+    for number in range(4, 16):
         refused, _ = _mcp(mcp, token, {"jsonrpc": "2.0", "id": number, "method": "tools/call",
                                        "params": {"name": "server_info", "arguments": {}}},
                           session)
@@ -481,17 +528,24 @@ def record_adapters(mcp: str, rest: str, token: str) -> dict:
             responses["mcp_error"] = sorted(shape(refused))
             break
     headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
-    # A substantial page: one as short as example.com is never admitted to the corpus.
-    for name, path, body in [("rest_fetch", "/fetch",
-                              {"url": "https://docs.python.org/3/library/dataclasses.html"}),
+    for name, path, body in [("rest_fetch", "/fetch", {"urls": ["https://example.com/"]}),
+                             ("rest_drive", "/drive", drive),
                              ("rest_refused", "/fetch", {"url": "http://127.0.0.1/"})]:
         request = urllib.request.Request(rest.rstrip("/") + path, headers=headers,
                                          data=json.dumps(body).encode())
         try:
             with urllib.request.urlopen(request, timeout=180) as response:
                 value = json.loads(response.read())
+                if name == "rest_refused":
+                    raise ValueError("candidate REST accepted a private target")
         except urllib.error.HTTPError as error:
             value = json.loads(error.read() or b"{}")
+            if name != "rest_refused" or error.code != 400:
+                raise ValueError(f"candidate {name} returned HTTP {error.code}: {value}") from error
+        if name == "rest_fetch" and not isinstance(value, list):
+            raise ValueError("candidate REST fetch returned no results envelope")
+        if name == "rest_drive" and not value.get("screenshot_b64"):
+            raise ValueError("candidate REST drive returned no screenshot")
         responses[name] = sorted(shape(value))
     for name, paths in responses.items():
         print(f"recorded {name}: {len(paths)} paths", file=sys.stderr)
@@ -568,6 +622,10 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
         return subprocess.run([*docker, *args], capture_output=True, text=True, check=check)
 
     try:
+        config = json.loads(run("network", "inspect", network).stdout)[0]["IPAM"]["Config"]
+        adapter_cidrs = ",".join(item["Subnet"] for item in config if item.get("Subnet"))
+        if not adapter_cidrs:
+            raise ValueError("candidate audit network has no adapter subnet")
         run("volume", "create", volume)
         # The browser worker trusts the stack's signing key: the candidate signs with it.
         run("run", "--rm", "-u", "0", "-v", f"{project}_dethrottled-data:/src:ro",
@@ -579,13 +637,15 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
                      f"{project}_tor-control:/run/tor-control:ro"]
         run("run", "-d", "--name", names[0], "--network", network, "-p", "127.0.0.1:18799:8787",
             "--env-file", str(env_file), "--group-add", "10001",
+            "-e", "DETHROTTLED_CALLER_REGISTRY=/run/secrets/tokens.json",
+            "-e", f"DETHROTTLED_ADAPTER_CIDRS={adapter_cidrs}",
             "-v", f"{volume}:/data", "-v", f"{registry}:/run/secrets/tokens.json:ro",
             *[a for mount in read_only for a in ("-v", mount)], candidate_image("api", version))
         adapter_env = ["-e", f"MCP_BACKEND_URL=http://{names[0]}:8787",
                        "-e", "MCP_ALLOWED_HOSTS=localhost:*,127.0.0.1:*",
                        "-e", "DETHROTTLED_TOKEN_REGISTRY=/run/secrets/tokens.json",
                        "-e", "DETHROTTLED_ADMISSION_DB=/tmp/admission.sqlite",
-                       "-e", "DETHROTTLED_REQUESTS_PER_MINUTE=3",
+                       "-e", "DETHROTTLED_REQUESTS_PER_MINUTE=5",
                        "-v", f"{registry}:/run/secrets/tokens.json:ro"]
         run("run", "-d", "--name", names[1], "--network", network,
             "-p", "127.0.0.1:18798:18184", *adapter_env, candidate_image("adapters", version))
@@ -604,18 +664,10 @@ def run_candidate(version: str, network: str, env_from: str, project: str) -> di
         else:
             raise SystemExit("the candidate never answered /health")
         time.sleep(5)
+        adapters = record_adapters("http://127.0.0.1:18798/mcp",
+                                   "http://127.0.0.1:18797", token)
         responses = record(api)["responses"]
-        responses.update(record_adapters("http://127.0.0.1:18798/mcp",
-                                         "http://127.0.0.1:18797", token))
-        # The REST read above is admitted to the corpus in the background: wait for it.
-        for _ in range(30):
-            found = _call(api, "GET", "/corpus/search?q=dataclass%20decorator&mode=lexical")
-            if found.get("results"):
-                break
-            time.sleep(4)
-        responses["corpus_search"] = sorted(shape(found))
-        print(f"recorded corpus_search: {len(responses['corpus_search'])} paths",
-              file=sys.stderr)
+        responses.update(adapters)
         return {"api": api, "responses": responses,
                 "problems": check_images(version) + check_live(api)}
     finally:

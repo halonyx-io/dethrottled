@@ -395,6 +395,10 @@ before, there was no overall limit and an uncapped call was measured at 48 s);
 [Browser operation](DRIVE.md) explains actions, state and replay. Public adapters
 force caller namespaces and public-target policy; callers cannot impersonate
 another identity with raw internal `evidence_namespace`/`public_only` fields.
+When browser events are included, `events.network_policy_blocks` reports
+navigation-policy refusals with hostnames and reasons.
+
+<!-- wire-fields drive-events: network_policy_blocks -->
 
 ## Diagnose the installation
 

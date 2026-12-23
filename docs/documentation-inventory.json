@@ -113,6 +113,11 @@
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },
     {
+      "path": "docker-compose.browser-ipv6.yml",
+      "lifecycle": "source-contract",
+      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
+    },
+    {
       "path": "docker-compose.gpu.yml",
       "lifecycle": "source-contract",
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
@@ -343,6 +348,11 @@
       "review": "Documentation maintainer: check source data, labels, units and embedding."
     },
     {
+      "path": "docs/assets/drive-screenshot-comparison.png",
+      "lifecycle": "visual",
+      "review": "Documentation maintainer: check source data, labels, units and embedding."
+    },
+    {
       "path": "docs/assets/escalation.svg",
       "lifecycle": "visual",
       "review": "Documentation maintainer: check source data, labels, units and embedding."
@@ -364,6 +374,11 @@
     },
     {
       "path": "docs/assets/resources.svg",
+      "lifecycle": "visual",
+      "review": "Documentation maintainer: check source data, labels, units and embedding."
+    },
+    {
+      "path": "docs/assets/social-preview.png",
       "lifecycle": "visual",
       "review": "Documentation maintainer: check source data, labels, units and embedding."
     },
@@ -1794,6 +1809,11 @@
     },
     {
       "path": "experiments/dnb/test_dnb.py",
+      "lifecycle": "source-contract",
+      "review": "Change author: audit docs impact, advertised defaults and generated contracts."
+    },
+    {
+      "path": "experiments/dnb/test_drive_evidence.py",
       "lifecycle": "source-contract",
       "review": "Change author: audit docs impact, advertised defaults and generated contracts."
     },

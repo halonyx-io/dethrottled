@@ -66,6 +66,31 @@ The speech profile lives in the base file and connects automatically. Use
 [configuration](CONFIGURATION.md). Public adapters
 are a separate profile or host-managed deployment.
 
+## Optional browser IPv6
+
+On a Linux checkout using Docker Engine 28 or later and a Compose version
+that supports `enable_ipv4`, the browser can use IPv6 alongside
+the existing IPv4 service network. First verify the Docker host can reach an
+IPv6-only HTTPS endpoint, for example with
+`curl -6 -fsS -o /dev/null https://ipv6.google.com/`.
+
+Before starting the worker, add the host's public IPv6 addresses and any
+globally addressed internal networks to `DETHROTTLED_EGRESS_DENY` in your
+deployment's environment. Keep any existing entries. These destinations may
+otherwise be reachable through the container's default route. Keep the
+browser's native network policy and the host's firewall in place.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.browser-ipv6.yml up -d
+```
+
+Keep this overlay in the Compose file list for subsequent updates. Docker
+allocates the IPv6 bridge subnet, and the overlay joins only the browser worker
+to that bridge. Repeat the reachability check through `drive` using
+`https://ipv6.google.com/` to verify IPv6 from the browser. Use
+`docker compose -f docker-compose.yml up -d --no-deps dnb` to return the worker
+to its base networking, adding any other overlays you normally use.
+
 ## Publishing a release
 
 The canonical repository is `halonyx-io/dethrottled`. Prepare a pull request with

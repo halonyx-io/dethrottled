@@ -127,8 +127,8 @@ def hero(fonts):
            family="hx-inter-semibold", fill=CYAN, spacing=1.2)
     c.text(60, 178, "dethrottled", size=84, family="hx-grotesk-bold")
     c.text(64, 232, "Search it. Read it. Drive it. Keep it.", size=28, family="hx-grotesk")
-    c.text(64, 274, "On your own hardware, with results that say exactly", size=18, fill=MUTED)
-    c.text(64, 300, "what they got and what to try next.", size=18, fill=MUTED)
+    c.text(64, 274, "On your own hardware, with evidence of what loaded", size=18, fill=MUTED)
+    c.text(64, 300, "and what stopped the browser.", size=18, fill=MUTED)
     x = 64
     for label in ("No API keys", "AMD64 + ARM64", "MCP + REST", "MIT licensed"):
         x = c.chip(x, 340, label)
@@ -170,8 +170,8 @@ def social(fonts):
            family="hx-inter-semibold", fill=CYAN, spacing=1.5)
     c.text(82, 250, "dethrottled", size=118, family="hx-grotesk-bold")
     c.text(88, 320, "Search it. Read it. Drive it. Keep it.", size=38, family="hx-grotesk")
-    c.text(88, 378, "Results that say exactly what they got,", size=24, fill=MUTED)
-    c.text(88, 412, "and what to try next.", size=24, fill=MUTED)
+    c.text(88, 378, "See what loaded and what stopped", size=24, fill=MUTED)
+    c.text(88, 412, "the browser, with screenshots on failure.", size=24, fill=MUTED)
     x = 88
     for label in ("No API keys", "MCP + REST", "AMD64 + ARM64", "MIT licensed"):
         x = c.chip(x, 470, label)

@@ -986,10 +986,23 @@ def _install_event_capture(page, events: dict[str, deque]) -> None:
 
     def document_response(response):
         request = response.request
-        if (request.resource_type == "document" and request.frame == page.main_frame
-                and "_title_reads" in events):
+        if not main_document(request):
+            return
+        page._dethrottled_document_response = response
+        if "_title_reads" in events:
             events["_title_reads"].append(asyncio.create_task(read_title(response)))
 
+    def main_document(request):
+        # Popup requests can arrive before Playwright exposes their frame.
+        with suppress(Exception):
+            return request.resource_type == "document" and request.frame == page.main_frame
+        return False
+
+    def document_request(request):
+        if main_document(request):
+            page._dethrottled_document_response = None
+
+    page.on("request", document_request)
     page.on("response", document_response)
 
 
@@ -1035,11 +1048,38 @@ def _top_level_navigation(request):
         return True
 
 
-async def _inspect_access(page):
-    snapshot = await asyncio.wait_for(page.evaluate("""() => ({
-      text:(document.body?.innerText || '').slice(0,5000), title:document.title
-    })"""), timeout=1)
-    return assess_access(snapshot['text'], snapshot['title'], page.url)
+def _response_access(access, status, headers):
+    if headers.get("x-dethrottled-blocked") == "adblock":
+        access.update(status="blocked", reason="adblock_blocked")
+    elif headers.get("cf-mitigated", "").strip().lower() == "challenge":
+        access.update(status="challenge", reason="navigation_challenge_header")
+    elif status >= 400:
+        access.update(status="http_error", reason=f"navigation_http_{status}")
+    return access
+
+
+async def _inspect_access(page, response=None):
+    try:
+        snapshot = await asyncio.wait_for(page.evaluate("""() => {
+          const navigation = performance.getEntriesByType('navigation')[0];
+          return {text:(document.body?.innerText || '').slice(0,5000), title:document.title,
+                  url:navigation?.name || location.href, status:navigation?.responseStatus || 0};
+        }"""), timeout=1)
+        access = assess_access(snapshot["text"], snapshot["title"], page.url)
+    except Exception:
+        access = {"status": "unknown", "reason": "assessment_unavailable",
+                  "answer_verified": False, "source_complete": False}
+        snapshot = {"url": page.url, "status": 0}
+    if response is not None:
+        return _response_access(access, response.status, response.headers)
+    # Chromium reports the current document's status, even after a reload at
+    # the same URL. Use browser-side headers only when they match that document.
+    latest = getattr(page, "_dethrottled_document_response", None)
+    headers = {}
+    if (latest is not None and latest.status == snapshot["status"]
+            and _without_fragment(latest.url) == _without_fragment(snapshot["url"])):
+        headers = latest.headers
+    return _response_access(access, snapshot["status"], headers)
 
 
 async def _prepare_navigation(context, url):
@@ -1100,18 +1140,10 @@ async def _navigate(state, body, url, timeout, deadline):
             recovery.update(settled=False, settle_outcome=type(exc).__name__)
         recovery['elapsed_ms'] = round((time.monotonic() - at) * 1000, 2)
         state['navigation_recovery'] = recovery
-    try:
-        access = await _inspect_access(page)
-    except Exception:
-        access = {'status': 'unknown', 'reason': 'assessment_unavailable',
-                  'answer_verified': False, 'source_complete': False}
-    state['navigation_url'] = page.url
-    state['navigation_status'] = response.status if response else None
+    access = await _inspect_access(page, response)
     if response and response.headers.get('x-dethrottled-blocked') == 'adblock':
         state['navigation_policy_blocked'] = True
         raise adblock.AdblockBlocked(urlparse(page.url).hostname or 'browser_navigation')
-    elif response and response.status >= 400:
-        access.update(status='http_error', reason='navigation_http_' + str(response.status))
     return {"access": access, **({'recovery': recovery} if recovery else {}),
             "url": page.url, "status": response.status if response else None,
             "wait_until": body.navigation_wait,
@@ -1761,6 +1793,22 @@ async def _ready_tab(context, index, allowed_hosts, timeout_ms):
         await asyncio.sleep(min(0.025, remaining))
 
 
+async def _drive_screenshot(page, full_page, access_status, deadline):
+    if access_status == "challenge":
+        # Challenge documents can commit before the visible interstitial paints.
+        # Reserve time for the capture even when the page stays blank.
+        paint_budget = min(2.0, (deadline - time.monotonic()) / 2)
+        if paint_budget > 0:
+            with suppress(Exception):
+                await asyncio.wait_for(page.wait_for_function(
+                    """() => performance.getEntriesByName(
+                      'first-contentful-paint', 'paint').length > 0""",
+                    polling=50, timeout=max(1, int(paint_budget * 1000)),
+                ), timeout=paint_budget)
+    return await asyncio.wait_for(
+        page.screenshot(full_page=full_page), timeout=max(0, deadline - time.monotonic()))
+
+
 async def _drive(state: dict, body: DriveRequest) -> dict:
     """Run a bounded sequence against an ephemeral or named persistent page.
 
@@ -1775,6 +1823,7 @@ async def _drive(state: dict, body: DriveRequest) -> dict:
     events = state["events"]
     for items in events.values():
         items.clear()
+    state["navigation_policy_blocked"] = False
 
     scope = page
 
@@ -2123,17 +2172,9 @@ async def _drive(state: dict, body: DriveRequest) -> dict:
             if page.url != "about:blank" and not _host_allowed(page.url, state["allowed_hosts"]):
                 results[-1].update(ok=False, reason="navigation_outside_allowed_hosts")
 
-    try:
-        access = await _inspect_access(page)
-    except Exception:
-        access = {'status': 'unknown', 'reason': 'assessment_unavailable',
-                  'answer_verified': False, 'source_complete': False}
+    access = await _inspect_access(page)
     if state.get('navigation_policy_blocked'):
         access.update(status='blocked', reason='adblock_blocked')
-    elif (page.url == state.get('navigation_url') and
-            (state.get('navigation_status') or 0) >= 400):
-        access.update(status='http_error', reason='navigation_http_' +
-                      str(state['navigation_status']))
     matches = await _canary_matches(page, events, body.canaries)
     ok = bool(results) and all(r["ok"] for r in results)
     out = {
@@ -2150,17 +2191,28 @@ async def _drive(state: dict, body: DriveRequest) -> dict:
         "canary_matches": matches,
         "service_s": round(time.monotonic() - started, 3),
     }
+    context = state["context"]
+    context_blocks = getattr(context, '_dethrottled_adblock_events', ())
     out["adblock"] = {**adblock.FILTER.status(), "blocked": [
         {k:v for k,v in event.items() if k != 'at'}
-        for event in getattr(state['context'], '_dethrottled_adblock_events', [])
+        for event in context_blocks
         if event['at'] >= started]}
     if body.include_events:
         out["events"] = _events_since_start(events)
+        gate = getattr(context, "_dnb_drive_gate", None)
+        out["events"]["network_policy_blocks"] = [
+            {"domain": event["domain"], "reason": event["reason"]}
+            for event in (gate.events if gate is not None else context_blocks)
+            if event["at"] >= started and event.get("kind") == "navigation_policy"
+        ]
     mode = _screenshot_mode(body.screenshot)
-    capture = mode == "always" or (mode == "failure" and not ok) or (mode == "canary" and matches)
+    failed_access = access["status"] in {"challenge", "http_error", "blocked"}
+    capture = (mode == "always" or (mode == "failure" and (not ok or failed_access))
+               or (mode == "canary" and matches))
     if capture:
         try:
-            png = await page.screenshot(full_page=body.screenshot_full_page)
+            png = await _drive_screenshot(page, body.screenshot_full_page,
+                                          access["status"], deadline)
             out["screenshot_b64"] = base64.b64encode(png).decode()
         except Exception as exc:
             out["screenshot_error"] = type(exc).__name__ + ": " + str(exc)[:120]

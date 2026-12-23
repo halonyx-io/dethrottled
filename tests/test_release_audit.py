@@ -37,6 +37,15 @@ def test_every_response_field_the_guides_name_was_seen_on_the_wire():
     assert audit.check_documented_fields(audit.tracked(), shapes) == []
 
 
+def test_corpus_audit_scenario_records_retained_extraction_provenance():
+    from fastapi.testclient import TestClient
+
+    from dethrottled.server import app
+
+    paths = audit.record_corpus_scenario(TestClient(app))
+    assert "results[].provenance.extraction.completeness.status" in paths
+
+
 def test_the_field_check_catches_a_field_no_response_has(tmp_path):
     """The check that would have stopped 1.11.2's `per_source.web`."""
     shapes = {"responses": {"search": ["attempts", "attempts[].status",

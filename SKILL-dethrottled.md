@@ -14,7 +14,7 @@ It works over MCP (the tool names below) or plain HTTP (the routes beside them).
 The connected schemas, MCP `tools/list` or HTTP `/openapi.json`, describe the
 version that is actually running. Trust them over this file when they differ.
 
-Reviewed for: 1.14.1
+Reviewed for: 1.14.2
 
 ## Pick the tool
 
@@ -212,8 +212,11 @@ authorised, or content behind interaction.
    result. A `click` or `press` that opens a page waits for the new page before
    the next step runs.
 3. Reuse the returned `session` for the next call; the page keeps its state.
-4. `screenshot` is a top-level option, not a step: `never`, `failure` (default),
-   `canary` (only when a canary matched) or `always`.
+4. Set `screenshot` at the top level. The default `failure` captures failed
+   actions and access failures such as challenges or HTTP errors. Use
+   `never`, `canary` or `always` to control when it captures. When a
+   challenge is reported, inspect the screenshot and keep the original HTTP
+   status. Read the final access result for the current document.
 5. `canaries` are strings to watch for. A canary in the page text, the URL or
    the title the server sent is reflection (`reflection_channels`); in a dialog,
    the console, a page error or a title script changed it is an execution signal

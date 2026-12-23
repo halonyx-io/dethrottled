@@ -1,10 +1,10 @@
 <!-- mcp-name: io.github.halonyx-io/dethrottled -->
 <p align="center">
-  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/hero.svg" alt="dethrottled: the web, self-hosted, for AI agents. Search it. Read it. Drive it. Keep it. No API keys." width="100%">
+  <img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/hero.svg" alt="dethrottled 1.14.2. Self-hosted search, reading and browser operation with clear evidence when a page blocks access." width="100%">
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/dethrottled/"><img src="https://img.shields.io/badge/PyPI-v1.14.1-22d3ee" alt="PyPI version 1.14.1"></a>
+  <a href="https://pypi.org/project/dethrottled/"><img src="https://img.shields.io/badge/PyPI-v1.14.2-22d3ee" alt="PyPI version 1.14.2"></a>
   <a href="https://github.com/halonyx-io/dethrottled/actions/workflows/ci.yml"><img src="https://github.com/halonyx-io/dethrottled/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <img src="https://img.shields.io/badge/API%20keys-none-22d3ee" alt="No API keys required">
   <img src="https://img.shields.io/badge/runs%20on-AMD64%20%7C%20ARM64-334155" alt="Runs on AMD64 and ARM64">
@@ -29,6 +29,13 @@ Every answer says how good it is. Results carry their quality, warnings,
 completeness, dates and provenance, and when something is missing, the exact
 next call to make. A failed or thin read is reported as one, never dressed up
 as a success.
+
+**New in 1.14.2.** Browser failures are easier to inspect. `/drive` identifies
+explicit challenges at navigation, follows the current document after a reload
+at the same URL, captures access failures, and reports refused iframe hosts.
+Challenge screenshots briefly wait for visible content to paint.
+[Browser guide](https://github.com/halonyx-io/dethrottled/blob/main/docs/DRIVE.md) ·
+[Changelog](https://github.com/halonyx-io/dethrottled/blob/main/docs/CHANGELOG.md)
 
 ## Why dethrottled
 
@@ -105,6 +112,8 @@ why: `failure_kind` (`not_found`, `blocked`, `timeout` and so on), a first
 
 You need Docker Engine with the Compose plugin (v2) on Linux, AMD64 or ARM64.
 Docker Desktop must use Linux containers; it was not evaluated as a full stack.
+On a host with working public IPv6, Git checkout operators can enable the
+[optional browser IPv6 bridge](https://github.com/halonyx-io/dethrottled/blob/main/docs/OPERATIONS.md#optional-browser-ipv6).
 
 ### 1. Choose Full or Lite
 
@@ -299,6 +308,14 @@ frames, capture network responses, download files and take screenshots. Sessions
 persist across calls, can be restored after a worker restart from a checkpoint
 you save, and stay inside the hosts you allow.
 
+The response separates step execution from page access. A navigation can
+complete with HTTP 403 and still report `challenge`. The default
+`screenshot: failure` captures access failures, even when the requested
+steps ran. The browser gives a challenge screen up to two seconds to paint
+within the request deadline before taking the picture.
+
+<img src="https://raw.githubusercontent.com/halonyx-io/dethrottled/main/docs/assets/drive-screenshot-comparison.png" alt="Controlled HTTP 403 fixture. The 1.14.1 capture is blank, while 1.14.2 shows the verification notice after waiting for paint." width="100%">
+
 ```sh
 curl -sS http://127.0.0.1:8787/drive \
   -H 'Content-Type: application/json' \
@@ -476,7 +493,7 @@ working in a browser would. It is not a bulk crawler.
 | [Reading and evidence](https://github.com/halonyx-io/dethrottled/blob/main/docs/DEPENDABLE-WORKFLOWS.md) | Formats, OCR, PDF tables, spreadsheets and continuation |
 | [Configuration](https://github.com/halonyx-io/dethrottled/blob/main/docs/CONFIGURATION.md) | Workers, profiles, models and tuning |
 | [Requirements](https://github.com/halonyx-io/dethrottled/blob/main/docs/REQUIREMENTS.md) | Hardware, memory and disk |
-| [Operations](https://github.com/halonyx-io/dethrottled/blob/main/docs/OPERATIONS.md) | Upgrades, backups and releases |
+| [Operations](https://github.com/halonyx-io/dethrottled/blob/main/docs/OPERATIONS.md) | Upgrades, optional browser IPv6, backups and releases |
 | [All documentation](https://github.com/halonyx-io/dethrottled/blob/main/docs/README.md) | Everything else |
 
 ## Contributing
@@ -487,7 +504,7 @@ contributors (human or AI) follow here, and the checks a change must pass.
 What comes next is in the [roadmap](https://github.com/halonyx-io/dethrottled/blob/main/ROADMAP.md);
 bugs and ideas go in [issues](https://github.com/halonyx-io/dethrottled/issues).
 
-This checkout is **1.14.1**. A running service reports its own version at `/health`.
+This checkout is **1.14.2**. A running service reports its own version at `/health`.
 
 ## License
 

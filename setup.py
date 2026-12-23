@@ -26,7 +26,8 @@ class BuildWithStack(build_py):
         files = [ROOT / name for name in FILES]
         files += [ROOT / name for name in ('docker-compose.yml', 'docker-compose.gpu.yml',
                   'docker-compose.lite.yml',
-                  'docker-compose.agents.yml', 'docker-compose.pdf-worker.yml')]
+                  'docker-compose.agents.yml', 'docker-compose.browser-ipv6.yml',
+                  'docker-compose.pdf-worker.yml')]
         files += [ROOT / 'experiments/dnb' / name for name in (
             'dnb_service.py', 'context_pool.py', 'network_policy.py',
             'navigation_guard.py', 'lifecycle.py',

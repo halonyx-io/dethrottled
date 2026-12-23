@@ -173,6 +173,11 @@ MCP and REST parameter surfaces differ: for example, MCP HTML reads use
 `format="html"`, while the core retains legacy `raw` support. Follow the selected
 transport's schema rather than copying every core argument into an MCP call.
 
+For `drive`, REST returns screenshots as `screenshot_b64` and MCP sends an
+image block alongside the structured result. In both transports the default
+screenshot mode captures failed actions and access failures. Keep the HTTP
+status and access diagnosis when forwarding an image. [Browser operation](DRIVE.md)
+
 `corpus_search` exposes `mode`, `domains` and `support`. Start with standard
 support and expand explicitly to broad candidates when evidence is missing;
 preserve support warnings and inspect passages. Source/model agreement is not
