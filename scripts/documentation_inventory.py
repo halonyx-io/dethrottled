@@ -123,7 +123,7 @@ def lifecycle(path):
         return "third-party-notice"
     if "requirements" in Path(path).name or path.startswith("requirements/"):
         return "dependency-input"
-    if path.startswith("docs/assets/") and path.endswith(".svg"):
+    if path.startswith("docs/assets/") and path.endswith((".svg", ".png")):
         return "visual"
     if path in GOVERNANCE or path.startswith("docker-compose"):
         return "source-contract"
@@ -152,7 +152,7 @@ def selected(path):
         or path in GOVERNANCE
         or path.startswith("docker-compose")
         or (path.startswith("experiments/") and not path.endswith(".pyc"))
-        or (path.startswith("docs/assets/") and path.endswith(".svg"))
+        or (path.startswith("docs/assets/") and path.endswith((".svg", ".png")))
         or (path.startswith(("requirements/", "docker/")) and not path.endswith(".pyc"))
         or (
             path.endswith((".py", "Dockerfile", ".sh"))

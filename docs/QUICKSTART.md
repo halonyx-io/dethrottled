@@ -13,6 +13,8 @@ previously indexed public evidence without a model API or an AI client; see the
 Install Python 3.10+ and a running Docker Engine with Compose v2+. Managed workers
 use Linux containers on native AMD64 or ARM64; Docker Desktop must select Linux
 containers. See [tested requirements](REQUIREMENTS.md) before provisioning storage.
+Git checkout operators with working public IPv6 can add the
+[browser IPv6 overlay](OPERATIONS.md#optional-browser-ipv6).
 
 On Linux/macOS:
 

@@ -78,6 +78,11 @@ def response_for(name, client, monkeypatch):
         return client.get("/stats").json()
     if name == "capabilities-contract":
         return client.get("/v2/capabilities").json()["client_contract"]
+    if name == "drive-events":
+        monkeypatch.setattr(srv.fs, "browser_drive", lambda payload: {
+            "ok": True, "steps": [], "events": {"network_policy_blocks": []},
+        })
+        return client.post("/drive", json={"url": "https://example.org/"}).json()["events"]
     raise AssertionError("docs/API.md marks %r but this test has no fixture for it" % name)
 
 

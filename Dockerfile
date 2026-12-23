@@ -73,7 +73,7 @@ RUN if [ "$WITH_MODELS" = "1" ]; then \
 
 # Source-only updates reuse dependency and model layers. Freeze the deployed
 # runtime independently of Python source-install compatibility ranges.
-COPY Dockerfile pyproject.toml setup.py MANIFEST.in README.md AGENTS.md SKILL-dethrottled.md SECURITY.md ROADMAP.md LICENSE THIRD-PARTY-NOTICES.md .dockerignore docker-compose.yml docker-compose.agents.yml docker-compose.gpu.yml docker-compose.lite.yml docker-compose.pdf-worker.yml ./
+COPY Dockerfile pyproject.toml setup.py MANIFEST.in README.md AGENTS.md SKILL-dethrottled.md SECURITY.md ROADMAP.md LICENSE THIRD-PARTY-NOTICES.md .dockerignore docker-compose.yml docker-compose.agents.yml docker-compose.browser-ipv6.yml docker-compose.gpu.yml docker-compose.lite.yml docker-compose.pdf-worker.yml ./
 COPY docker/ ./docker/
 COPY browser-search/ ./browser-search/
 COPY experiments/dnb/*.py experiments/dnb/start.sh ./experiments/dnb/

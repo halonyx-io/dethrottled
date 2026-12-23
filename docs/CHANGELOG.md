@@ -4,6 +4,13 @@
 
 What changed in each release. The same data is served at `GET /v2/changelog` (`?since=VERSION` for what changed after a version). **Breaking** marks a change a caller written against the previous release may need to handle.
 
+## 1.14.2 (2026-12-23)
+
+- **Fixed** `drive`: Identify explicit challenges on the first navigation response and preserve the HTTP status. The final result follows the current document after a same-URL reload.
+- **Fixed** `drive`: Capture access failures in the default screenshot mode, even when the browser steps ran. Challenge screenshots wait up to two seconds for visible content to paint within the request deadline.
+- **Added** `drive`: Report refused document and asset hosts in network policy events.
+- **Added** `compose`: Offer an optional IPv6 bridge for the browser worker on hosts with public IPv6 connectivity.
+
 ## 1.14.1 (2026-12-21)
 
 - **Fixed** `release`: 1.14.0's prebuilt images were never tagged: collecting the Tor image's Alpine sources failed because Alpine's GitLab answers CI runners with HTTP 418, and images are tagged only after their sources are published. The sources are now fetched from Alpine's official GitHub mirror when GitLab refuses. 1.14.0 on PyPI still works; `stack up` built every image locally.

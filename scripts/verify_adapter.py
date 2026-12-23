@@ -94,7 +94,10 @@ class Backend(BaseHTTPRequestHandler):
         elif self.path == '/search-and-fetch':
             self.answer({'echo_domains': payload.get('domains', [])})
         elif self.path == '/drive':
-            self.answer({'ok': True, 'steps': [], 'screenshot_b64':
+            self.answer({'ok': True, 'steps': [], 'access': {'status': 'challenge'},
+                         'events': {'network_policy_blocks': [
+                             {'domain': 'frame.example', 'reason': 'network_policy:document_host'},
+                         ]}, 'screenshot_b64':
                          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jHHsAAAAASUVORK5CYII='})
         elif self.path == '/fetch':
             self.answer([{'content': 'X' * (payload['max_chars'] - 13) + '7341 tonnes!!',
@@ -292,10 +295,14 @@ async def verify(url, rest_url, token, registry):
                 assert short.isError
                 pixels = await client.call_tool('drive', {
                     'session': 'fixture-pixels', 'allowed_hosts': ['93.184.216.34'],
-                    'steps': [], 'screenshot': 'always'})
+                    'steps': [], 'screenshot': 'failure'})
                 assert not pixels.isError
                 assert any(b.type == 'image' for b in pixels.content)
                 assert 'screenshot_b64' not in pixels.structuredContent
+                assert pixels.structuredContent['access']['status'] == 'challenge'
+                assert pixels.structuredContent['events']['network_policy_blocks'] == [
+                    {'domain': 'frame.example', 'reason': 'network_policy:document_host'},
+                ]
                 excessive = await client.call_tool('search', {'query': 'fixture', 'limit': 16})
                 assert excessive.isError
         async with httpx.AsyncClient(base_url=rest_url, headers=headers) as rest:

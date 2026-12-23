@@ -16,8 +16,12 @@ navigation, explicit `goto` and checkpoint restoration use the same path.
 
 `navigation_recovery` reports the recipe, whether a cookie was added, readiness
 outcome and timing. It contains no cookie value or browser credentials.
-`access.status` distinguishes `challenge`, `login_required`, `http_error`,
-`content_observed` and `unknown`. An action's `ok` means that action executed;
+`access.status` distinguishes `challenge`, `blocked`, `login_required`,
+`http_error`, `content_observed` and `unknown`. A main-document response with
+`cf-mitigated: challenge` reports `challenge` from the first navigation step
+while retaining the HTTP status. The final access assessment follows the
+current document, including when an action reloads the same URL.
+An action's `ok` means that action executed;
 it does not mean the source answered the caller's question. `answer_verified`
 and `source_complete` remain false. Long content can still contain pollution.
 
@@ -66,7 +70,7 @@ restores cookies and storage from its checkpoint, not the page itself. See the
 
 | Action | Fields and meaning |
 |---|---|
-| `snapshot` | `selector` scopes visible nodes/controls; `limit` bounds entries; hints include ambiguity/index information |
+| `snapshot` | Finds visible interactive elements by default. `selector` scopes the nodes and controls. `limit` bounds entries, and hints include ambiguity/index information. |
 | `goto` | Navigate to `url`, with `ms` action timing |
 | `click`, `hover`, `check`, `uncheck` | Act on `selector`/`index` |
 | `fill` | Replace with `value`; emits input and change |
@@ -96,13 +100,16 @@ disabled, unstable, out-of-viewport and selector failures. For repeated controls
 use snapshot context and selector indexes rather than guessing. `limit` is an
 entry count; `max_chars` is the text/HTML budget. Steps use `ms`, not a per-step
 `timeout_ms`; the top-level `timeout_ms` bounds the entire request.
+An empty snapshot means no elements matched. An empty text result means the
+selected document, frame or element returned no body text. Use a screenshot
+to inspect visual content the DOM results omit.
 
 ## Scope and network results
 
 Set `allowed_hosts` at session creation; the allowlist and public-target policy
 cannot be broadened on reuse. Hostnames omit ports. Top-level and popup navigation
-remain within scope. Public subframes may load to execute challenges, but that
-does not grant arbitrary locator access to an out-of-scope frame. Public sessions
+remain within scope. The document-host policy also applies to iframe
+navigations when a host allowlist is present. Public sessions
 also reject private-network requests. These checks do not replace network egress
 isolation or eliminate every DNS-rebinding risk.
 
@@ -115,12 +122,24 @@ Bodies can become retained documents. Binary files belong in the download path.
 ## Pixels, events and canaries
 
 `screenshot` is `never`, `failure` (default), `canary` or `always`; legacy booleans
-map to always/never. REST/local responses carry `screenshot_b64`; MCP forwards
+map to always/never. Failure mode captures failed steps and final access states
+of `challenge`, `blocked` or `http_error` within the request deadline.
+For a challenge screenshot, the browser gives the page a brief opportunity to
+paint before capturing, using at most two seconds of the remaining budget.
+For example, a verification page can return HTTP 403 with `challenge` as its
+access state and a screenshot of the notice. Report that outcome as a
+verification page even when `goto` and `snapshot` both succeeded.
+For delayed visual content, use a bounded `wait_for` on the element you expect
+followed by a screenshot in `always` mode. HTTP responses carry
+`screenshot_b64`; MCP forwards
 native image blocks. A vision-capable model must receive the image, not a
 placeholder string. Use screenshots when a chart, layout or challenge needs them.
 
 Events include failed requests, HTTP errors, page errors, console signals and
-dismissed dialogs. Optional unpredictable `canaries` are strings to watch for.
+dismissed dialogs. `events.network_policy_blocks` lists the hostnames and
+reasons of recent navigation-policy refusals during the call, including refused
+iframe documents. Adblock telemetry remains available separately.
+Optional unpredictable `canaries` are strings to watch for.
 Each match in `canary_matches` lists every place it showed up in `channels`,
 split into:
 

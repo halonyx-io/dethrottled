@@ -21,6 +21,17 @@ def _c(kind, area, text, breaking=False):
 
 
 RELEASES = [
+    {"version": "1.14.2", "date": "2026-12-23", "changes": [
+        _c("fixed", "drive", "Identify explicit challenges on the first navigation response "
+           "and preserve the HTTP status. The final result follows the current document after "
+           "a same-URL reload."),
+        _c("fixed", "drive", "Capture access failures in the default screenshot mode, even when "
+           "the browser steps ran. Challenge screenshots wait up to two seconds for visible "
+           "content to paint within the request deadline."),
+        _c("added", "drive", "Report refused document and asset hosts in network policy events."),
+        _c("added", "compose", "Offer an optional IPv6 bridge for the browser worker on "
+           "hosts with public IPv6 connectivity."),
+    ]},
     {"version": "1.14.1", "date": "2026-12-21", "changes": [
         _c("fixed", "release",
            "1.14.0's prebuilt images were never tagged: collecting the Tor image's Alpine "

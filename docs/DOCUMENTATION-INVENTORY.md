@@ -15,9 +15,9 @@ must be classified; unknown paths fail generation/checking.
 | harness-guide | 29 |
 | historical-evidence | 228 |
 | planned-work | 3 |
-| source-contract | 188 |
+| source-contract | 190 |
 | third-party-notice | 4 |
-| visual | 7 |
+| visual | 9 |
 
 ## current-guide
 
@@ -381,6 +381,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [browser-search/service.py](https://github.com/halonyx-io/dethrottled/blob/main/browser-search/service.py) |
 | [browser-search/verify_search.py](https://github.com/halonyx-io/dethrottled/blob/main/browser-search/verify_search.py) |
 | [docker-compose.agents.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.agents.yml) |
+| [docker-compose.browser-ipv6.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.browser-ipv6.yml) |
 | [docker-compose.gpu.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.gpu.yml) |
 | [docker-compose.lite.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.lite.yml) |
 | [docker-compose.pdf-worker.yml](https://github.com/halonyx-io/dethrottled/blob/main/docker-compose.pdf-worker.yml) |
@@ -419,6 +420,7 @@ Change author: audit docs impact, advertised defaults and generated contracts.
 | [experiments/dnb/test_action_navigation.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_action_navigation.py) |
 | [experiments/dnb/test_canary.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_canary.py) |
 | [experiments/dnb/test_dnb.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_dnb.py) |
+| [experiments/dnb/test_drive_evidence.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_drive_evidence.py) |
 | [experiments/dnb/test_lifecycle.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_lifecycle.py) |
 | [experiments/dnb/test_navigation_scope.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_navigation_scope.py) |
 | [experiments/dnb/test_network_policy.py](https://github.com/halonyx-io/dethrottled/blob/main/experiments/dnb/test_network_policy.py) |
@@ -575,9 +577,11 @@ Documentation maintainer: check source data, labels, units and embedding.
 | File |
 |---|
 | [docs/assets/architecture.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/architecture.svg) |
+| [docs/assets/drive-screenshot-comparison.png](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/drive-screenshot-comparison.png) |
 | [docs/assets/escalation.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/escalation.svg) |
 | [docs/assets/hero.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/hero.svg) |
 | [docs/assets/live-outcomes.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/live-outcomes.svg) |
 | [docs/assets/profiles.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/profiles.svg) |
 | [docs/assets/resources.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/resources.svg) |
+| [docs/assets/social-preview.png](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/social-preview.png) |
 | [docs/assets/social-preview.svg](https://github.com/halonyx-io/dethrottled/blob/main/docs/assets/social-preview.svg) |
