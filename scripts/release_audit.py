@@ -446,6 +446,7 @@ def record_scenarios() -> dict:
 
 def record_corpus_scenario(client) -> list[str]:
     """Exercise retained extraction provenance even when live sources are unavailable."""
+    from contextlib import ExitStack
     from tempfile import TemporaryDirectory
     from unittest.mock import patch
 
@@ -453,31 +454,30 @@ def record_corpus_scenario(client) -> list[str]:
     from dethrottled.corpus_v2 import CorpusV2
     from dethrottled.evidence import Documents
 
-    with TemporaryDirectory(prefix="release-corpus-") as path:
+    with TemporaryDirectory(prefix="release-corpus-") as path, ExitStack() as connections:
         root = Path(path)
         documents = Documents(root / "evidence.sqlite")
+        connections.callback(documents.db.close)
         corpus = CorpusV2(root / "corpus.sqlite", documents=documents)
-        try:
-            text = "The audit fixture describes dataclass decorator semantics. " * 20
-            admitted = corpus.enqueue("https://example.org/release-corpus", "Audit fixture", text, {
-                "corpus_visibility": "public",
-                "extraction": {"method": "html", "completeness": {
-                    "status": "suspected_incomplete", "assessment": "structural_samples",
-                    "sampled_anchors": 12, "missing_samples": 3,
-                }},
-            })
-            with (patch.object(corpus, "_token_chunks", side_effect=FileNotFoundError),
-                  patch.object(server, "shared_corpus", return_value=corpus)):
-                if not admitted["accepted"] or not corpus.run_one():
-                    raise ValueError("release corpus fixture was not indexed")
-                result = client.get("/corpus/search", params={
-                    "q": "dataclass decorator", "mode": "lexical",
-                }).json()
-            if not result.get("results"):
-                raise ValueError("release corpus fixture returned no search hits")
-            return sorted(shape(result))
-        finally:
-            corpus.db.close()
+        connections.callback(corpus.db.close)
+        text = "The audit fixture describes dataclass decorator semantics. " * 20
+        admitted = corpus.enqueue("https://example.org/release-corpus", "Audit fixture", text, {
+            "corpus_visibility": "public",
+            "extraction": {"method": "html", "completeness": {
+                "status": "suspected_incomplete", "assessment": "structural_samples",
+                "sampled_anchors": 12, "missing_samples": 3,
+            }},
+        })
+        with (patch.object(corpus, "_token_chunks", side_effect=FileNotFoundError),
+              patch.object(server, "shared_corpus", return_value=corpus)):
+            if not admitted["accepted"] or not corpus.run_one():
+                raise ValueError("release corpus fixture was not indexed")
+            result = client.get("/corpus/search", params={
+                "q": "dataclass decorator", "mode": "lexical",
+            }).json()
+        if not result.get("results"):
+            raise ValueError("release corpus fixture returned no search hits")
+        return sorted(shape(result))
 
 
 # ── MCP and REST, through the adapters ───────────────────────────────────────
