@@ -229,9 +229,14 @@ def test_document_text_is_not_mistaken_for_an_interstitial(tiers):
 
 def test_detected_challenge_gets_one_browser_attempt_after_soft_budget(tiers):
     import time
+    from types import SimpleNamespace
+
+    now = time.time()
+    tiers.setattr(f, "time", SimpleNamespace(time=lambda: now, monotonic=time.monotonic))
 
     def direct(*a):
-        time.sleep(0.02)
+        nonlocal now
+        now += 0.02
         return {}, "challenge_detected", a[0]
 
     tiers.setattr(f, "_tier_direct", direct)
